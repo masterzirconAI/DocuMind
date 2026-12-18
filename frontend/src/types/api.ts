@@ -38,6 +38,7 @@ export interface User {
   is_active: boolean;
   locale: string;
   last_login_at: string | null;
+  must_change_password?: boolean;
 }
 
 export interface Session {

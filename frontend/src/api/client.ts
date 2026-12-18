@@ -4,6 +4,7 @@
  */
 import { useSessionStore } from "@/stores/session";
 import type { Session } from "@/types/api";
+import { recordError } from "@/stores/errors";
 
 export const API_BASE = import.meta.env.VITE_API_BASE ?? "/api/v1";
 
@@ -70,6 +71,7 @@ export async function api<T>(path: string, opts: Options = {}, retry = true): Pr
     } catch {
       /* non-JSON error */
     }
+    recordError(`API ${opts.method ?? "GET"} ${path} → ${res.status} ${payload.error?.code ?? ""} ${payload.error?.message ?? ""}`.trim());
     throw new ApiError(
       res.status,
       payload.error?.code ?? "http_error",

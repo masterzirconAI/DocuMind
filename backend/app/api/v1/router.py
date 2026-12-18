@@ -17,6 +17,7 @@ from app.api.v1.routers import (
     objects,
     pilot,
     platform,
+    reports,
     sharing,
     splitting,
     support,
@@ -27,5 +28,5 @@ from app.api.v1.routers import (
 )
 
 api_router = APIRouter()
-for module in (health, auth, platform, pilot, users, folders, document_types, splitting, documents, insights, views, objects, ai, lina, workflows, sharing, integrations, licensing, support, victor, automation, groups, collaboration):
+for module in (health, auth, platform, pilot, users, folders, document_types, splitting, documents, insights, views, objects, ai, lina, workflows, sharing, integrations, licensing, support, victor, automation, groups, collaboration, reports):
     api_router.include_router(module.router)

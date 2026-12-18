@@ -23,7 +23,8 @@ RESOURCES: dict[str, list[str]] = {
     "ai_assistant": ["read"],
     "prompt": ["create", "read", "update", "delete", "administer"],
     "license": ["read", "administer"],
-    "report": ["read"],
+    # report:create = own reports; report:share = share own reports; report:administer = organisation reports
+    "report": ["read", "create", "share", "administer"],
     # Saved document views: every user manages their own; "administer" = shared tenant views.
     "document_view": ["administer"],
     # Non-document business objects (suppliers, customers, projects…) and their designer.
@@ -48,6 +49,7 @@ SYSTEM_ROLES: dict[str, dict[str, object]] = {
             set(_READ)
             | {"user:read", "user:create", "user:update", "group:read", "group:update", "role:read"}
             | {"document_view:administer", "business_object:create", "business_object:update"}
+            | {"report:create", "report:share", "report:administer"}
             | {f"document:{a}" for a in RESOURCES["document"]}
             | {f"folder:{a}" for a in RESOURCES["folder"]}
             | {"metadata:update", "metadata:validate"}
@@ -64,12 +66,13 @@ SYSTEM_ROLES: dict[str, dict[str, object]] = {
             | {f"object_type:{a}" for a in RESOURCES["object_type"]}
             | {f"business_object:{a}" for a in RESOURCES["business_object"]}
             | {"metadata:update", "metadata:validate", "processing:administer", "document_view:administer"}
+            | {"report:create", "report:share"}
         ),
     },
     "workflow_manager": {
         "name": "Workflow Manager",
         "description": "Designs and operates workflows",
-        "permissions": sorted(set(_READ) | {f"workflow:{a}" for a in RESOURCES["workflow"]}),
+        "permissions": sorted(set(_READ) | {f"workflow:{a}" for a in RESOURCES["workflow"]} | {"report:create"}),
     },
     "standard_user": {
         "name": "Standard User",
@@ -77,7 +80,7 @@ SYSTEM_ROLES: dict[str, dict[str, object]] = {
         "permissions": sorted(
             set(_READ)
             | {"document:create", "document:update", "document:download", "folder:create", "metadata:update",
-               "business_object:create"}
+               "business_object:create", "report:create", "report:share"}
         ),
     },
     "read_only": {
