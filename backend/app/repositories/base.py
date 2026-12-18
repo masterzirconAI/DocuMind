@@ -23,6 +23,10 @@ def get_owned(db: Session, model: type[M], tenant_id: uuid.UUID, obj_id: uuid.UU
     stmt = select(model).where(model.id == obj_id, model.tenant_id == tenant_id)  # type: ignore[attr-defined]
     if hasattr(model, "deleted_at") and not include_deleted:
         stmt = stmt.where(model.deleted_at.is_(None))  # type: ignore[attr-defined]
+    if getattr(model, "__tablename__", None) == "documents":
+        from app.security.doc_access import condition
+
+        stmt = stmt.where(condition(db))  # access matrix by document type
     obj = db.scalar(stmt)
     if obj is None:
         raise NotFound(f"{label or model.__name__} not found")

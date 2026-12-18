@@ -139,10 +139,13 @@ def index_document(db: Session, doc: Document, *, key: str) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------- retrieval
-def visible_documents(tenant_id: uuid.UUID, scope: dict[str, Any] | None = None) -> ColumnElement[bool]:
+def visible_documents(db: Session, tenant_id: uuid.UUID, scope: dict[str, Any] | None = None) -> ColumnElement[bool]:
     """Documents a member may retrieve from. Single place for document-level access rules."""
     child = aliased(Document)
+    from app.security.doc_access import condition
+
     cond = and_(
+        condition(db),
         Document.tenant_id == tenant_id,
         Document.deleted_at.is_(None),
         Document.status != DocumentStatus.rejected,
@@ -192,7 +195,7 @@ class Retrieval:
 
 def retrieve(db: Session, tenant_id: uuid.UUID, query: str, *, limit: int = 8, scope: dict[str, Any] | None = None,
              user_id: uuid.UUID | None = None, key: str, candidates: int = 40) -> Retrieval:
-    visible = visible_documents(tenant_id, scope)
+    visible = visible_documents(db, tenant_id, scope)
     ranked: dict[uuid.UUID, Hit] = {}
 
     tsq = keyword_query(query)
@@ -255,7 +258,7 @@ def search_documents(db: Session, tenant_id: uuid.UUID, query: str, *, limit: in
     if tsq:
         q = func.to_tsquery("simple", tsq)
         title_rows = list(db.scalars(select(Document).where(
-            visible_documents(tenant_id), Document.search_vector.op("@@")(q))
+            visible_documents(db, tenant_id), Document.search_vector.op("@@")(q))
             .order_by(func.ts_rank_cd(Document.search_vector, q).desc()).limit(limit)))
     best: dict[uuid.UUID, dict[str, Any]] = {}
     for hit in retrieval.hits:

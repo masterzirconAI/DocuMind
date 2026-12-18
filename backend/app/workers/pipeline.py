@@ -281,6 +281,11 @@ STEP_FUNCS: dict[str, Callable[[Session, Document, Path], dict]] = {
 
 def run_pipeline(tenant_id: uuid.UUID, document_id: uuid.UUID, *, force: bool = False,
                  only_steps: list[str] | None = None) -> dict[str, str]:
+    return _run_pipeline(tenant_id, document_id, force=force, only_steps=only_steps)
+
+
+def _run_pipeline(tenant_id: uuid.UUID, document_id: uuid.UUID, *, force: bool = False,
+                  only_steps: list[str] | None = None) -> dict[str, str]:
     tenant_id_var.set(str(tenant_id))
     summary: dict[str, str] = {}
     with session_scope(tenant_id=tenant_id) as db:

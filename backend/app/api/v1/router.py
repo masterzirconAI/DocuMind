@@ -18,10 +18,11 @@ from app.api.v1.routers import (
     splitting,
     support,
     users,
+    victor,
     views,
     workflows,
 )
 
 api_router = APIRouter()
-for module in (health, auth, platform, pilot, users, folders, document_types, splitting, documents, insights, views, objects, ai, lina, workflows, sharing, integrations, licensing, support):
+for module in (health, auth, platform, pilot, users, folders, document_types, splitting, documents, insights, views, objects, ai, lina, workflows, sharing, integrations, licensing, support, victor):
     api_router.include_router(module.router)

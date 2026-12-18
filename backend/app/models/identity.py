@@ -7,7 +7,7 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, String, UniqueConstraint
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base, TenantScoped, Timestamps, UUIDPk
@@ -78,6 +78,8 @@ class Role(UUIDPk, Timestamps, TenantScoped, Base):
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     description: Mapped[str | None] = mapped_column(String(500))
     is_system: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Access matrix: None = every document type; list of type ids (+ "unclassified") = only those types.
+    document_type_scope: Mapped[list | None] = mapped_column(JSONB)
 
     permissions: Mapped[list[RolePermission]] = relationship(
         cascade="all, delete-orphan", lazy="selectin"

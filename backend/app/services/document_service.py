@@ -167,8 +167,11 @@ def build_search(
     document_type_id: uuid.UUID | None, status: DocumentStatus | None, tag: str | None, owner_id: uuid.UUID | None,
     created_from: datetime | None, created_to: datetime | None, trashed: bool, sort: str, order: str,
     metadata_filters: dict[str, str] | None = None, object_id: uuid.UUID | None = None,
+    access: Any = None,
 ) -> Select:
     stmt = select(Document).where(Document.tenant_id == tenant_id)
+    if access is not None:
+        stmt = stmt.where(access)  # access matrix by document type
     if object_id:
         from app.models import DocumentObjectLink
 
@@ -235,7 +238,9 @@ def search_documents(db: Session, tenant_id: uuid.UUID, page: int, page_size: in
     else:
         filters.pop("recursive", None)
         filters["recursive_folder_ids"] = None
-    return paginate(db, build_search(tenant_id, **filters), page, page_size)
+    from app.security.doc_access import condition
+
+    return paginate(db, build_search(tenant_id, access=condition(db), **filters), page, page_size)
 
 
 def metadata_view(db: Session, doc: Document) -> list[dict[str, Any]]:

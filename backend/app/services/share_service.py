@@ -155,6 +155,9 @@ def documents_query(db: Session, share: ExternalShare, *, q: str | None = None,
     else:
         f = share.filter
         stmt = stmt.where(Document.status == DocumentStatus.published)
+        from app.security import doc_access  # a live filter never exceeds what its author may see
+
+        stmt = stmt.where(doc_access.condition(db, doc_access.compute(db, share.tenant_id, share.created_by)))
         if f.get("folder_id"):
             root = uuid.UUID(f["folder_id"])
             tree = select(Folder.id).where(Folder.id == root).cte(recursive=True)

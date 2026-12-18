@@ -118,7 +118,8 @@ def _assert_subset(p: Principal, permissions: list[str]) -> None:
 
 def _role_out(role: Role) -> RoleOut:
     return RoleOut(id=role.id, code=role.code, name=role.name, description=role.description,
-                   is_system=role.is_system, permissions=sorted(p.permission_code for p in role.permissions))
+                   is_system=role.is_system, permissions=sorted(p.permission_code for p in role.permissions),
+                   document_type_scope=role.document_type_scope)
 
 
 @router.get("/roles", response_model=list[RoleOut])
@@ -138,6 +139,7 @@ def create_role(body: RoleUpsert, p: Principal = Depends(require("role:create"))
     _assert_subset(p, body.permissions)
     role = user_service.upsert_role(db, p.tenant_id, role_id=None, code=body.code, name=body.name,
                                     description=body.description, permissions=body.permissions)
+    _apply_scope(db, p, role, body.document_type_scope)
     p.audit(db, "role.created", resource_type="role", resource_id=role.id, details={"permissions": body.permissions})
     return _role_out(role)
 
@@ -148,9 +150,31 @@ def update_role(role_id: uuid.UUID, body: RoleUpsert, p: Principal = Depends(req
     _assert_subset(p, body.permissions)
     role = user_service.upsert_role(db, p.tenant_id, role_id=role_id, code=body.code, name=body.name,
                                     description=body.description, permissions=body.permissions)
+    _apply_scope(db, p, role, body.document_type_scope)
     p.audit(db, "role.permissions_changed", resource_type="role", resource_id=role.id,
             details={"permissions": body.permissions})
     return _role_out(role)
+
+
+def _apply_scope(db: Session, p: Principal, role: Role, scope: list[str] | None) -> None:
+    """Access matrix: which document types the role's members may see (validated against the tenant's types)."""
+    from app.models import DocumentType
+    from app.security.doc_access import UNCLASSIFIED
+
+    if scope is None:
+        role.document_type_scope = None
+        return
+    ids = [s for s in scope if s != UNCLASSIFIED]
+    try:
+        parsed = {uuid.UUID(i) for i in ids}
+    except ValueError as exc:
+        raise ValidationFailed("Invalid document type id in the access matrix", code="invalid_scope") from exc
+    known = set(db.scalars(select(DocumentType.id).where(DocumentType.tenant_id == p.tenant_id,
+                                                         DocumentType.id.in_(parsed))))
+    if known != parsed:
+        raise ValidationFailed("Unknown document type in the access matrix", code="invalid_scope")
+    role.document_type_scope = sorted(str(i) for i in parsed) + ([UNCLASSIFIED] if UNCLASSIFIED in scope else [])
+    db.flush()
 
 
 @router.delete("/roles/{role_id}", response_model=Message)

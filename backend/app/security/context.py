@@ -115,6 +115,9 @@ def _api_key_principal(request: Request, db: Session, raw: str) -> Principal:
     if not module_enabled(db, tenant.id, "api"):
         raise Forbidden("The public API is not enabled for this organisation", code="module_disabled")
     permissions = set(key.scopes) & load_permissions(db, tenant.id, user.id)
+    from app.security import doc_access
+
+    doc_access.set_scope(db, doc_access.compute(db, tenant.id, user.id))
     if key.last_used_at is None or (now - key.last_used_at).total_seconds() > 60:
         key.last_used_at = now
     set_session_tenant(db, tenant.id, bypass_rls=False)
@@ -159,6 +162,9 @@ def get_principal(
         if tenant.status != TenantStatus.active:
             raise Forbidden(f"Tenant is {tenant.status.value}", code="tenant_inactive")
         permissions = load_permissions(db, tenant.id, user.id)
+    from app.security import doc_access
+
+    doc_access.set_scope(db, doc_access.compute(db, tenant.id, user.id) if tenant else None)
 
     # From here on, the session is strictly bound to the verified tenant (RLS enforced).
     set_session_tenant(db, tenant.id if tenant else None, bypass_rls=False)

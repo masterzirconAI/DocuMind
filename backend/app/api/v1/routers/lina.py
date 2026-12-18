@@ -87,7 +87,8 @@ def lina_status(p: Principal = Depends(require("ai_assistant:read")), db: Sessio
 def list_conversations(p: Principal = Depends(require("ai_assistant:read")),
                        db: Session = Depends(get_db)) -> list[dict[str, Any]]:
     rows = db.scalars(select(LinaConversation).where(LinaConversation.tenant_id == p.tenant_id,
-                                                     LinaConversation.user_id == p.user.id)
+                                                     LinaConversation.user_id == p.user.id,
+                                                     LinaConversation.scope["assistant"].astext.is_(None))
                       .order_by(LinaConversation.updated_at.desc()).limit(100))
     return [lina_service.conversation_out(c) for c in rows]
 

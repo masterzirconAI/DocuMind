@@ -87,6 +87,7 @@ class RoleOut(ORM):
     description: str | None
     is_system: bool
     permissions: list[str]
+    document_type_scope: list[str] | None = None
 
 
 class RoleUpsert(BaseModel):
@@ -94,6 +95,8 @@ class RoleUpsert(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=500)
     permissions: list[str]
+    document_type_scope: list[str] | None = Field(
+        default=None, description="null = every document type; otherwise type ids and/or 'unclassified'")
 
 
 class ChangePasswordRequest(BaseModel):
