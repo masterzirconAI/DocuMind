@@ -126,6 +126,12 @@ class DocumentOut(ORM):
     checked_out_by: uuid.UUID | None
     checked_out_at: datetime | None
     binder: str | None = None
+    on_hold: bool = False
+    status_reason: str | None = None
+    status_reason_kind: str | None = None
+    status_reason_at: datetime | None = None
+    follow_up_at: datetime | None = None
+    follow_up_count: int = 0
     created_at: datetime
     updated_at: datetime
     deleted_at: datetime | None
@@ -160,6 +166,7 @@ class DocumentDetail(DocumentOut):
     metadata: list[MetadataValueOut]
     owner_name: str | None
     checked_out_by_name: str | None
+    status_reason_by_name: str | None = None
 
 
 class DocumentUpdate(BaseModel):

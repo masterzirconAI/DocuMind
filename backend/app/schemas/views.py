@@ -19,6 +19,7 @@ class DocumentFilters(BaseModel):
     status: DocumentStatus | None = None
     tag: str | None = Field(default=None, max_length=80)
     mine: bool = False
+    attention: bool = Field(default=False, description="Rejected or on hold")
     object_id: uuid.UUID | None = None
     created_from: date | None = None
     created_to: date | None = None

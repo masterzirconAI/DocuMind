@@ -18,6 +18,7 @@ from app.models.ged import (
     DocumentComment,
     DocumentMetadataValue,
     DocumentRelation,
+    DocumentRequest,
     DocumentStatus,
     DocumentTag,
     DocumentType,
@@ -69,6 +70,7 @@ from app.models.workflow import (
 )
 
 __all__ = [
+    "DocumentRequest",
     "Report",
     "DocumentComment",
     "EventRule", "EventRuleRun",

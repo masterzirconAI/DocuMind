@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, BinaryIO
 
@@ -174,7 +174,7 @@ def build_search(
     document_type_id: uuid.UUID | None, status: DocumentStatus | None, tag: str | None, owner_id: uuid.UUID | None,
     created_from: datetime | None, created_to: datetime | None, trashed: bool, sort: str, order: str,
     metadata_filters: dict[str, str] | None = None, object_id: uuid.UUID | None = None,
-    access: Any = None, binder: str | None = None,
+    access: Any = None, binder: str | None = None, attention: bool = False,
 ) -> Select:
     stmt = select(Document).where(Document.tenant_id == tenant_id)
     if access is not None:
@@ -193,6 +193,9 @@ def build_search(
         stmt = stmt.where(Document.document_type_id == document_type_id)
     if binder:
         stmt = stmt.where(Document.binder == binder)
+    if attention:  # rejected (also inside a workflow) or put on hold — always with a reason
+        stmt = stmt.where(or_(Document.status_reason_kind.is_not(None), Document.status == DocumentStatus.rejected,
+                              Document.on_hold.is_(True)))
     if status:
         stmt = stmt.where(Document.status == status)
     if owner_id:
@@ -470,15 +473,112 @@ def _refresh_validation_state(db: Session, doc: Document, rows: dict[uuid.UUID, 
     db.flush()
 
 
-def reject_document(db: Session, tenant_id: uuid.UUID, document_id: uuid.UUID) -> Document:
+FOLLOW_UP_DEFAULT = {"enabled": True, "rejected_days": 3, "on_hold_days": 2, "repeat_days": 3, "max_reminders": 5,
+                     "notify": ["owner", "reason_author"], "escalate_to_admins": True}
+
+
+def follow_up_rule(db: Session, tenant_id: uuid.UUID) -> dict[str, Any]:
+    from app.services.ai_service import get_setting
+
+    rule = dict(FOLLOW_UP_DEFAULT)
+    rule.update(get_setting(db, tenant_id, "documents.follow_up", {}) or {})
+    return rule
+
+
+def set_reason(db: Session, doc: Document, kind: str, reason: str | None, user_id: uuid.UUID | None,
+               follow_up_days: int | None = None) -> None:
+    """Every rejection or hold carries a reason and a follow-up date (reminder rule of the organisation)."""
+    text = (reason or "").strip()
+    if len(text) < 3:
+        raise ValidationFailed("A reason is required to reject or put a document on hold", code="reason_required")
+    rule = follow_up_rule(db, doc.tenant_id)
+    doc.status_reason, doc.status_reason_kind = text[:4000], kind
+    doc.status_reason_by, doc.status_reason_at = user_id, datetime.now(UTC)
+    doc.on_hold = kind == "on_hold"
+    days = follow_up_days if follow_up_days is not None else rule.get(f"{'rejected' if kind == 'rejected' else 'on_hold'}_days")
+    doc.follow_up_at = datetime.now(UTC) + timedelta(days=float(days)) if rule.get("enabled") and days else None
+    doc.follow_up_count = 0
+
+
+def clear_reason(doc: Document) -> None:
+    doc.on_hold = False
+    doc.status_reason = doc.status_reason_kind = None
+    doc.status_reason_by = doc.status_reason_at = doc.follow_up_at = None
+    doc.follow_up_count = 0
+
+
+def reject_document(db: Session, tenant_id: uuid.UUID, document_id: uuid.UUID, *, reason: str | None = None,
+                    user_id: uuid.UUID | None = None) -> Document:
     doc = get_owned(db, Document, tenant_id, document_id, label="Document")
+    set_reason(db, doc, "rejected", reason, user_id)
     doc.status = DocumentStatus.rejected
     doc.validation_status = StepStatus.failed
     db.flush()
     from app.services.webhook_service import document_payload, emit
 
-    emit(db, tenant_id, "document.rejected", document_payload(doc))
+    emit(db, tenant_id, "document.rejected", {**document_payload(doc), "reason": doc.status_reason})
     return doc
+
+
+def hold_document(db: Session, tenant_id: uuid.UUID, document_id: uuid.UUID, *, reason: str, user_id: uuid.UUID,
+                  follow_up_days: int | None = None) -> Document:
+    doc = get_owned(db, Document, tenant_id, document_id, label="Document")
+    set_reason(db, doc, "on_hold", reason, user_id, follow_up_days)
+    db.flush()
+    return doc
+
+
+def release_document(db: Session, tenant_id: uuid.UUID, document_id: uuid.UUID) -> Document:
+    """Ends a hold, or reopens a rejected document (back to validation)."""
+    doc = get_owned(db, Document, tenant_id, document_id, label="Document")
+    if doc.status == DocumentStatus.rejected:
+        doc.status = DocumentStatus.pending_validation
+        doc.validation_status = StepStatus.pending
+    clear_reason(doc)
+    db.flush()
+    return doc
+
+
+def follow_up_sweep(now: datetime | None = None) -> dict[str, int]:
+    """Reminders for rejected / on-hold documents and overdue information requests (platform job, every hour)."""
+    from app.database.session import session_scope
+    from app.models import DocumentRequest, Role, UserRole
+    from app.services.notification_service import notify
+
+    now = now or datetime.now(UTC)
+    reminded = escalated = requests = 0
+    with session_scope(bypass_rls=True) as db:
+        docs = db.scalars(select(Document).where(Document.follow_up_at.is_not(None), Document.follow_up_at <= now,
+                                                 Document.deleted_at.is_(None))).all()
+        for doc in docs:
+            if not doc.status_reason_kind and doc.status != DocumentStatus.rejected and not doc.on_hold:
+                doc.follow_up_at = None
+                continue
+            rule = follow_up_rule(db, doc.tenant_id)
+            who = set(rule.get("notify") or [])
+            users = ([doc.owner_id] if "owner" in who else []) + ([doc.status_reason_by] if "reason_author" in who else [])
+            label = "refusé" if doc.status_reason_kind == "rejected" else "en attente"
+            doc.follow_up_count += 1
+            last = doc.follow_up_count >= int(rule.get("max_reminders") or 5)
+            if last and rule.get("escalate_to_admins"):
+                users += list(db.scalars(select(UserRole.user_id).join(Role, Role.id == UserRole.role_id)
+                                         .where(UserRole.tenant_id == doc.tenant_id, Role.code == "tenant_admin")))
+                escalated += 1
+            notify(db, doc.tenant_id, [u for u in users if u], kind="document_follow_up",
+                   title=f"Relance n°{doc.follow_up_count} : « {doc.title} » est toujours {label}",
+                   body=f"Motif : {doc.status_reason}" if doc.status_reason else None, link=f"/documents/{doc.id}")
+            reminded += 1
+            repeat = float(rule.get("repeat_days") or 0)
+            doc.follow_up_at = None if last or not repeat else now + timedelta(days=repeat)
+        reqs = db.scalars(select(DocumentRequest).where(DocumentRequest.status == "open", DocumentRequest.due_at.is_not(None),
+                                                        DocumentRequest.due_at <= now, DocumentRequest.reminded_at.is_(None))).all()
+        for r in reqs:
+            notify(db, r.tenant_id, [r.to_user_id], kind="document_request",
+                   title="Relance : une demande d'information attend votre réponse", body=r.message[:300],
+                   link=f"/documents/{r.document_id}?panel=requests")
+            r.reminded_at = now
+            requests += 1
+    return {"reminded": reminded, "escalated": escalated, "requests": requests}
 
 
 def checkout(db: Session, tenant_id: uuid.UUID, document_id: uuid.UUID, user_id: uuid.UUID) -> Document:

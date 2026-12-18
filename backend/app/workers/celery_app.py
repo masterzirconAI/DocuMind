@@ -31,6 +31,7 @@ celery_app.conf.update(
         "workflow-sweep": {"task": "documind.workflow_sweep", "schedule": 600.0},
         "connectors-poll": {"task": "documind.poll_connectors", "schedule": 60.0},
         "licences-refresh": {"task": "documind.refresh_licences", "schedule": 3600.0},
+        "documents-follow-up": {"task": "documind.follow_up_sweep", "schedule": 3600.0},
     },
 )
 
@@ -87,6 +88,40 @@ def send_email_task(self, to: str, subject: str, text: str) -> None:  # type: ig
 
 def enqueue_email(to: str, subject: str, text: str) -> None:
     send_email_task.apply_async(args=[to, subject, text], queue="documents")
+
+
+@celery_app.task(name="documind.send_documents_mail", bind=True, max_retries=3)
+def send_documents_mail_task(self, tenant_id: str, document_ids: list[str], to: list[str], cc: list[str],  # type: ignore[no-untyped-def]
+                             subject: str, text: str, reply_to: str | None = None) -> None:
+    """Sends documents as attachments (files are read from storage in the worker, never through the broker)."""
+    import uuid as _uuid
+
+    from app.database.session import session_scope
+    from app.models import Document
+    from app.services.notification_service import send_email
+    from app.storage.providers import get_storage
+
+    files = []
+    with session_scope(tenant_id=_uuid.UUID(tenant_id)) as db:
+        for doc_id in document_ids:
+            doc = db.get(Document, _uuid.UUID(doc_id))
+            if doc is None or doc.deleted_at is not None:
+                continue
+            with get_storage(doc.storage_provider).open(doc.storage_path) as fh:
+                files.append((doc.original_file_name or doc.file_name, doc.mime_type, fh.read()))
+    try:
+        for rcpt in to:
+            send_email(rcpt, subject, text, cc=cc, attachments=files, reply_to=reply_to)
+            cc = []  # copies only once
+    except Exception as exc:
+        raise self.retry(exc=exc, countdown=60 * (self.request.retries + 1)) from exc
+
+
+@celery_app.task(name="documind.follow_up_sweep")
+def follow_up_sweep_task() -> dict:
+    from app.services.document_service import follow_up_sweep
+
+    return follow_up_sweep()
 
 
 @celery_app.task(name="documind.workflow_sweep")

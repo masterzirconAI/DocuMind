@@ -152,6 +152,8 @@ class Document(UUIDPk, Timestamps, TenantScoped, SoftDelete, Base):
         Index("ix_documents_tenant_sha256", "tenant_id", "sha256"),
         Index("ix_documents_search", "search_vector", postgresql_using="gin"),
         Index("ix_documents_tenant_folder", "tenant_id", "folder_id"),
+        Index("ix_documents_follow_up", "follow_up_at", postgresql_where=text("follow_up_at IS NOT NULL")),
+        Index("ix_documents_status_reason_by_fk", "status_reason_by"),
         Index("ix_documents_tenant_binder", "tenant_id", "binder"),
     )
 
@@ -207,6 +209,14 @@ class Document(UUIDPk, Timestamps, TenantScoped, SoftDelete, Base):
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     binder: Mapped[str | None] = mapped_column(String(300))  # computed from the type's binder rule
     title_auto: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
+    # Rejection / hold: always carries a reason, and a follow-up date so nobody forgets to deal with it.
+    on_hold: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    status_reason: Mapped[str | None] = mapped_column(Text)
+    status_reason_kind: Mapped[str | None] = mapped_column(String(20))  # rejected | on_hold
+    status_reason_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
+    status_reason_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    follow_up_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    follow_up_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
 
     search_vector: Mapped[str | None] = mapped_column(
         TSVECTOR,
@@ -346,3 +356,24 @@ class DocumentComment(UUIDPk, Timestamps, TenantScoped, Base):
     body: Mapped[str] = mapped_column(Text, nullable=False)
     page: Mapped[int | None] = mapped_column(Integer)
     mentions: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+
+
+class DocumentRequest(UUIDPk, Timestamps, TenantScoped, Base):
+    """A document sent to a colleague for information or to ask for (complementary) information."""
+
+    __tablename__ = "document_requests"
+    __table_args__ = (Index("ix_document_requests_to", "tenant_id", "to_user_id", "status"),
+                      Index("ix_document_requests_from_user_id_fk", "from_user_id"),
+                      Index("ix_document_requests_document_id_fk", "document_id"))
+
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("documents.id", ondelete="CASCADE"), nullable=False)
+    from_user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    to_user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    kind: Mapped[str] = mapped_column(String(20), nullable=False, default="request")  # info | request
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="open")  # open | answered | closed
+    response: Mapped[str | None] = mapped_column(Text)
+    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reminded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -45,6 +45,7 @@ class StepIn(BaseModel):
     due_hours: int | None = Field(default=None, ge=1, le=2160)
     remind_before_hours: int | None = Field(default=None, ge=1, le=720)
     escalate_to: Assignee | None = None
+    mail_template: dict[str, str] | None = Field(default=None, description="{subject, body} pre-filled when mailing")
 
 
 class Condition(BaseModel):
@@ -76,7 +77,8 @@ class TransitionIn(BaseModel):
 
 
 class DecisionIn(BaseModel):
-    decision: Literal["approve", "reject"]
+    decision: Literal["approve", "reject", "hold"]
+    follow_up_days: int | None = Field(default=None, ge=1, le=90)
     comment: str | None = Field(default=None, max_length=4000)
 
 
@@ -240,7 +242,10 @@ def my_tasks(status: Literal["pending", "done"] = "pending", p: Principal = Depe
 def decide(task_id: uuid.UUID, body: DecisionIn, p: Principal = Depends(require("workflow:read")),
            db: Session = Depends(get_db)) -> dict:
     task = get_owned(db, WorkflowTask, p.tenant_id, task_id, label="Task")
-    inst = workflow_service.decide(db, task, user_id=p.user.id, approve=body.decision == "approve", comment=body.comment)
+    if body.decision == "hold":
+        inst = workflow_service.hold_task(db, task, user_id=p.user.id, reason=body.comment, follow_up_days=body.follow_up_days)
+    else:
+        inst = workflow_service.decide(db, task, user_id=p.user.id, approve=body.decision == "approve", comment=body.comment)
     db.commit()
     return workflow_service.instance_out(db, inst, p.user.id)
 

@@ -235,6 +235,15 @@ def provision_tenant(
     db.add(UserTenant(tenant_id=tenant.id, user_id=admin.id, status=MembershipStatus.active))
     db.add(UserRole(tenant_id=tenant.id, user_id=admin.id, role_id=roles["tenant_admin"].id))
 
+    # built-in shared filter: rejected (incl. in a workflow) or on hold, each with its reason
+    from app.models import DocumentView, ViewScope
+
+    db.add(DocumentView(tenant_id=tenant.id, scope=ViewScope.tenant, owner_id=None, name="Refusés ou en attente",
+                        description="Documents refusés (y compris dans un workflow) ou mis en attente, avec leur motif",
+                        icon="alert-triangle", position=-10, is_default=False,
+                        filters={"attention": True, "recursive": True, "meta": {}, "sort": "updated_at", "order": "desc",
+                                 "mine": False}))
+
     # 10. document space
     for folder_name in ("Général", "Factures", "Contrats", "Courrier"):
         db.add(Folder(tenant_id=tenant.id, name=folder_name, created_by=admin.id))

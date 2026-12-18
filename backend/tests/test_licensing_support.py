@@ -18,15 +18,15 @@ def test_licence_request_flow_and_billing(client: TestClient, root_token: str, t
     root, admin, tid = auth(root_token), two_tenants["token_a"], two_tenants["a"]["id"]
     user = member(client, admin, "julie@acme.example.com")
     colleague = member(client, admin, "paul@acme.example.com")
-    assert client.put("/api/v1/platform/prices/reporting", headers=root, json={
+    assert client.put("/api/v1/platform/prices/projects", headers=root, json={
         "billing_mode": "per_user", "unit_price_cents": 12_000}).status_code == 200
     client.put("/api/v1/platform/prices/sso", headers=root, json={"billing_mode": "per_tenant", "unit_price_cents": 90_000})
-    assert client.put("/api/v1/platform/prices/reporting", headers=auth(admin), json={
+    assert client.put("/api/v1/platform/prices/projects", headers=auth(admin), json={
         "billing_mode": "per_user", "unit_price_cents": 1}).status_code == 403
     cat = {c["module"]: c for c in client.get("/api/v1/licences/catalogue", headers=auth(user)).json()}
-    assert cat["reporting"]["unit_price_cents"] == 12_000 and cat["reporting"]["enabled"] is False
+    assert cat["projects"]["unit_price_cents"] == 12_000 and cat["projects"]["enabled"] is False
 
-    r = client.post("/api/v1/licences/requests", headers=auth(user), json={"module": "reporting", "quantity": 5,
+    r = client.post("/api/v1/licences/requests", headers=auth(user), json={"module": "projects", "quantity": 5,
                                                                           "comment": "Pour l'équipe compta"})
     assert r.status_code == 201, r.text
     req = r.json()
@@ -49,7 +49,7 @@ def test_licence_request_flow_and_billing(client: TestClient, root_token: str, t
     done = client.post(f"/api/v1/platform/licence-requests/{req['id']}/decision", headers=root,
                        json={"approve": True, "comment": "Bienvenue"}).json()
     assert done["status"] == "approved"
-    assert client.get("/api/v1/tenant/features", headers=auth(user)).json()["modules"]["reporting"] is True
+    assert client.get("/api/v1/tenant/features", headers=auth(user)).json()["modules"]["projects"] is True
     bill = client.get("/api/v1/licences/billing", headers=auth(admin)).json()
     assert bill["annual_total_cents"] == 60_000 and bill["entries"][0]["quantity"] == 5
     assert client.get("/api/v1/licences/billing", headers=auth(user)).status_code == 403

@@ -84,7 +84,7 @@ def _documents_base(db: Session, tenant_id: uuid.UUID, f: DocumentFilters, user_
         created_from=datetime.combine(f.created_from, datetime.min.time()) if f.created_from else None,
         created_to=datetime.combine(f.created_to, datetime.max.time()) if f.created_to else None,
         trashed=False, sort="created_at", order="desc", metadata_filters=f.meta or None, object_id=f.object_id,
-        access=doc_access.condition(db),
+        access=doc_access.condition(db), attention=f.attention,
     ).order_by(None).subquery()
 
 

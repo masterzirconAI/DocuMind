@@ -58,7 +58,8 @@ def test_personal_views_are_private(client: TestClient, two_tenants: dict) -> No
     # even the tenant admin does not see someone else's personal view
     assert all(v["id"] != view["id"] for v in client.get("/api/v1/document-views", headers=auth(admin)).json()["views"])
     # other tenants never see anything
-    assert client.get("/api/v1/document-views", headers=auth(two_tenants["token_b"])).json()["views"] == []
+    others = client.get("/api/v1/document-views", headers=auth(two_tenants["token_b"])).json()["views"]
+    assert [v["name"] for v in others] == ["Refusés ou en attente"]  # only the built-in shared view
 
 
 def test_only_one_shared_default_and_foreign_ids_rejected(client: TestClient, two_tenants: dict) -> None:

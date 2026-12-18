@@ -36,14 +36,22 @@ def notify(db: Session, tenant_id: uuid.UUID, user_ids: list[uuid.UUID], *, kind
     return len(ids)
 
 
-def send_email(to: str, subject: str, text: str) -> None:
+def send_email(to: str, subject: str, text: str, *, cc: list[str] | None = None,
+               attachments: list[tuple[str, str, bytes]] | None = None, reply_to: str | None = None) -> None:
     s = get_settings()
     if not s.smtp_host:
         log.info("email_not_configured", extra={"to_domain": to.split("@")[-1]})
         return
     msg = EmailMessage()
     msg["From"], msg["To"], msg["Subject"] = s.smtp_from, to, subject[:200]
+    if cc:
+        msg["Cc"] = ", ".join(cc)
+    if reply_to:
+        msg["Reply-To"] = reply_to
     msg.set_content(text)
+    for name, mime, data in attachments or []:
+        maintype, _, subtype = (mime or "application/octet-stream").partition("/")
+        msg.add_attachment(data, maintype=maintype, subtype=subtype or "octet-stream", filename=name)
     with smtplib.SMTP(s.smtp_host, s.smtp_port, timeout=20) as smtp:
         if s.smtp_starttls:
             smtp.starttls(context=ssl.create_default_context())

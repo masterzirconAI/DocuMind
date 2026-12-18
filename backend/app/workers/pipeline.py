@@ -86,6 +86,7 @@ def step_antivirus(db: Session, doc: Document, path: Path) -> dict:
     if result.status == "infected":
         doc.scan_status = StepStatus.failed
         doc.status = DocumentStatus.rejected
+        doc.status_reason, doc.status_reason_kind = f"Fichier infecté détecté par l'antivirus ({result.signature})", "rejected"
         raise PipelineHalt(f"Malware detected: {result.signature}")
     if result.status == "not_configured":
         doc.scan_status = StepStatus.not_configured

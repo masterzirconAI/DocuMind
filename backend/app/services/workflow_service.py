@@ -98,8 +98,16 @@ def validate_definition(db: Session, tenant_id: uuid.UUID, trigger: dict[str, An
             "remind_before_hours": remind if isinstance(remind, int | float) and remind > 0 else None,
             "escalate_to": _check_assignee(db, tenant_id, st["escalate_to"], f"{name} (escalation)")
             if st.get("escalate_to") else None,
+            "mail_template": _mail_template(st.get("mail_template")),
         })
     return out_trigger, out_steps
+
+
+def _mail_template(t: Any) -> dict[str, str] | None:
+    """Pre-filled e-mail used when a document is sent by mail while it sits at this step/state."""
+    if not isinstance(t, dict) or not (t.get("subject") or t.get("body")):
+        return None
+    return {"subject": str(t.get("subject") or "")[:200], "body": str(t.get("body") or "")[:4000]}
 
 
 # ------------------------------------------------------------- assignees
@@ -219,6 +227,28 @@ def _finish(db: Session, inst: WorkflowInstance, status: InstanceStatus, doc: Do
                          resource_type="document", resource_id=doc.id, details={"instance_id": str(inst.id)})
 
 
+def hold_task(db: Session, task: WorkflowTask, *, user_id: uuid.UUID, reason: str | None,
+              follow_up_days: int | None = None) -> WorkflowInstance:
+    """Put the document on hold at this step: the task stays open, the reason and a follow-up date are recorded."""
+    from app.services.document_service import set_reason
+
+    if task.assignee_id != user_id:
+        raise Forbidden("This task is assigned to someone else", code="not_assignee")
+    if task.status != TaskStatus.pending or task.instance.status != InstanceStatus.running:
+        raise Conflict("This task has already been decided", code="task_closed")
+    doc = db.get(Document, task.instance.document_id)
+    assert doc is not None
+    set_reason(db, doc, "on_hold", reason, user_id, follow_up_days)
+    audit_service.record(db, action="workflow.task_on_hold", tenant_id=task.tenant_id, actor_user_id=user_id,
+                         resource_type="document", resource_id=doc.id,
+                         details={"instance_id": str(task.instance_id), "step": task.step_name, "reason": doc.status_reason})
+    if task.instance.started_by and task.instance.started_by != user_id:
+        notify(db, task.tenant_id, [task.instance.started_by], kind="workflow_info",
+               title=f"Mis en attente : {doc.title}", body=f"Motif : {doc.status_reason}", link=f"/documents/{doc.id}")
+    db.flush()
+    return task.instance
+
+
 def decide(db: Session, task: WorkflowTask, *, user_id: uuid.UUID, approve: bool, comment: str | None) -> WorkflowInstance:
     if task.assignee_id != user_id:
         raise Forbidden("This task is assigned to someone else", code="not_assignee")
@@ -228,16 +258,23 @@ def decide(db: Session, task: WorkflowTask, *, user_id: uuid.UUID, approve: bool
     if inst.status != InstanceStatus.running:
         raise Conflict("This workflow is no longer running", code="workflow_closed")
     if not approve and not (comment or "").strip():
-        raise ValidationFailed("A comment is required to reject", code="comment_required")
+        raise ValidationFailed("A reason is required to reject", code="comment_required")
     doc = db.get(Document, inst.document_id)
     assert doc is not None
     now = datetime.now(UTC)
     task.status = TaskStatus.approved if approve else TaskStatus.rejected
+    if approve and doc.status_reason_kind == "on_hold":
+        from app.services.document_service import clear_reason
+
+        clear_reason(doc)
     task.decided_by, task.decided_at, task.comment = user_id, now, (comment or "").strip()[:4000] or None
     audit_service.record(db, action="workflow.task_" + ("approved" if approve else "rejected"), tenant_id=inst.tenant_id,
                          actor_user_id=user_id, resource_type="document", resource_id=doc.id,
                          details={"instance_id": str(inst.id), "step": task.step_name, "comment": task.comment})
     if not approve:
+        from app.services.document_service import set_reason
+
+        set_reason(db, doc, "rejected", task.comment, user_id)
         _finish(db, inst, InstanceStatus.rejected, doc, user_id)
         db.flush()
         return inst
@@ -385,7 +422,9 @@ def validate_state_machine(db: Session, tenant_id: uuid.UUID, states: list[dict[
         out_states.append({"key": str(s["key"]).strip()[:60], "name": str(s.get("name") or s["key"])[:120],
                            "color": str(s.get("color") or "#64748b")[:20], "initial": bool(s.get("initial")),
                            "final": bool(s.get("final")), "outcome": s.get("outcome") if s.get("outcome") in ("approved", "rejected") else None,
-                           "document_status": status, "x": float(s.get("x") or 0), "y": float(s.get("y") or 0)})
+                           "document_status": status, "x": float(s.get("x") or 0), "y": float(s.get("y") or 0),
+                           "on_hold": bool(s.get("on_hold")) and not s.get("final"),
+                           "mail_template": _mail_template(s.get("mail_template"))})
     tkeys = set()
     out_t = []
     for t in transitions:
@@ -456,6 +495,14 @@ def _enter(db: Session, inst: WorkflowInstance, doc: Document, key: str, user_id
                                     "comment": comment, "at": datetime.now(UTC).isoformat()}]
     if state.get("document_status"):
         doc.status = DocumentStatus(state["document_status"])
+    from app.services.document_service import clear_reason, set_reason
+
+    if state.get("on_hold"):
+        set_reason(db, doc, "on_hold", comment, user_id)
+    elif state.get("outcome") == "rejected" or state.get("document_status") == "rejected":
+        set_reason(db, doc, "rejected", comment, user_id)
+    elif doc.status_reason_kind:
+        clear_reason(doc)  # moved on: the hold / rejection is over
     if state.get("final"):
         inst.status = InstanceStatus.rejected if state.get("outcome") == "rejected" else InstanceStatus.approved
         inst.finished_at = datetime.now(UTC)
@@ -503,8 +550,11 @@ def fire(db: Session, inst: WorkflowInstance, key: str, *, user_id: uuid.UUID, c
     if blocked:
         raise ValidationFailed("Transition conditions are not met", code="transition_blocked",
                                details={"conditions": blocked})
-    if t.get("require_comment") and not (comment or "").strip():
-        raise ValidationFailed("A comment is required for this transition", code="comment_required")
+    target = _state(inst, t["to"])
+    needs_reason = target.get("on_hold") or target.get("outcome") == "rejected" or target.get("document_status") == "rejected"
+    if (t.get("require_comment") or needs_reason) and not (comment or "").strip():
+        raise ValidationFailed("A reason is required for this transition" if needs_reason else
+                               "A comment is required for this transition", code="comment_required")
     _enter(db, inst, doc, t["to"], user_id, (comment or "").strip() or None, t["key"])
     for a in t.get("notify") or []:
         notify(db, inst.tenant_id, resolve_assignees(db, inst.tenant_id, a), kind="workflow_info",

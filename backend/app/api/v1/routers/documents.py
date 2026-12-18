@@ -9,6 +9,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -40,11 +41,12 @@ log = get_logger(__name__)
 
 
 def _detail(db: Session, doc: Document) -> DocumentDetail:
-    names = document_service.user_names(db, [doc.owner_id, doc.checked_out_by])
+    names = document_service.user_names(db, [doc.owner_id, doc.checked_out_by, doc.status_reason_by])
     base = DocumentOut.model_validate(doc).model_dump()
     return DocumentDetail(**base, metadata=document_service.metadata_view(db, doc),
                           owner_name=names.get(doc.owner_id) if doc.owner_id else None,
-                          checked_out_by_name=names.get(doc.checked_out_by) if doc.checked_out_by else None)
+                          checked_out_by_name=names.get(doc.checked_out_by) if doc.checked_out_by else None,
+                          status_reason_by_name=names.get(doc.status_reason_by) if doc.status_reason_by else None)
 
 
 def _parse_csv(value: str | None) -> list[str]:
@@ -59,6 +61,7 @@ def list_documents(
     tag: str | None = None, owner_id: uuid.UUID | None = None, created_from: datetime | None = None,
     created_to: datetime | None = None, trashed: bool = False, mine: bool = False,
     object_id: uuid.UUID | None = None, binder: str | None = Query(default=None, max_length=300),
+    attention: bool = Query(default=False, description="Rejected (incl. in a workflow) or on hold"),
     meta: list[str] = Query(default=[], description="Metadata filters as technical_name:value"),
     sort: Literal["created_at", "updated_at", "title", "file_size", "status", "relevance"] = "created_at",
     order: Literal["asc", "desc"] = "desc", page: int = Query(1, ge=1), page_size: int = Query(25, ge=1, le=200),
@@ -68,7 +71,7 @@ def list_documents(
         db, p.tenant_id, page, page_size, q=q, folder_id=folder_id, recursive=recursive,
         document_type_id=document_type_id, status=status, tag=tag, owner_id=p.user.id if mine else owner_id,
         created_from=created_from, created_to=created_to, trashed=trashed, sort=sort, order=order,
-        metadata_filters=metadata_filters, object_id=object_id, binder=binder,
+        metadata_filters=metadata_filters, object_id=object_id, binder=binder, attention=attention,
     )
     return Page(items=[DocumentOut.model_validate(d) for d in items], total=total, page=page, page_size=page_size)
 
@@ -137,11 +140,33 @@ def update_metadata(document_id: uuid.UUID, body: MetadataPatch, p: Principal = 
     return _detail(db, doc)
 
 
+class ReasonIn(BaseModel):
+    reason: str = Field(min_length=3, max_length=4000)
+    follow_up_days: int | None = Field(default=None, ge=1, le=90)
+
+
 @router.post("/{document_id}/reject", response_model=DocumentDetail)
-def reject(document_id: uuid.UUID, p: Principal = Depends(require("document:validate")),
+def reject(document_id: uuid.UUID, body: ReasonIn, p: Principal = Depends(require("document:validate")),
            db: Session = Depends(get_db)) -> DocumentDetail:
-    doc = document_service.reject_document(db, p.tenant_id, document_id)
-    p.audit(db, "document.rejected", resource_type="document", resource_id=doc.id)
+    doc = document_service.reject_document(db, p.tenant_id, document_id, reason=body.reason, user_id=p.user.id)
+    p.audit(db, "document.rejected", resource_type="document", resource_id=doc.id, details={"reason": doc.status_reason})
+    return _detail(db, doc)
+
+
+@router.post("/{document_id}/hold", response_model=DocumentDetail)
+def hold(document_id: uuid.UUID, body: ReasonIn, p: Principal = Depends(require("document:update")),
+         db: Session = Depends(get_db)) -> DocumentDetail:
+    doc = document_service.hold_document(db, p.tenant_id, document_id, reason=body.reason, user_id=p.user.id,
+                                         follow_up_days=body.follow_up_days)
+    p.audit(db, "document.on_hold", resource_type="document", resource_id=doc.id, details={"reason": doc.status_reason})
+    return _detail(db, doc)
+
+
+@router.post("/{document_id}/release", response_model=DocumentDetail)
+def release(document_id: uuid.UUID, p: Principal = Depends(require("document:update")),
+            db: Session = Depends(get_db)) -> DocumentDetail:
+    doc = document_service.release_document(db, p.tenant_id, document_id)
+    p.audit(db, "document.released", resource_type="document", resource_id=doc.id)
     return _detail(db, doc)
 
 

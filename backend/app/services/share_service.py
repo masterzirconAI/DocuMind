@@ -49,7 +49,7 @@ def share_link(token: str) -> str:
 # ------------------------------------------------------------------ create
 def create(db: Session, *, tenant_id: uuid.UUID, user: User, recipient_email: str, recipient_name: str | None,
            message: str | None, document_ids: list[uuid.UUID], filter_: dict[str, Any] | None, expires_in_days: int,
-           allow_download: bool, password: str | None) -> tuple[ExternalShare, str]:
+           allow_download: bool, password: str | None, send_invitation: bool = True) -> tuple[ExternalShare, str]:
     if not bool(get_setting(db, tenant_id, "sharing.external_enabled", True)):
         raise ValidationFailed("External sharing is disabled for this organisation", code="sharing_disabled")
     max_days = int(get_setting(db, tenant_id, "sharing.max_days", 90))
@@ -92,7 +92,7 @@ def create(db: Session, *, tenant_id: uuid.UUID, user: User, recipient_email: st
         email_status="queued" if email_configured() else "not_configured", access_count=0)
     db.add(share)
     db.flush()
-    if email_configured():
+    if email_configured() and send_invitation:
         from app.workers.celery_app import enqueue_email
 
         org = db.get(Tenant, tenant_id)
