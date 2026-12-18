@@ -99,8 +99,17 @@ def step_antivirus(db: Session, doc: Document, path: Path) -> dict:
 def step_text_extraction(db: Session, doc: Document, path: Path) -> dict:
     doc.ocr_status = StepStatus.running
     db.flush()
+    from app.services.ai_service import get_setting
+    from app.services.license_service import module_enabled
+
+    if not module_enabled(db, doc.tenant_id, "ocr"):
+        allow_ocr = False  # the Pilot has not enabled OCR for this organisation
+    elif doc.document_type is not None:
+        allow_ocr = doc.document_type.ocr_enabled  # chosen by the tenant administrator per document type
+    else:
+        allow_ocr = bool(get_setting(db, doc.tenant_id, "ocr.untyped_documents", True))
     try:
-        extraction = extract_text(path, doc.mime_type)
+        extraction = extract_text(path, doc.mime_type, allow_ocr=allow_ocr)
     except OcrNotConfigured as exc:
         doc.ocr_status = StepStatus.not_configured
         raise StepSkip(StepStatus.not_configured, str(exc)) from exc
@@ -191,6 +200,14 @@ def step_metadata_extraction(db: Session, doc: Document, path: Path) -> dict:
 
     if active_provider(db, doc.tenant_id) is None:
         doc.ai_status = StepStatus.not_configured
+        if doc.document_type_id is not None and doc.content_text:
+            # No AI: detect « Label : value » pairs in the OCR text (values still need human validation).
+            from app.ai.document_ai import document_pages
+            from app.ai.rules_extraction import extract as rules_extract
+
+            result = rules_extract(db, doc, document_pages(db, doc))
+            if result.get("extracted"):
+                return {**result, "ai": "not_configured"}
         raise StepSkip(StepStatus.not_configured, "No active AI provider configured for this organisation")
     if doc.document_type_id is None:
         doc.ai_status = StepStatus.skipped

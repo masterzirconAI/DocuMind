@@ -95,6 +95,7 @@ class DocumentType(UUIDPk, Timestamps, TenantScoped, Base):
     schema_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     requires_validation: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     classification_hints: Mapped[str | None] = mapped_column(Text)  # used by the AI classifier
+    ocr_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
     fields: Mapped[list[MetadataDefinition]] = relationship(

@@ -65,6 +65,7 @@ class DocumentTypeIn(BaseModel):
     icon: str | None = Field(default=None, max_length=40)
     requires_validation: bool = False
     classification_hints: str | None = Field(default=None, max_length=4000)
+    ocr_enabled: bool = True
     is_active: bool = True
     fields: list[MetadataDefinitionIn] = Field(default_factory=list)
 
@@ -79,6 +80,7 @@ class DocumentTypeOut(ORM):
     schema_version: int
     requires_validation: bool
     classification_hints: str | None
+    ocr_enabled: bool = True
     is_active: bool
     fields: list[MetadataDefinitionOut]
     document_count: int = 0

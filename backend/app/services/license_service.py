@@ -40,6 +40,8 @@ MODULES: dict[str, dict[str, Any]] = {
     "projects": {"label": "Projets", "group": "Métier"},
     "reporting": {"label": "Reporting", "group": "Métier"},
     "sso": {"label": "SSO (Entra ID, SAML)", "group": "Sécurité"},
+    "support": {"label": "Support (tickets d'anomalie)", "group": "Services"},
+    "victor": {"label": "Victor — assistant orchestrateur", "group": "Intelligence", "parent": "ai"},
 }
 METRICS = {"users": "Utilisateurs", "storage_bytes": "Stockage (octets)", "ai_credits_monthly": "Crédits IA / mois"}
 

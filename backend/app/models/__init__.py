@@ -11,6 +11,7 @@ from app.models.ai import (
     ProviderKind,
 )
 from app.models.audit import AuditLog, Notification
+from app.models.commerce import BillingEntry, LicenceRequest, ModulePrice
 from app.models.ged import (
     Document,
     DocumentMetadataValue,
@@ -44,6 +45,7 @@ from app.models.knowledge import DocumentChunk, LinaConversation, LinaMessage
 from app.models.objects import BusinessObject, DocumentObjectLink, ObjectStatus, ObjectType
 from app.models.sharing import ExternalShare, ExternalShareAccess
 from app.models.splitting import DocumentSplitProposal, SplitStatus
+from app.models.support import SupportMessage, SupportTicket
 from app.models.tenant import (
     LicenseGrant,
     SubscriptionPlan,
@@ -64,6 +66,7 @@ from app.models.workflow import (
 )
 
 __all__ = [
+    "BillingEntry", "LicenceRequest", "ModulePrice", "SupportMessage", "SupportTicket",
     "LicenseGrant",
     "ApiKey", "Connector", "ConnectorItem", "WebhookDelivery", "WebhookEndpoint",
     "ExternalShare", "ExternalShareAccess",

@@ -142,9 +142,10 @@ def _office_text(path: Path) -> list[PageText]:
     return [PageText(i + 1, t.strip(), "office_xml") for i, t in enumerate(texts) if t.strip()]
 
 
-def extract_text(path: Path, mime_type: str) -> ExtractionResult:
+def extract_text(path: Path, mime_type: str, *, allow_ocr: bool = True) -> ExtractionResult:
+    """``allow_ocr=False``: text layers only (the tenant or the document type is not entitled to OCR)."""
     settings = get_settings()
-    provider = get_ocr_provider()
+    provider = get_ocr_provider() if allow_ocr else None
     result = ExtractionResult(provider=provider.name if provider else "none")
 
     if mime_type.startswith("text/") or mime_type == "message/rfc822":
@@ -157,7 +158,8 @@ def extract_text(path: Path, mime_type: str) -> ExtractionResult:
 
     if mime_type.startswith("image/"):
         if provider is None:
-            raise OcrNotConfigured("No OCR provider available for images")
+            raise OcrNotConfigured("OCR is not enabled for this document" if not allow_ocr
+                                   else "No OCR provider available for images")
         result.pages = [provider.ocr_image(path, 1)]
         result.ocr_used = True
         return result

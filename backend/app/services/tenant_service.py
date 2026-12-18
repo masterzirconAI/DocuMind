@@ -47,10 +47,10 @@ DEFAULT_PLANS = [
     {"code": "starter", "name": "Starter", "max_users": 10, "max_storage_bytes": 20 * 1024**3,
      "monthly_ai_credits": 2_000, "modules": ["ged", "ocr", "sharing"]},
     {"code": "business", "name": "Business", "max_users": 100, "max_storage_bytes": 500 * 1024**3,
-     "monthly_ai_credits": 25_000, "modules": ["ged", "ocr", "ai", "search", "workflows", "connectors", "sharing"]},
+     "monthly_ai_credits": 25_000, "modules": ["ged", "ocr", "ai", "search", "workflows", "connectors", "sharing", "support"]},
     {"code": "enterprise", "name": "Enterprise", "max_users": 5_000, "max_storage_bytes": 10 * 1024**4,
      "monthly_ai_credits": 250_000,
-     "modules": ["ged", "ocr", "ai", "search", "workflows", "connectors", "sharing", "projects", "reporting", "sso"]},
+     "modules": ["ged", "ocr", "ai", "search", "workflows", "connectors", "sharing", "support", "projects", "reporting", "sso"]},
 ]
 
 DEFAULT_SYSTEM_SETTINGS = {
