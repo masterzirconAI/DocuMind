@@ -464,3 +464,29 @@ export interface LinaStatus {
   chat_configured: boolean; semantic_configured: boolean; chunks: number; embedded_chunks: number; indexed_documents: number;
   embedding_provider: string | null; embedding_model: string | null;
 }
+
+// ------------------------------------------------------------ phase 5: workflows
+export type AssigneeRef = { kind: "user" | "role" | "group"; id: UUID };
+export interface WorkflowStep {
+  name: string; assignee: AssigneeRef; mode: "any" | "all"; due_hours: number | null;
+  remind_before_hours: number | null; escalate_to: AssigneeRef | null;
+}
+export interface WorkflowCondition { field: string; op: "eq" | "neq" | "gt" | "gte" | "lt" | "lte" | "contains"; value: string }
+export interface WorkflowDefinition {
+  id: UUID; name: string; description: string | null; is_active: boolean; version: number;
+  trigger: { mode: "manual" | "on_publish"; document_type_id: UUID | null; conditions: WorkflowCondition[] };
+  steps: WorkflowStep[]; reject_document: boolean; running_instances: number; created_at: string; updated_at: string;
+}
+export interface WorkflowTaskT {
+  id: UUID; instance_id: UUID; workflow: string; step_index: number; step_name: string; steps_total: number;
+  status: "pending" | "approved" | "rejected" | "cancelled"; due_at: string | null; overdue: boolean; is_escalation: boolean;
+  assignee_id: UUID; assignee_name: string | null; decided_by_name: string | null; decided_at: string | null;
+  comment: string | null; created_at: string;
+  document: { id: UUID; title: string; status: DocumentStatus; document_type: string | null } | null;
+}
+export interface WorkflowInstanceT {
+  id: UUID; definition_id: UUID | null; workflow: string; version: number; status: "running" | "approved" | "rejected" | "cancelled";
+  current_step: number; steps: WorkflowStep[]; trigger: "manual" | "automatic"; started_by_name: string | null;
+  created_at: string; finished_at: string | null; tasks: WorkflowTaskT[];
+}
+export interface NotificationT { id: UUID; kind: string; title: string; body: string | null; link: string | null; is_read: boolean; created_at: string }

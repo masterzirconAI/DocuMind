@@ -11,6 +11,7 @@ import {
   Cpu,
   FolderTree,
   GitBranch,
+  ListChecks,
   Inbox,
   LayoutDashboard,
   LogOut,
@@ -38,6 +39,7 @@ import {
   DropdownTrigger,
 } from "@/components/ui/overlay";
 import { GlobalSearch } from "@/features/GlobalSearch";
+import { NotificationBell } from "@/features/NotificationBell";
 
 type NavItem = { to: string; label: string; icon: typeof LayoutDashboard; perm?: string; soon?: boolean };
 
@@ -57,7 +59,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
     section: "Intelligence",
     items: [
       { to: "/lina", label: "Assistant Lina", icon: Bot, perm: "ai_assistant:read" },
-      { to: "/roadmap#workflows", label: "Workflows", icon: GitBranch, soon: true },
+      { to: "/tasks", label: "Mes tâches", icon: ListChecks, perm: "workflow:read" },
       { to: "/roadmap#ingestion", label: "Ingestion Hub", icon: Inbox, soon: true },
     ],
   },
@@ -65,6 +67,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
     section: "Administration",
     items: [
       { to: "/admin/document-types", label: "Types documentaires", icon: Shapes, perm: "document_type:read" },
+      { to: "/admin/workflows", label: "Workflows", icon: GitBranch, perm: "workflow:read" },
       { to: "/admin/ai", label: "Intelligence IA", icon: BrainCircuit, perm: "prompt:read" },
       { to: "/admin/object-types", label: "Types d'objets", icon: Blocks, perm: "object_type:update" },
       { to: "/admin/users", label: "Utilisateurs & rôles", icon: Users, perm: "user:read" },
@@ -201,6 +204,7 @@ export function AppShell() {
         <header className="flex h-14 shrink-0 items-center gap-4 border-b bg-card px-4 md:px-6">
           {session.tenant ? <GlobalSearch /> : <div className="flex-1" />}
           <div className="ml-auto flex items-center gap-1">
+            {session.tenant && <NotificationBell />}
             <button
               className="rounded-md p-2 text-muted-foreground hover:bg-muted"
               aria-label="Changer de thème"

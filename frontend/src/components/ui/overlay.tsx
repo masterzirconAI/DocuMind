@@ -102,13 +102,13 @@ export function ConfirmDialog({
 export const DropdownMenu = DropdownPrimitive.Root;
 export const DropdownTrigger = DropdownPrimitive.Trigger;
 
-export function DropdownContent({ children, align = "end" }: { children: React.ReactNode; align?: "start" | "end" }) {
+export function DropdownContent({ children, align = "end", className }: { children: React.ReactNode; align?: "start" | "end"; className?: string }) {
   return (
     <DropdownPrimitive.Portal>
       <DropdownPrimitive.Content
         align={align}
         sideOffset={6}
-        className="z-50 min-w-[12rem] overflow-hidden rounded-lg border bg-card p-1 text-sm shadow-lg"
+        className={cn("z-50 min-w-[12rem] overflow-hidden rounded-lg border bg-card p-1 text-sm shadow-lg", className)}
       >
         {children}
       </DropdownPrimitive.Content>
