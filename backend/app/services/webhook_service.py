@@ -94,6 +94,10 @@ def document_payload(doc: Document) -> dict[str, Any]:
 
 def emit(db: Session, tenant_id: uuid.UUID, event_name: str, data: dict[str, Any]) -> int:
     """Record one delivery per subscribed endpoint; they are queued after commit."""
+    from app.services.license_service import module_enabled
+
+    if not module_enabled(db, tenant_id, "webhooks"):
+        return 0
     endpoints = db.scalars(select(WebhookEndpoint).where(WebhookEndpoint.tenant_id == tenant_id,
                                                          WebhookEndpoint.is_active.is_(True))).all()
     count = 0

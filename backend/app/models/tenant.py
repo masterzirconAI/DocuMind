@@ -6,7 +6,7 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import BigInteger, Boolean, DateTime, Enum, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import BigInteger, Boolean, DateTime, Enum, ForeignKey, Index, Integer, String, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -83,3 +83,18 @@ class TenantQuota(UUIDPk, Timestamps, TenantScoped, Base):
 
     metric: Mapped[str] = mapped_column(String(60), nullable=False)  # users | storage_bytes | ai_credits
     limit_value: Mapped[int] = mapped_column(BigInteger, nullable=False)
+
+
+class LicenseGrant(UUIDPk, TenantScoped, Base):
+    """Extra licences granted by the Pilot on top of the tenant's pack (users, storage, AI credits)."""
+
+    __tablename__ = "license_grants"
+    __table_args__ = (Index("ix_license_grants_granted_by_fk", "granted_by"),)
+
+    metric: Mapped[str] = mapped_column(String(60), nullable=False)  # users | storage_bytes | ai_credits_monthly
+    quantity: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    reason: Mapped[str | None] = mapped_column(String(500))
+    granted_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)

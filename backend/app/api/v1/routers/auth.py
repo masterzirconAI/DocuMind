@@ -117,6 +117,7 @@ def change_password(body: ChangePasswordRequest, principal: Principal = Depends(
     user = db.merge(user)
     user.password_hash = hash_password(body.new_password)
     user.password_changed_at = datetime.now(UTC)
+    user.must_change_password = False
     audit_service.record(db, action="auth.password_changed", tenant_id=principal.tenant.id if principal.tenant else None,
                          actor_user_id=user.id, actor_email=user.email, ip_address=principal.ip)
     return Message(message="Password updated")

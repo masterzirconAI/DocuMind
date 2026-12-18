@@ -138,3 +138,11 @@ def audit_export(p: Principal = Depends(require("audit:read")), db: Session = De
 @router.get("/audit/verify")
 def audit_verify(p: Principal = Depends(require("audit:read")), db: Session = Depends(get_db)) -> dict:
     return audit_service.verify_chain(db, p.tenant_id)
+
+
+@router.get("/tenant/features")
+def tenant_features(p: Principal = Depends(require()), db: Session = Depends(get_db)) -> dict:
+    """Modules enabled by the Pilot for the caller's organisation (the UI hides what is not included)."""
+    from app.services.license_service import enabled_modules
+
+    return {"modules": enabled_modules(db, p.tenant_id)}

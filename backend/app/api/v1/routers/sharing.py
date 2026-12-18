@@ -24,6 +24,7 @@ from app.models import Document, DocumentType, ExternalShare, ExternalShareAcces
 from app.repositories.base import get_owned
 from app.security.context import Principal, require
 from app.services import document_service, share_service
+from app.services.license_service import check_module, require_module
 from app.storage.providers import get_storage
 
 router = APIRouter(tags=["External sharing"])
@@ -55,7 +56,7 @@ def _client(request: Request) -> tuple[str | None, str | None]:
 
 
 # ------------------------------------------------------------------ members
-@router.post("/shares", status_code=201)
+@router.post("/shares", status_code=201, dependencies=[Depends(require_module("sharing"))])
 def create_share(body: ShareIn, p: Principal = Depends(require("document:share", "document:read")),
                  db: Session = Depends(get_db)) -> dict[str, Any]:
     share, token = share_service.create(
@@ -124,6 +125,7 @@ def _resolve(token: str, request: Request) -> ExternalShare:
     hit(f"share-ip:{ip}", 120, 60)
     with session_scope(bypass_rls=True) as db:
         share = share_service.resolve(db, token)
+        check_module(db, share.tenant_id, "sharing")  # the Pilot disabled sharing → links stop working
         db.expunge(share)
     return share
 

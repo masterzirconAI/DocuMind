@@ -34,6 +34,7 @@ class UserOut(ORM):
     is_active: bool
     locale: str
     last_login_at: datetime | None
+    must_change_password: bool = False
 
 
 class SessionOut(BaseModel):

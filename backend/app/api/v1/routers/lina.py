@@ -20,6 +20,7 @@ from app.schemas.common import Message
 from app.schemas.ged import DocumentOut
 from app.security.context import Principal, require
 from app.services import ai_service, knowledge_service, lina_service
+from app.services.license_service import require_module
 from app.workers.celery_app import enqueue_indexing
 
 router = APIRouter(tags=["Search & Lina"])
@@ -106,7 +107,7 @@ def delete_conversation(conversation_id: uuid.UUID, p: Principal = Depends(requi
     return Message(message="Conversation deleted")
 
 
-@router.post("/lina/ask")
+@router.post("/lina/ask", dependencies=[Depends(require_module("lina"))])
 def ask(body: AskIn, p: Principal = Depends(require("ai_assistant:read", "document:read")),
         db: Session = Depends(get_db)) -> dict[str, Any]:
     if ai_service.active_provider(db, p.tenant_id) is None:

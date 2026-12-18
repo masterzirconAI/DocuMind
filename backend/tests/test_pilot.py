@@ -1,0 +1,126 @@
+"""Pilot: packs, extra licences, modules per tenant, user access & password resets, connectors for tenants."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from app.core.config import get_settings
+from tests.conftest import PASSWORD, auth, login
+
+
+def add_user(client: TestClient, admin: str, email: str) -> str:
+    r = client.post("/api/v1/users", headers=auth(admin), json={"email": email, "full_name": "U", "password": PASSWORD,
+                                                                 "role_codes": ["standard_user"]})
+    assert r.status_code == 201, r.text
+    return r.json()["user"]["id"]
+
+
+def test_pack_and_extra_licences(client: TestClient, root_token: str, two_tenants: dict) -> None:
+    root, tid = auth(root_token), two_tenants["a"]["id"]
+    pack = client.post("/api/v1/platform/plans", headers=root, json={
+        "code": "pme", "name": "PME", "max_users": 2, "max_storage_gb": 5, "monthly_ai_credits": 500,
+        "modules": ["ged", "ocr", "sharing"]})
+    assert pack.status_code == 201, pack.text
+    assert client.post("/api/v1/platform/plans", headers=root, json={**pack.json(), "max_storage_gb": 5,
+                                                                    "modules": ["nope"]}).status_code in (409, 422)
+    lic = client.put(f"/api/v1/platform/tenants/{tid}/plan", headers=root, json={"plan_code": "pme"}).json()
+    users = next(m for m in lic["metrics"] if m["metric"] == "users")
+    assert lic["plan"]["code"] == "pme" and users["limit"] == 2 and users["used"] == 1
+
+    admin = two_tenants["token_a"]
+    add_user(client, admin, "u1@acme.example.com")
+    r = client.post("/api/v1/users", headers=auth(admin), json={"email": "u2@acme.example.com", "full_name": "U2",
+                                                                 "password": PASSWORD, "role_codes": ["standard_user"]})
+    assert r.status_code == 402  # seat limit of the pack reached
+    lic = client.post(f"/api/v1/platform/tenants/{tid}/licenses", headers=root,
+                      json={"metric": "users", "quantity": 3, "reason": "Renfort saisonnier"}).json()
+    users = next(m for m in lic["metrics"] if m["metric"] == "users")
+    assert users["included"] == 2 and users["extra"] == 3 and users["limit"] == 5
+    assert add_user(client, admin, "u2@acme.example.com")
+    grant_id = lic["grants"][0]["id"]
+    lic = client.post(f"/api/v1/platform/tenants/{tid}/licenses/{grant_id}/revoke", headers=root).json()
+    assert next(m for m in lic["metrics"] if m["metric"] == "users")["limit"] == 2
+    assert client.post(f"/api/v1/platform/tenants/{tid}/licenses", headers=root,
+                       json={"metric": "unicorns", "quantity": 1}).status_code == 422
+    # tenant admins cannot touch licences
+    assert client.post(f"/api/v1/platform/tenants/{tid}/licenses", headers=auth(admin),
+                       json={"metric": "users", "quantity": 100}).status_code == 403
+
+
+def test_modules_per_tenant_gate_features(client: TestClient, root_token: str, two_tenants: dict) -> None:
+    root, tid, admin = auth(root_token), two_tenants["a"]["id"], two_tenants["token_a"]
+    mods = client.get(f"/api/v1/platform/tenants/{tid}/modules", headers=root).json()
+    assert mods["workflows"] and mods["connector.imap"] and mods["lina"]  # inherited from the pack families
+    off = client.put(f"/api/v1/platform/tenants/{tid}/modules", headers=root,
+                     json={"modules": {"workflows": False, "connector.imap": False, "sharing": False}}).json()
+    assert off["workflows"] is False and off["connector.sharepoint"] is True and off["connector.imap"] is False
+    assert client.get("/api/v1/tenant/features", headers=auth(admin)).json()["modules"]["workflows"] is False
+    r = client.post("/api/v1/workflows/definitions", headers=auth(admin), json={"name": "X", "steps": [
+        {"name": "A", "assignee": {"kind": "user", "id": two_tenants["a"]["id"]}}]})
+    assert r.status_code == 403 and r.json()["error"]["code"] == "module_disabled"
+    r = client.post("/api/v1/integrations/connectors", headers=auth(admin), json={
+        "name": "Mails", "kind": "imap", "secrets": {"password": "x"}, "config": {"host": "h", "username": "u"}})
+    assert r.status_code == 403
+    doc = client.post("/api/v1/documents", headers=auth(admin), files={"file": ("a.txt", b"texte", "text/plain")}).json()
+    assert client.post("/api/v1/shares", headers=auth(admin), json={
+        "recipient_email": "x@y.example.org", "document_ids": [doc["id"]]}).status_code == 403
+    # the other tenant is not affected
+    assert client.get("/api/v1/tenant/features", headers=auth(two_tenants["token_b"])).json()["modules"]["workflows"]
+    assert client.put(f"/api/v1/platform/tenants/{tid}/modules", headers=root,
+                      json={"modules": {"teleportation": True}}).status_code == 422
+
+
+def test_pilot_and_admin_manage_access(client: TestClient, root_token: str, two_tenants: dict) -> None:
+    root, tid, admin = auth(root_token), two_tenants["a"]["id"], two_tenants["token_a"]
+    uid = add_user(client, admin, "marc@acme.example.com")
+    login(client, "marc@acme.example.com")
+    listing = client.get(f"/api/v1/platform/tenants/{tid}/users", headers=root).json()
+    assert {u["email"] for u in listing} >= {"admin@acme.example.com", "marc@acme.example.com"}
+
+    r = client.post(f"/api/v1/platform/tenants/{tid}/users/{uid}/reset-password", headers=root, json={})
+    temp = r.json()["temporary_password"]
+    assert r.status_code == 200 and len(temp) == 16
+    assert client.post("/api/v1/auth/login", json={"email": "marc@acme.example.com", "password": PASSWORD}).status_code == 401
+    session = login(client, "marc@acme.example.com", temp)
+    me = client.get("/api/v1/auth/me", headers=auth(session["access_token"])).json()
+    assert me["must_change_password"] is True
+    client.post("/api/v1/auth/change-password", headers=auth(session["access_token"]),
+                json={"current_password": temp, "new_password": "N0uveau-Mot-de-passe!"})
+    session = login(client, "marc@acme.example.com", "N0uveau-Mot-de-passe!")
+    assert client.get("/api/v1/auth/me", headers=auth(session["access_token"])).json()["must_change_password"] is False
+
+    # the tenant administrator can reset too
+    r = client.post(f"/api/v1/users/{uid}/reset-password", headers=auth(admin))
+    assert r.status_code == 200 and r.json()["temporary_password"]
+    # Pilot disables the account: login refused
+    client.put(f"/api/v1/platform/tenants/{tid}/users/{uid}/access", headers=root, json={"status": "disabled"})
+    assert client.post("/api/v1/auth/login", json={"email": "marc@acme.example.com",
+                                                   "password": r.json()["temporary_password"]}).status_code in (401, 403)
+    # tenant admins of another tenant cannot reset this user
+    assert client.post(f"/api/v1/users/{uid}/reset-password", headers=auth(two_tenants["token_b"])).status_code == 404
+
+
+def test_pilot_configures_connectors_for_all_tenants(client: TestClient, root_token: str, two_tenants: dict,
+                                                     tmp_path: Path, monkeypatch) -> None:
+    root = auth(root_token)
+    monkeypatch.setattr(get_settings(), "connector_folder_root", str(tmp_path))
+    (tmp_path / "depot").mkdir()
+    r = client.post("/api/v1/platform/connectors", headers=root, json={
+        "all_tenants": True, "name": "Dépôt scanner", "kind": "watched_folder", "config": {"path": str(tmp_path / "depot")}})
+    assert r.status_code == 201, r.text
+    assert len(r.json()["created"]) == 2
+    for token in (two_tenants["token_a"], two_tenants["token_b"]):
+        names = [c["name"] for c in client.get("/api/v1/integrations/connectors", headers=auth(token)).json()]
+        assert names == ["Dépôt scanner"]
+    tid = two_tenants["a"]["id"]
+    only = client.post("/api/v1/platform/connectors", headers=root, json={
+        "tenant_ids": [tid], "name": "Factures", "kind": "imap", "secrets": {"password": "p"},
+        "config": {"host": "imap.example.com", "username": "factures"}})
+    assert [c["tenant_id"] for c in only.json()["created"]] == [tid]
+    listed = client.get(f"/api/v1/platform/tenants/{tid}/connectors", headers=root).json()
+    assert {c["kind"] for c in listed} == {"watched_folder", "imap"}
+    assert all("password" not in str(c["config"]) for c in listed)
+    assert client.post("/api/v1/platform/connectors", headers=auth(two_tenants["token_a"]), json={
+        "all_tenants": True, "name": "x", "kind": "watched_folder", "config": {"path": str(tmp_path)}}).status_code == 403

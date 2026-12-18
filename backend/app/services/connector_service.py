@@ -271,8 +271,11 @@ def run(tenant_id: uuid.UUID, connector_id: uuid.UUID) -> dict[str, Any]:
 def run_due(now: datetime | None = None) -> dict[str, int]:
     now = now or datetime.now(UTC)
     with session_scope(bypass_rls=True) as db:
+        from app.services.license_service import module_enabled
+
         due = [(c.tenant_id, c.id) for c in db.scalars(select(Connector).where(Connector.is_active.is_(True)))
-               if c.last_run_at is None or c.last_run_at + timedelta(minutes=c.poll_minutes) <= now]
+               if (c.last_run_at is None or c.last_run_at + timedelta(minutes=c.poll_minutes) <= now)
+               and module_enabled(db, c.tenant_id, f"connector.{c.kind}")]
     total = 0
     for tenant_id, cid in due:
         total += run(tenant_id, cid).get("imported", 0)

@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.errors import Forbidden
+from app.core.errors import Forbidden, ValidationFailed
 from app.database.session import get_db
 from app.models import Permission, Role
 from app.schemas.common import Message
@@ -78,6 +78,26 @@ def set_password(user_id: uuid.UUID, body: SetPassword, p: Principal = Depends(r
     user_service.set_member_password(db, p.tenant_id, user_id, body.password)
     p.audit(db, "user.password_set_by_admin", resource_type="user", resource_id=user_id)
     return Message(message="Password updated")
+
+
+@router.post("/users/{user_id}/reset-password")
+def reset_password(user_id: uuid.UUID, p: Principal = Depends(require("user:administer")),
+                   db: Session = Depends(get_db)) -> dict[str, str]:
+    """Generate a temporary password (shown once), force a change at next login and close every session."""
+    from sqlalchemy import func, select
+
+    from app.models import UserTenant
+    from app.services import access_service
+
+    m = user_service.get_member(db, p.tenant_id, user_id)
+    others = db.scalar(select(func.count()).select_from(UserTenant).where(
+        UserTenant.user_id == user_id, UserTenant.tenant_id != p.tenant_id))
+    if others:
+        raise ValidationFailed("This account belongs to several organisations: ask the platform support to reset it",
+                               code="multi_tenant_account")
+    password = access_service.reset_password(db, m.user)
+    p.audit(db, "user.password_reset_by_admin", resource_type="user", resource_id=user_id)
+    return {"temporary_password": password}
 
 
 @router.delete("/users/{user_id}", response_model=Message)

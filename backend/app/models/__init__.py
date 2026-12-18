@@ -45,6 +45,7 @@ from app.models.objects import BusinessObject, DocumentObjectLink, ObjectStatus,
 from app.models.sharing import ExternalShare, ExternalShareAccess
 from app.models.splitting import DocumentSplitProposal, SplitStatus
 from app.models.tenant import (
+    LicenseGrant,
     SubscriptionPlan,
     SystemSetting,
     Tenant,
@@ -63,6 +64,7 @@ from app.models.workflow import (
 )
 
 __all__ = [
+    "LicenseGrant",
     "ApiKey", "Connector", "ConnectorItem", "WebhookDelivery", "WebhookEndpoint",
     "ExternalShare", "ExternalShareAccess",
     "InstanceStatus", "TaskStatus", "WorkflowDefinition", "WorkflowInstance", "WorkflowTask",

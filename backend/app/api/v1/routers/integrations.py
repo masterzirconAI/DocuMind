@@ -20,6 +20,7 @@ from app.repositories.base import get_owned
 from app.schemas.common import Message
 from app.security.context import API_KEY_PREFIX, Principal, require
 from app.services import connector_service, webhook_service
+from app.services.license_service import check_module, require_module
 
 router = APIRouter(prefix="/integrations", tags=["Integrations"])
 ADMIN = "connector:administer"
@@ -44,7 +45,7 @@ def list_keys(p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_
     return [_key_out(k) for k in rows]
 
 
-@router.post("/api-keys", status_code=201)
+@router.post("/api-keys", status_code=201, dependencies=[Depends(require_module("api"))])
 def create_key(body: ApiKeyIn, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db)) -> dict[str, Any]:
     if p.api_key_id is not None:
         raise ValidationFailed("An API key cannot create other API keys", code="api_key_forbidden")
@@ -101,7 +102,7 @@ def list_webhooks(p: Principal = Depends(require(ADMIN)), db: Session = Depends(
     return [webhook_service.endpoint_out(e) for e in rows]
 
 
-@router.post("/webhooks", status_code=201)
+@router.post("/webhooks", status_code=201, dependencies=[Depends(require_module("webhooks"))])
 def create_webhook(body: WebhookIn, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db)) -> dict[str, Any]:
     secret = webhook_service.new_secret()
     ep = WebhookEndpoint(tenant_id=p.tenant_id, url=webhook_service.validate_url(body.url), description=body.description,
@@ -205,6 +206,7 @@ def _apply(db: Session, c: Connector, body: ConnectorIn, tenant_id: uuid.UUID) -
 @router.post("/connectors", status_code=201)
 def create_connector(body: ConnectorIn, p: Principal = Depends(require("connector:create")),
                      db: Session = Depends(get_db)) -> dict[str, Any]:
+    check_module(db, p.tenant_id, f"connector.{body.kind}")
     c = Connector(tenant_id=p.tenant_id, created_by=p.user.id, name=body.name, kind=body.kind, config={})
     _apply(db, c, body, p.tenant_id)
     db.add(c)
@@ -238,6 +240,7 @@ def delete_connector(connector_id: uuid.UUID, p: Principal = Depends(require("co
 def run_connector(connector_id: uuid.UUID, p: Principal = Depends(require("connector:update")),
                   db: Session = Depends(get_db)) -> dict[str, Any]:
     c = get_owned(db, Connector, p.tenant_id, connector_id, label="Connector")
+    check_module(db, p.tenant_id, f"connector.{c.kind}")
     p.audit(db, "connector.run_requested", resource_type="connector", resource_id=c.id)
     db.commit()
     return connector_service.run(p.tenant_id, c.id)

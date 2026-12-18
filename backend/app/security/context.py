@@ -110,6 +110,10 @@ def _api_key_principal(request: Request, db: Session, raw: str) -> Principal:
         raise Unauthorized("The owner of this API key is no longer active", code="invalid_api_key")
     if tenant is None or tenant.status != TenantStatus.active:
         raise Forbidden("Tenant is not active", code="tenant_inactive")
+    from app.services.license_service import module_enabled
+
+    if not module_enabled(db, tenant.id, "api"):
+        raise Forbidden("The public API is not enabled for this organisation", code="module_disabled")
     permissions = set(key.scopes) & load_permissions(db, tenant.id, user.id)
     if key.last_used_at is None or (now - key.last_used_at).total_seconds() > 60:
         key.last_used_at = now

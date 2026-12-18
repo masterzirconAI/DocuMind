@@ -30,6 +30,7 @@ celery_app.conf.update(
     beat_schedule={
         "workflow-sweep": {"task": "documind.workflow_sweep", "schedule": 600.0},
         "connectors-poll": {"task": "documind.poll_connectors", "schedule": 60.0},
+        "licences-refresh": {"task": "documind.refresh_licences", "schedule": 3600.0},
     },
 )
 
@@ -116,6 +117,13 @@ def poll_connectors_task() -> dict:
     from app.services.connector_service import run_due
 
     return run_due()
+
+
+@celery_app.task(name="documind.refresh_licences")
+def refresh_licences_task() -> int:
+    from app.services.license_service import refresh_all
+
+    return refresh_all()
 
 
 @celery_app.task(name="documind.dead_letter")

@@ -39,6 +39,8 @@ class User(UUIDPk, Timestamps, Base):
     locale: Mapped[str] = mapped_column(String(10), nullable=False, default="fr")
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     password_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    must_change_password: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False,
+                                                       server_default="false")
 
 
 class UserTenant(UUIDPk, Timestamps, TenantScoped, Base):

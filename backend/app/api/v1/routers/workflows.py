@@ -27,6 +27,7 @@ from app.repositories.base import get_owned
 from app.schemas.common import Message
 from app.security.context import Principal, require
 from app.services import workflow_service
+from app.services.license_service import require_module
 from app.services.notification_service import email_configured
 
 router = APIRouter(tags=["Workflows"])
@@ -99,7 +100,7 @@ def list_definitions(p: Principal = Depends(require("workflow:read")), db: Sessi
     return [_definition_out(d, running.get(d.id, 0)) for d in rows]
 
 
-@router.post("/workflows/definitions", status_code=201)
+@router.post("/workflows/definitions", status_code=201, dependencies=[Depends(require_module("workflows"))])
 def create_definition(body: DefinitionIn, p: Principal = Depends(require("workflow:create")),
                       db: Session = Depends(get_db)) -> dict:
     d = WorkflowDefinition(tenant_id=p.tenant_id, created_by=p.user.id, name=body.name, trigger={}, steps=[])
@@ -112,7 +113,7 @@ def create_definition(body: DefinitionIn, p: Principal = Depends(require("workfl
     return _definition_out(d)
 
 
-@router.put("/workflows/definitions/{definition_id}")
+@router.put("/workflows/definitions/{definition_id}", dependencies=[Depends(require_module("workflows"))])
 def update_definition(definition_id: uuid.UUID, body: DefinitionIn, p: Principal = Depends(require("workflow:update")),
                       db: Session = Depends(get_db)) -> dict:
     d = get_owned(db, WorkflowDefinition, p.tenant_id, definition_id, label="Workflow")
@@ -150,7 +151,7 @@ def document_workflows(document_id: uuid.UUID, p: Principal = Depends(require("d
     return [workflow_service.instance_out(db, i) for i in rows]
 
 
-@router.post("/documents/{document_id}/workflows", status_code=201)
+@router.post("/documents/{document_id}/workflows", status_code=201, dependencies=[Depends(require_module("workflows"))])
 def start_workflow(document_id: uuid.UUID, body: StartIn,
                    p: Principal = Depends(require("document:update", "workflow:read")),
                    db: Session = Depends(get_db)) -> dict:

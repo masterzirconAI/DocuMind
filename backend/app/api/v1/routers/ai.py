@@ -38,6 +38,7 @@ from app.schemas.common import Message
 from app.security.context import Principal, require, require_platform
 from app.security.secrets import encrypt, hint
 from app.services import ai_service, tenant_service
+from app.services.license_service import require_module
 from app.workers.celery_app import enqueue_processing
 
 router = APIRouter(tags=["AI"])
@@ -84,7 +85,7 @@ def list_providers(p: Principal = Depends(require("prompt:read")), db: Session =
     return [_provider_out(x) for x in rows]
 
 
-@router.post("/ai/providers", response_model=ProviderOut, status_code=201)
+@router.post("/ai/providers", response_model=ProviderOut, status_code=201, dependencies=[Depends(require_module("ai"))])
 def create_provider(body: ProviderIn, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db)) -> ProviderOut:
     if db.scalar(select(AIProvider.id).where(AIProvider.tenant_id == p.tenant_id, AIProvider.name == body.name)):
         raise Conflict("A provider with this name already exists")

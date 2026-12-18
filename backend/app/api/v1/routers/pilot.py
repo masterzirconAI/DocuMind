@@ -1,0 +1,332 @@
+"""Pilot (platform Super Admin): packs, licences, modules/connectors per tenant, user access, connectors for tenants."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from typing import Any
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.errors import Conflict, NotFound, ValidationFailed
+from app.database.session import get_db, set_session_tenant
+from app.models import (
+    Connector,
+    LicenseGrant,
+    MembershipStatus,
+    Role,
+    SubscriptionPlan,
+    Tenant,
+    UserRole,
+    UserTenant,
+)
+from app.security.context import Principal, require_platform
+from app.services import access_service, connector_service, license_service
+
+router = APIRouter(prefix="/platform", tags=["Pilot"])
+READ, ADMIN = require_platform("platform:read"), require_platform("platform:administer")
+
+
+def _db(db: Session) -> Session:
+    set_session_tenant(db, None, bypass_rls=True)
+    return db
+
+
+def _tenant(db: Session, tenant_id: uuid.UUID) -> Tenant:
+    t = db.get(Tenant, tenant_id)
+    if t is None:
+        raise NotFound("Tenant not found")
+    return t
+
+
+# ------------------------------------------------------------------ packs
+class PlanIn(BaseModel):
+    code: str = Field(pattern=r"^[a-z][a-z0-9_-]{1,49}$")
+    name: str = Field(min_length=1, max_length=120)
+    description: str | None = Field(default=None, max_length=500)
+    max_users: int = Field(ge=1, le=1_000_000)
+    max_storage_gb: int = Field(ge=1, le=1_000_000)
+    monthly_ai_credits: int = Field(ge=0, le=100_000_000)
+    modules: list[str] = Field(default_factory=list)
+    is_active: bool = True
+
+
+def _plan_out(p: SubscriptionPlan) -> dict[str, Any]:
+    return {"id": str(p.id), "code": p.code, "name": p.name, "description": p.description, "max_users": p.max_users,
+            "max_storage_bytes": p.max_storage_bytes, "monthly_ai_credits": p.monthly_ai_credits, "modules": p.modules,
+            "is_active": p.is_active}
+
+
+def _check_modules(mods: list[str]) -> list[str]:
+    bad = [m for m in mods if m not in license_service.MODULES]
+    if bad:
+        raise ValidationFailed("Unknown modules", details={"modules": bad}, code="unknown_module")
+    return sorted(set(mods))
+
+
+@router.get("/modules")
+def module_catalogue(_: Principal = Depends(READ)) -> dict[str, Any]:
+    return {"modules": license_service.MODULES, "metrics": license_service.METRICS}
+
+
+@router.post("/plans", status_code=201)
+def create_plan(body: PlanIn, p: Principal = Depends(ADMIN), db: Session = Depends(get_db)) -> dict[str, Any]:
+    _db(db)
+    if db.scalar(select(SubscriptionPlan.id).where(SubscriptionPlan.code == body.code)):
+        raise Conflict("A pack with this code already exists", code="plan_exists")
+    plan = SubscriptionPlan(code=body.code, name=body.name, description=body.description, max_users=body.max_users,
+                            max_storage_bytes=body.max_storage_gb * 1024**3, monthly_ai_credits=body.monthly_ai_credits,
+                            modules=_check_modules(body.modules), is_active=body.is_active)
+    db.add(plan)
+    db.flush()
+    p.audit(db, "platform.plan_created", tenant_id=None, resource_type="plan", resource_id=plan.id, details={"code": plan.code})
+    return _plan_out(plan)
+
+
+@router.put("/plans/{plan_id}")
+def update_plan(plan_id: uuid.UUID, body: PlanIn, p: Principal = Depends(ADMIN), db: Session = Depends(get_db)) -> dict[str, Any]:
+    _db(db)
+    plan = db.get(SubscriptionPlan, plan_id)
+    if plan is None:
+        raise NotFound("Pack not found")
+    plan.name, plan.description, plan.max_users = body.name, body.description, body.max_users
+    plan.max_storage_bytes, plan.monthly_ai_credits = body.max_storage_gb * 1024**3, body.monthly_ai_credits
+    plan.modules, plan.is_active = _check_modules(body.modules), body.is_active
+    db.flush()
+    for t in db.scalars(select(Tenant).where(Tenant.plan_id == plan.id)):  # quotas follow the pack
+        license_service.recompute_quotas(db, t)
+    p.audit(db, "platform.plan_updated", tenant_id=None, resource_type="plan", resource_id=plan.id)
+    return _plan_out(plan)
+
+
+# ------------------------------------------------------------------ licences
+class PlanChange(BaseModel):
+    plan_code: str
+    reset_modules: bool = True
+
+
+class GrantIn(BaseModel):
+    metric: str
+    quantity: int = Field(ge=1)
+    reason: str | None = Field(default=None, max_length=500)
+    expires_at: datetime | None = None
+
+
+@router.get("/tenants/{tenant_id}/licenses")
+def licences(tenant_id: uuid.UUID, _: Principal = Depends(READ), db: Session = Depends(get_db)) -> dict[str, Any]:
+    _db(db)
+    return license_service.licence_view(db, _tenant(db, tenant_id))
+
+
+@router.put("/tenants/{tenant_id}/plan")
+def change_plan(tenant_id: uuid.UUID, body: PlanChange, p: Principal = Depends(ADMIN), db: Session = Depends(get_db)) -> dict[str, Any]:
+    _db(db)
+    t = _tenant(db, tenant_id)
+    plan = db.scalar(select(SubscriptionPlan).where(SubscriptionPlan.code == body.plan_code, SubscriptionPlan.is_active))
+    if plan is None:
+        raise NotFound(f"Unknown pack '{body.plan_code}'")
+    old = t.plan.code if t.plan else None
+    license_service.change_plan(db, t, plan, reset_modules=body.reset_modules)
+    p.audit(db, "platform.tenant_plan_changed", tenant_id=None, resource_type="tenant", resource_id=t.id,
+            details={"from": old, "to": plan.code})
+    return license_service.licence_view(db, t)
+
+
+@router.post("/tenants/{tenant_id}/licenses", status_code=201)
+def grant_licence(tenant_id: uuid.UUID, body: GrantIn, p: Principal = Depends(ADMIN), db: Session = Depends(get_db)) -> dict[str, Any]:
+    _db(db)
+    t = _tenant(db, tenant_id)
+    g = license_service.grant(db, t, metric=body.metric, quantity=body.quantity, reason=body.reason,
+                              expires_at=body.expires_at, granted_by=p.user.id)
+    p.audit(db, "platform.licence_granted", tenant_id=None, resource_type="tenant", resource_id=t.id,
+            details={"metric": g.metric, "quantity": g.quantity, "expires_at": body.expires_at.isoformat() if body.expires_at else None})
+    return license_service.licence_view(db, t)
+
+
+@router.post("/tenants/{tenant_id}/licenses/{grant_id}/revoke")
+def revoke_licence(tenant_id: uuid.UUID, grant_id: uuid.UUID, p: Principal = Depends(ADMIN),
+                   db: Session = Depends(get_db)) -> dict[str, Any]:
+    from datetime import UTC
+
+    _db(db)
+    t = _tenant(db, tenant_id)
+    g = db.get(LicenseGrant, grant_id)
+    if g is None or g.tenant_id != t.id:
+        raise NotFound("Licence grant not found")
+    if g.revoked_at is None:
+        g.revoked_at = datetime.now(UTC)
+        db.flush()
+        license_service.recompute_quotas(db, t)
+        p.audit(db, "platform.licence_revoked", tenant_id=None, resource_type="tenant", resource_id=t.id,
+                details={"metric": g.metric, "quantity": g.quantity})
+    return license_service.licence_view(db, t)
+
+
+# ------------------------------------------------------------------ modules
+class ModulesIn(BaseModel):
+    modules: dict[str, bool]
+
+
+@router.get("/tenants/{tenant_id}/modules")
+def tenant_modules(tenant_id: uuid.UUID, _: Principal = Depends(READ), db: Session = Depends(get_db)) -> dict[str, bool]:
+    _db(db)
+    return license_service.enabled_modules(db, _tenant(db, tenant_id).id)
+
+
+@router.put("/tenants/{tenant_id}/modules")
+def set_tenant_modules(tenant_id: uuid.UUID, body: ModulesIn, p: Principal = Depends(ADMIN),
+                       db: Session = Depends(get_db)) -> dict[str, bool]:
+    _db(db)
+    t = _tenant(db, tenant_id)
+    out = license_service.set_modules(db, t.id, body.modules)
+    p.audit(db, "platform.tenant_modules_changed", tenant_id=None, resource_type="tenant", resource_id=t.id,
+            details={"changes": body.modules})
+    return out
+
+
+# ------------------------------------------------------------------ user access
+class AccessChange(BaseModel):
+    status: MembershipStatus
+
+
+class ResetIn(BaseModel):
+    password: str | None = Field(default=None, max_length=200, description="Leave empty to generate a temporary password")
+
+
+@router.get("/tenants/{tenant_id}/users")
+def tenant_users(tenant_id: uuid.UUID, _: Principal = Depends(READ), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+    _db(db)
+    t = _tenant(db, tenant_id)
+    members = db.scalars(select(UserTenant).where(UserTenant.tenant_id == t.id)).all()
+    roles: dict[uuid.UUID, list[str]] = {}
+    for ur, r in db.execute(select(UserRole, Role).join(Role, Role.id == UserRole.role_id).where(UserRole.tenant_id == t.id)):
+        roles.setdefault(ur.user_id, []).append(r.name)
+    return [{"id": str(m.user.id), "email": m.user.email, "full_name": m.user.full_name, "status": m.status.value,
+             "is_active": m.user.is_active, "roles": roles.get(m.user_id, []), "last_login_at": m.user.last_login_at,
+             "must_change_password": m.user.must_change_password} for m in members]
+
+
+def _member(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID) -> UserTenant:
+    m = db.scalar(select(UserTenant).where(UserTenant.tenant_id == tenant_id, UserTenant.user_id == user_id))
+    if m is None:
+        raise NotFound("User is not a member of this tenant")
+    return m
+
+
+@router.put("/tenants/{tenant_id}/users/{user_id}/access")
+def set_access(tenant_id: uuid.UUID, user_id: uuid.UUID, body: AccessChange, p: Principal = Depends(ADMIN),
+               db: Session = Depends(get_db)) -> dict[str, Any]:
+    _db(db)
+    m = _member(db, _tenant(db, tenant_id).id, user_id)
+    m.status = body.status
+    if body.status == MembershipStatus.disabled:
+        access_service.revoke_sessions(db, user_id)
+    p.audit(db, "platform.user_access_changed", tenant_id=tenant_id, resource_type="user", resource_id=user_id,
+            details={"status": body.status.value})
+    return {"id": str(user_id), "status": m.status.value}
+
+
+@router.post("/tenants/{tenant_id}/users/{user_id}/reset-password")
+def pilot_reset_password(tenant_id: uuid.UUID, user_id: uuid.UUID, body: ResetIn, p: Principal = Depends(ADMIN),
+                         db: Session = Depends(get_db)) -> dict[str, Any]:
+    _db(db)
+    m = _member(db, _tenant(db, tenant_id).id, user_id)
+    password = access_service.reset_password(db, m.user, new_password=body.password or None)
+    p.audit(db, "platform.user_password_reset", tenant_id=tenant_id, resource_type="user", resource_id=user_id)
+    return {"temporary_password": None if body.password else password, "must_change_password": True}
+
+
+@router.post("/tenants/{tenant_id}/users/{user_id}/revoke-sessions")
+def pilot_revoke_sessions(tenant_id: uuid.UUID, user_id: uuid.UUID, p: Principal = Depends(ADMIN),
+                          db: Session = Depends(get_db)) -> dict[str, int]:
+    _db(db)
+    _member(db, _tenant(db, tenant_id).id, user_id)
+    n = access_service.revoke_sessions(db, user_id)
+    p.audit(db, "platform.user_sessions_revoked", tenant_id=tenant_id, resource_type="user", resource_id=user_id)
+    return {"revoked": n}
+
+
+# ------------------------------------------------------------------ connectors for tenants
+class PilotConnectorIn(BaseModel):
+    tenant_ids: list[uuid.UUID] = Field(default_factory=list)
+    all_tenants: bool = False
+    name: str = Field(min_length=1, max_length=120)
+    kind: str
+    config: dict[str, Any] = Field(default_factory=dict)
+    secrets: dict[str, str] = Field(default_factory=dict)
+    tags: list[str] = Field(default_factory=list, max_length=10)
+    poll_minutes: int = Field(default=15, ge=5, le=1440)
+    is_active: bool = True
+    enable_module: bool = True
+
+
+def _tenant_owner(db: Session, tenant_id: uuid.UUID) -> uuid.UUID:
+    """Imported documents are attributed to the tenant's administrator (a member of the tenant)."""
+    owner = db.scalar(select(UserRole.user_id).join(Role, Role.id == UserRole.role_id)
+                      .join(UserTenant, (UserTenant.user_id == UserRole.user_id) & (UserTenant.tenant_id == UserRole.tenant_id))
+                      .where(UserRole.tenant_id == tenant_id, Role.code == "tenant_admin",
+                             UserTenant.status == MembershipStatus.active).limit(1))
+    if owner is None:
+        raise ValidationFailed("This tenant has no active administrator", code="no_tenant_admin")
+    return owner
+
+
+@router.post("/connectors", status_code=201)
+def pilot_create_connectors(body: PilotConnectorIn, p: Principal = Depends(ADMIN), db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Configure one connector for one tenant, a list of tenants, or every active tenant."""
+    _db(db)
+    if body.all_tenants:
+        tenants = list(db.scalars(select(Tenant).where(Tenant.status == "active")))
+    else:
+        tenants = [_tenant(db, tid) for tid in dict.fromkeys(body.tenant_ids)]
+    if not tenants:
+        raise ValidationFailed("Choose at least one tenant", code="no_tenant")
+    created = []
+    for t in tenants:
+        config, secret_values = connector_service.validate(db, t.id, body.kind, body.config, body.secrets, None, None)
+        if body.enable_module:
+            license_service.set_modules(db, t.id, {f"connector.{body.kind}": True})
+        c = Connector(tenant_id=t.id, created_by=_tenant_owner(db, t.id), name=body.name.strip(), kind=body.kind,
+                      config=config, secrets_encrypted=connector_service.seal(secret_values),
+                      tags=[x.strip().lower()[:80] for x in body.tags if x.strip()], poll_minutes=body.poll_minutes,
+                      is_active=body.is_active)
+        db.add(c)
+        db.flush()
+        created.append({"tenant_id": str(t.id), "tenant": t.name, "connector_id": str(c.id)})
+    p.audit(db, "platform.connectors_created", tenant_id=None, resource_type="connector",
+            details={"kind": body.kind, "name": body.name, "tenants": [c["tenant_id"] for c in created]})
+    return {"created": created}
+
+
+@router.get("/tenants/{tenant_id}/connectors")
+def pilot_tenant_connectors(tenant_id: uuid.UUID, _: Principal = Depends(READ), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+    _db(db)
+    t = _tenant(db, tenant_id)
+    return [connector_service.connector_out(c) for c in db.scalars(select(Connector).where(Connector.tenant_id == t.id))]
+
+
+@router.delete("/tenants/{tenant_id}/connectors/{connector_id}")
+def pilot_delete_connector(tenant_id: uuid.UUID, connector_id: uuid.UUID, p: Principal = Depends(ADMIN),
+                           db: Session = Depends(get_db)) -> dict[str, str]:
+    _db(db)
+    c = db.get(Connector, connector_id)
+    if c is None or c.tenant_id != tenant_id:
+        raise NotFound("Connector not found")
+    db.delete(c)
+    p.audit(db, "platform.connector_deleted", tenant_id=tenant_id, resource_type="connector", resource_id=connector_id)
+    return {"message": "Connector deleted"}
+
+
+@router.post("/tenants/{tenant_id}/connectors/{connector_id}/run")
+def pilot_run_connector(tenant_id: uuid.UUID, connector_id: uuid.UUID, p: Principal = Depends(ADMIN),
+                        db: Session = Depends(get_db)) -> dict[str, Any]:
+    _db(db)
+    c = db.get(Connector, connector_id)
+    if c is None or c.tenant_id != tenant_id:
+        raise NotFound("Connector not found")
+    db.commit()
+    return connector_service.run(tenant_id, connector_id)
+
