@@ -88,6 +88,9 @@ def upload(
     p.audit(db, "document.uploaded", resource_type="document", resource_id=doc.id,
             details={"file": doc.original_file_name, "size": doc.file_size, "sha256": doc.sha256,
                      "duplicate_of": str(outcome.duplicate_of.id) if outcome.duplicate_of else None})
+    from app.services.webhook_service import document_payload, emit
+
+    emit(db, p.tenant_id, "document.uploaded", document_payload(doc))
     db.commit()  # the worker must see the committed row
     enqueue_processing(p.tenant_id, doc.id)
     db.refresh(doc)

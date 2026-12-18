@@ -105,6 +105,9 @@ def apply_split(document_id: uuid.UUID, body: ApplySplit,
     p.audit(db, "document.split_applied", resource_type="document", resource_id=doc.id,
             details={"children": [str(c.id) for c in children],
                      "segments": [[s.start_page, s.end_page] for s in body.segments]})
+    from app.services.webhook_service import emit
+
+    emit(db, p.tenant_id, "document.split", {"document_id": str(doc.id), "children": [str(c.id) for c in children]})
     db.commit()
     for child in children:
         enqueue_processing(p.tenant_id, child.id)

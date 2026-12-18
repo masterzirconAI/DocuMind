@@ -240,8 +240,10 @@ def step_publication(db: Session, doc: Document, path: Path) -> dict:
         doc.validation_status = StepStatus.skipped
     out: dict = {"status": doc.status.value}
     if doc.status == DocumentStatus.published:
+        from app.services.webhook_service import document_payload, emit
         from app.services.workflow_service import auto_start
 
+        emit(db, doc.tenant_id, "document.published", document_payload(doc))
         started = auto_start(db, doc)
         if started:
             out["workflows_started"] = [i.definition_name for i in started]

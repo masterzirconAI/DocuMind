@@ -192,6 +192,11 @@ def _finish(db: Session, inst: WorkflowInstance, status: InstanceStatus, doc: Do
             t.status = TaskStatus.cancelled
     if status == InstanceStatus.rejected and inst.reject_document:
         doc.status = DocumentStatus.rejected
+    if status in (InstanceStatus.approved, InstanceStatus.rejected):
+        from app.services.webhook_service import document_payload, emit
+
+        emit(db, inst.tenant_id, f"workflow.{status.value}",
+             {"instance_id": str(inst.id), "workflow": inst.definition_name, "document": document_payload(doc)})
     if inst.started_by:
         label = {"approved": "approuvé", "rejected": "refusé", "cancelled": "annulé"}[status.value]
         notify(db, inst.tenant_id, [inst.started_by], kind="workflow_result",

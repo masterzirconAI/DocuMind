@@ -44,6 +44,7 @@ class Principal:
     permissions: set[str] = field(default_factory=set)
     ip: str | None = None
     user_agent: str | None = None
+    api_key_id: uuid.UUID | None = None  # set when the request is authenticated with a public API key
 
     @property
     def tenant_id(self) -> uuid.UUID:
@@ -68,8 +69,13 @@ class Principal:
             actor_email=self.user.email,
             ip_address=self.ip,
             user_agent=self.user_agent,
-            **kwargs,  # type: ignore[arg-type]
+            **self._with_key(kwargs),  # type: ignore[arg-type]
         )
+
+    def _with_key(self, kwargs: dict) -> dict:
+        if self.api_key_id is not None:
+            kwargs["details"] = {**(kwargs.get("details") or {}), "via_api_key": str(self.api_key_id)}  # type: ignore[dict-item]
+        return kwargs
 
 
 def load_permissions(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID) -> set[str]:
@@ -81,11 +87,47 @@ def load_permissions(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID) -> s
     return set(rows)
 
 
+API_KEY_PREFIX = "dmk_"
+
+
+def _api_key_principal(request: Request, db: Session, raw: str) -> Principal:
+    """Public API: the key acts as its creator, limited to the key's scopes ∩ the creator's current rights."""
+    import hashlib
+    from datetime import UTC, datetime
+
+    from app.models import ApiKey
+
+    set_session_tenant(db, None, bypass_rls=True)
+    key = db.scalar(select(ApiKey).where(ApiKey.key_hash == hashlib.sha256(raw.encode()).hexdigest()))
+    now = datetime.now(UTC)
+    if key is None or key.revoked_at is not None or (key.expires_at is not None and key.expires_at <= now):
+        raise Unauthorized("Invalid, revoked or expired API key", code="invalid_api_key")
+    user = db.get(User, key.created_by)
+    tenant = db.get(Tenant, key.tenant_id)
+    membership = db.scalar(select(UserTenant).where(UserTenant.tenant_id == key.tenant_id,
+                                                    UserTenant.user_id == key.created_by))
+    if user is None or not user.is_active or membership is None or membership.status != MembershipStatus.active:
+        raise Unauthorized("The owner of this API key is no longer active", code="invalid_api_key")
+    if tenant is None or tenant.status != TenantStatus.active:
+        raise Forbidden("Tenant is not active", code="tenant_inactive")
+    permissions = set(key.scopes) & load_permissions(db, tenant.id, user.id)
+    if key.last_used_at is None or (now - key.last_used_at).total_seconds() > 60:
+        key.last_used_at = now
+    set_session_tenant(db, tenant.id, bypass_rls=False)
+    tenant_id_var.set(str(tenant.id))
+    return Principal(user=user, session_id=key.id, tenant=tenant, permissions=permissions,
+                     ip=request.client.host if request.client else None,
+                     user_agent=request.headers.get("user-agent"), api_key_id=key.id)
+
+
 def get_principal(
     request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
     db: Session = Depends(get_db),
 ) -> Principal:
+    api_key = request.headers.get("x-api-key")
+    if api_key or (credentials is not None and credentials.credentials.startswith(API_KEY_PREFIX)):
+        return _api_key_principal(request, db, api_key or credentials.credentials)  # type: ignore[union-attr]
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise Unauthorized("Authentication required")
     claims = decode_access_token(credentials.credentials)

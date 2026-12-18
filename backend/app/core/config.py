@@ -88,6 +88,9 @@ class Settings(BaseSettings):
     smtp_from: str = "DocuMind AI <no-reply@documind.local>"
     public_app_url: str = "http://localhost:5173"
 
+    # --- Connectors: root under which "watched folder" connectors may read (unset = disabled) ---
+    connector_folder_root: str | None = None
+
     # --- Bootstrap ---------------------------------------------------------
     bootstrap_admin_email: str | None = None
     bootstrap_admin_password: str | None = None

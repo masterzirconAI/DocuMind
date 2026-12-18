@@ -39,6 +39,7 @@ from app.models.identity import (
     UserSession,
     UserTenant,
 )
+from app.models.integrations import ApiKey, Connector, ConnectorItem, WebhookDelivery, WebhookEndpoint
 from app.models.knowledge import DocumentChunk, LinaConversation, LinaMessage
 from app.models.objects import BusinessObject, DocumentObjectLink, ObjectStatus, ObjectType
 from app.models.sharing import ExternalShare, ExternalShareAccess
@@ -62,6 +63,7 @@ from app.models.workflow import (
 )
 
 __all__ = [
+    "ApiKey", "Connector", "ConnectorItem", "WebhookDelivery", "WebhookEndpoint",
     "ExternalShare", "ExternalShareAccess",
     "InstanceStatus", "TaskStatus", "WorkflowDefinition", "WorkflowInstance", "WorkflowTask",
     "DocumentChunk", "LinaConversation", "LinaMessage",

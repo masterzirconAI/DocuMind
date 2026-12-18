@@ -405,10 +405,12 @@ def _refresh_validation_state(db: Session, doc: Document, rows: dict[uuid.UUID, 
         was_published = doc.status == DocumentStatus.published
         doc.validation_status = StepStatus.completed
         doc.status = DocumentStatus.published
-        if not was_published:  # human validation just published it → automatic workflows
+        if not was_published:  # human validation just published it → webhooks + automatic workflows
+            from app.services.webhook_service import document_payload, emit
             from app.services.workflow_service import auto_start
 
             db.flush()
+            emit(db, doc.tenant_id, "document.published", document_payload(doc))
             auto_start(db, doc)
     else:
         doc.validation_status = StepStatus.pending
@@ -421,6 +423,9 @@ def reject_document(db: Session, tenant_id: uuid.UUID, document_id: uuid.UUID) -
     doc.status = DocumentStatus.rejected
     doc.validation_status = StepStatus.failed
     db.flush()
+    from app.services.webhook_service import document_payload, emit
+
+    emit(db, tenant_id, "document.rejected", document_payload(doc))
     return doc
 
 

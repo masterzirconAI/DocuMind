@@ -27,7 +27,10 @@ celery_app.conf.update(
     task_routes={"documind.process_document": {"queue": "documents"}},
     broker_transport_options={"visibility_timeout": 60 * 60},
     result_expires=60 * 60 * 24,
-    beat_schedule={"workflow-sweep": {"task": "documind.workflow_sweep", "schedule": 600.0}},
+    beat_schedule={
+        "workflow-sweep": {"task": "documind.workflow_sweep", "schedule": 600.0},
+        "connectors-poll": {"task": "documind.poll_connectors", "schedule": 60.0},
+    },
 )
 
 
@@ -91,6 +94,28 @@ def workflow_sweep_task() -> dict:
     from app.services.workflow_service import sweep
 
     return sweep()
+
+
+@celery_app.task(name="documind.deliver_webhook", bind=True, max_retries=5)
+def deliver_webhook_task(self, tenant_id: str, delivery_id: str) -> str:  # type: ignore[no-untyped-def]
+    from app.services.webhook_service import RETRY_DELAYS, deliver
+
+    status = deliver(uuid.UUID(tenant_id), uuid.UUID(delivery_id))
+    if status == "pending" and self.request.retries < len(RETRY_DELAYS):
+        raise self.retry(countdown=RETRY_DELAYS[self.request.retries])
+    return status
+
+
+def enqueue_webhook(tenant_id: str, delivery_id: str) -> None:
+    deliver_webhook_task.apply_async(args=[tenant_id, delivery_id], queue="documents")
+
+
+@celery_app.task(name="documind.poll_connectors")
+def poll_connectors_task() -> dict:
+    """Run every connector whose polling interval has elapsed (celery beat, every minute)."""
+    from app.services.connector_service import run_due
+
+    return run_due()
 
 
 @celery_app.task(name="documind.dead_letter")

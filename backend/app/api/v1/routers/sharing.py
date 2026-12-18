@@ -67,6 +67,11 @@ def create_share(body: ShareIn, p: Principal = Depends(require("document:share",
             details={"recipient": share.recipient_email, "mode": share.mode, "documents": len(share.document_ids),
                      "filter": share.filter, "expires_at": share.expires_at.isoformat(),
                      "allow_download": share.allow_download, "password": share.password_hash is not None})
+    from app.services.webhook_service import emit
+
+    emit(db, p.tenant_id, "share.created", {"share_id": str(share.id), "recipient": share.recipient_email,
+                                             "mode": share.mode, "documents": share.document_ids,
+                                             "expires_at": share.expires_at.isoformat()})
     db.commit()
     return share_service.share_out(db, share, link=share_service.share_link(token))
 
