@@ -41,6 +41,7 @@ from app.models.identity import (
 )
 from app.models.knowledge import DocumentChunk, LinaConversation, LinaMessage
 from app.models.objects import BusinessObject, DocumentObjectLink, ObjectStatus, ObjectType
+from app.models.sharing import ExternalShare, ExternalShareAccess
 from app.models.splitting import DocumentSplitProposal, SplitStatus
 from app.models.tenant import (
     SubscriptionPlan,
@@ -61,6 +62,7 @@ from app.models.workflow import (
 )
 
 __all__ = [
+    "ExternalShare", "ExternalShareAccess",
     "InstanceStatus", "TaskStatus", "WorkflowDefinition", "WorkflowInstance", "WorkflowTask",
     "DocumentChunk", "LinaConversation", "LinaMessage",
     "DocumentSplitProposal", "SplitStatus",
