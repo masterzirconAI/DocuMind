@@ -207,6 +207,7 @@ def step_metadata_extraction(db: Session, doc: Document, path: Path) -> dict:
 
             result = rules_extract(db, doc, document_pages(db, doc))
             if result.get("extracted"):
+                step_naming(db, doc)
                 return {**result, "ai": "not_configured"}
         raise StepSkip(StepStatus.not_configured, "No active AI provider configured for this organisation")
     if doc.document_type_id is None:
@@ -223,7 +224,14 @@ def step_metadata_extraction(db: Session, doc: Document, path: Path) -> dict:
         doc.ai_status = skip.status
         raise
     doc.ai_status = StepStatus.completed
+    step_naming(db, doc)
     return result
+
+
+def step_naming(db: Session, doc: Document) -> None:
+    from app.services import naming_service
+
+    naming_service.apply(db, doc)
 
 
 def step_indexing(db: Session, doc: Document, path: Path) -> dict:
@@ -237,6 +245,11 @@ def step_publication(db: Session, doc: Document, path: Path) -> dict:
     from app.models import DocumentMetadataValue
 
     dtype = doc.document_type
+    if any(t.tag == "review:inbox" for t in doc.tags):
+        # imported from a mailbox: pre-classified, waits in the validation centre for a member of the tenant
+        doc.status = DocumentStatus.pending_validation
+        doc.validation_status = StepStatus.pending
+        return {"status": doc.status.value, "reason": "inbox_review"}
     if dtype is None and doc.classification_status == StepStatus.pending:
         # The AI could not classify with enough confidence: a human must pick the type.
         doc.status = DocumentStatus.pending_validation

@@ -96,6 +96,10 @@ class DocumentType(UUIDPk, Timestamps, TenantScoped, Base):
     requires_validation: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     classification_hints: Mapped[str | None] = mapped_column(Text)  # used by the AI classifier
     ocr_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
+    # Binder (classeur) by primary keyword: {"key_field": "supplier_name", "name_template": "{supplier_name} — {year}"}
+    binder_rule: Mapped[dict | None] = mapped_column(JSONB)
+    # Auto-generated title, e.g. "Facture {invoice_number} — {supplier_name}" (until the user renames the document)
+    title_template: Mapped[str | None] = mapped_column(String(300))
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
     fields: Mapped[list[MetadataDefinition]] = relationship(
@@ -148,6 +152,7 @@ class Document(UUIDPk, Timestamps, TenantScoped, SoftDelete, Base):
         Index("ix_documents_tenant_sha256", "tenant_id", "sha256"),
         Index("ix_documents_search", "search_vector", postgresql_using="gin"),
         Index("ix_documents_tenant_folder", "tenant_id", "folder_id"),
+        Index("ix_documents_tenant_binder", "tenant_id", "binder"),
     )
 
     folder_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -200,6 +205,8 @@ class Document(UUIDPk, Timestamps, TenantScoped, SoftDelete, Base):
     checked_out_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
     checked_out_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    binder: Mapped[str | None] = mapped_column(String(300))  # computed from the type's binder rule
+    title_auto: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
 
     search_vector: Mapped[str | None] = mapped_column(
         TSVECTOR,

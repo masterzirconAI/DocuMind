@@ -20,6 +20,15 @@ def validate_fields(db: Session, tenant_id: uuid.UUID, fields: Sequence) -> None
     for f in fields:
         if f.data_type in (MetadataDataType.dropdown, MetadataDataType.multi_select) and not f.allowed_values:
             raise ValidationFailed(f"{f.display_name}: a list field needs allowed values")
+        if f.data_type == MetadataDataType.reference and (f.validation_rules or {}).get("document_type_code"):
+            from sqlalchemy import select
+
+            from app.models import DocumentType
+
+            dcode = f.validation_rules["document_type_code"]
+            if db.scalar(select(DocumentType.id).where(DocumentType.tenant_id == tenant_id,
+                                                       DocumentType.code == dcode)) is None:
+                raise ValidationFailed(f"{f.display_name}: unknown document type '{dcode}'")
         if f.data_type == MetadataDataType.reference:
             code = (f.validation_rules or {}).get("object_type_code")
             if code:

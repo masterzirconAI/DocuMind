@@ -58,7 +58,7 @@ def list_documents(
     recursive: bool = False, document_type_id: uuid.UUID | None = None, status: DocumentStatus | None = None,
     tag: str | None = None, owner_id: uuid.UUID | None = None, created_from: datetime | None = None,
     created_to: datetime | None = None, trashed: bool = False, mine: bool = False,
-    object_id: uuid.UUID | None = None,
+    object_id: uuid.UUID | None = None, binder: str | None = Query(default=None, max_length=300),
     meta: list[str] = Query(default=[], description="Metadata filters as technical_name:value"),
     sort: Literal["created_at", "updated_at", "title", "file_size", "status", "relevance"] = "created_at",
     order: Literal["asc", "desc"] = "desc", page: int = Query(1, ge=1), page_size: int = Query(25, ge=1, le=200),
@@ -68,7 +68,7 @@ def list_documents(
         db, p.tenant_id, page, page_size, q=q, folder_id=folder_id, recursive=recursive,
         document_type_id=document_type_id, status=status, tag=tag, owner_id=p.user.id if mine else owner_id,
         created_from=created_from, created_to=created_to, trashed=trashed, sort=sort, order=order,
-        metadata_filters=metadata_filters, object_id=object_id,
+        metadata_filters=metadata_filters, object_id=object_id, binder=binder,
     )
     return Page(items=[DocumentOut.model_validate(d) for d in items], total=total, page=page, page_size=page_size)
 
@@ -282,3 +282,22 @@ def add_relation(document_id: uuid.UUID, body: RelationIn, p: Principal = Depend
     p.audit(db, "document.relation_added", resource_type="document", resource_id=document_id,
             details={"target": str(body.target_document_id), "type": body.relation_type, "relation_id": str(rel.id)})
     return Message(message="Relation created")
+
+
+@router.get("/binders/list", tags=["Documents"])
+def binders(document_type_id: uuid.UUID | None = None, p: Principal = Depends(require("document:read")),
+            db: Session = Depends(get_db)) -> list[dict]:
+    """Binders (classeurs) built by the document types' naming rules, with their document counts."""
+    from sqlalchemy import func
+
+    from app.models import DocumentType
+    from app.security.doc_access import condition
+
+    stmt = (select(Document.binder, DocumentType.name, func.count())
+            .join(DocumentType, DocumentType.id == Document.document_type_id)
+            .where(Document.tenant_id == p.tenant_id, Document.deleted_at.is_(None), Document.binder.is_not(None),
+                   condition(db))
+            .group_by(Document.binder, DocumentType.name).order_by(Document.binder))
+    if document_type_id:
+        stmt = stmt.where(Document.document_type_id == document_type_id)
+    return [{"binder": b, "document_type": t, "count": c} for b, t, c in db.execute(stmt)]

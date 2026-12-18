@@ -43,7 +43,8 @@ log = get_logger(__name__)
 
 KINDS: dict[str, dict[str, Any]] = {
     "imap": {"label": "Boîte e-mail (IMAP)", "config": ["host", "port", "username", "mailbox", "use_ssl",
-                                                       "allowed_senders", "mark_seen"], "secrets": ["password"]},
+                                                       "allowed_senders", "mark_seen", "require_review"],
+             "secrets": ["password"]},
     "sharepoint": {"label": "SharePoint / OneDrive (Microsoft Graph)",
                    "config": ["azure_tenant_id", "client_id", "drive_id", "folder_path"], "secrets": ["client_secret"]},
     "watched_folder": {"label": "Dossier surveillé (serveur)", "config": ["path"], "secrets": []},
@@ -240,7 +241,8 @@ def run(tenant_id: uuid.UUID, connector_id: uuid.UUID) -> dict[str, Any]:
                         outcome = upload_document(
                             db, tenant_id=tenant_id, user_id=c.created_by, stream=io.BytesIO(f.data), filename=f.name,
                             folder_id=c.target_folder_id, document_type_id=c.document_type_id, title=None,
-                            tags=[*c.tags, f"source:{c.kind}"])
+                            tags=[*c.tags, f"source:{c.kind}",
+                                  *(["review:inbox"] if c.config.get("require_review", c.kind == "imap") else [])])
                     item.document_id = outcome.document.id
                     queued.append(outcome.document.id)
                     emit(db, tenant_id, "document.uploaded", document_payload(outcome.document))

@@ -80,6 +80,13 @@ def upload_document(
             select(Document).where(Document.tenant_id == tenant_id, Document.sha256 == inspected.sha256,
                                    Document.deleted_at.is_(None)).order_by(Document.created_at).limit(1)
         )
+        if duplicate is not None:
+            from app.services.ai_service import get_setting
+
+            if get_setting(db, tenant_id, "documents.duplicate_policy", "warn") == "reject":
+                raise Conflict("This file is already in the GED (same SHA-256 checksum)", code="duplicate_document",
+                               details={"existing_id": str(duplicate.id), "title": duplicate.title,
+                                        "sha256": inspected.sha256})
         doc_id = uuid.uuid4()
         storage = get_storage()
         key = object_key(tenant_id, doc_id, 1, inspected.sha256, inspected.extension)
@@ -167,7 +174,7 @@ def build_search(
     document_type_id: uuid.UUID | None, status: DocumentStatus | None, tag: str | None, owner_id: uuid.UUID | None,
     created_from: datetime | None, created_to: datetime | None, trashed: bool, sort: str, order: str,
     metadata_filters: dict[str, str] | None = None, object_id: uuid.UUID | None = None,
-    access: Any = None,
+    access: Any = None, binder: str | None = None,
 ) -> Select:
     stmt = select(Document).where(Document.tenant_id == tenant_id)
     if access is not None:
@@ -184,6 +191,8 @@ def build_search(
         stmt = stmt.where(Document.folder_id == folder_id)
     if document_type_id:
         stmt = stmt.where(Document.document_type_id == document_type_id)
+    if binder:
+        stmt = stmt.where(Document.binder == binder)
     if status:
         stmt = stmt.where(Document.status == status)
     if owner_id:
@@ -256,6 +265,7 @@ def metadata_view(db: Session, doc: Document) -> list[dict[str, Any]]:
         from app.services.object_service import reference_labels
 
         labels = reference_labels(db, doc.tenant_id, ref_ids)
+        labels.update(document_lookup_labels(db, doc.tenant_id, [i for i in ref_ids if i not in labels]))
     for f in fields:
         if not f.visible:
             continue
@@ -269,6 +279,7 @@ def metadata_view(db: Session, doc: Document) -> list[dict[str, Any]]:
             "validated_at": v.validated_at if v else None, "sensitive": f.sensitive, "required": f.required,
             "display_value": labels.get(str(v.value)) if v and v.value is not None else None,
             "reference_type": (f.validation_rules or {}).get("object_type_code"),
+            "reference_document_type": (f.validation_rules or {}).get("document_type_code"),
         })
     return out
 
@@ -278,8 +289,9 @@ def update_document(db: Session, tenant_id: uuid.UUID, document_id: uuid.UUID, *
                     folder_id: uuid.UUID | None, move_to_root: bool, document_type_id: uuid.UUID | None,
                     clear_document_type: bool, tags: list[str] | None) -> Document:
     doc = get_owned(db, Document, tenant_id, document_id, label="Document")
-    if title is not None:
+    if title is not None and title.strip() != doc.title:
         doc.title = title.strip()
+        doc.title_auto = False  # renamed by a person: the naming rule no longer overwrites it
     if move_to_root:
         doc.folder_id = None
     elif folder_id is not None:
@@ -307,11 +319,40 @@ def update_document(db: Session, tenant_id: uuid.UUID, document_id: uuid.UUID, *
     return doc
 
 
+def document_lookup_labels(db: Session, tenant_id: uuid.UUID, ids: list[str]) -> dict[str, str]:
+    """Label of documents referenced by a lookup field: '<type> — <display field or title>' (access matrix applies)."""
+    from app.security.doc_access import condition
+
+    valid = []
+    for i in ids:
+        try:
+            valid.append(uuid.UUID(str(i)))
+        except ValueError:
+            continue
+    if not valid:
+        return {}
+    out = {}
+    for d in db.scalars(select(Document).where(Document.tenant_id == tenant_id, Document.id.in_(valid), condition(db))):
+        out[str(d.id)] = f"{d.document_type.name if d.document_type else 'Document'} — {d.title}"
+    return out
+
+
 def _check_reference(db: Session, tenant_id: uuid.UUID, defn: Any, value: Any) -> Any:
     """A reference field holds the id of a business object of the configured type."""
     from app.models import BusinessObject
 
-    code = (defn.validation_rules or {}).get("object_type_code")
+    rules = defn.validation_rules or {}
+    if rules.get("document_type_code"):
+        # lookup towards documents of another type (e.g. an invoice → its purchase order)
+        try:
+            target_id = uuid.UUID(str(value))
+        except ValueError as exc:
+            raise ValidationFailed(f"{defn.display_name}: select an existing document") from exc
+        target = get_owned(db, Document, tenant_id, target_id, label="Referenced document")
+        if target.document_type is None or target.document_type.code != rules["document_type_code"]:
+            raise ValidationFailed(f"{defn.display_name}: the document must be of type '{rules['document_type_code']}'")
+        return None
+    code = rules.get("object_type_code")
     if not code:
         return None  # free-text reference (legacy behaviour)
     try:
@@ -391,6 +432,9 @@ def set_metadata(db: Session, tenant_id: uuid.UUID, document_id: uuid.UUID, user
         row.validated_by = user_id
         row.validated_at = now
     db.flush()
+    from app.services import naming_service
+
+    naming_service.apply(db, doc)
     _refresh_validation_state(db, doc, existing)
     return doc
 

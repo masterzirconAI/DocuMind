@@ -66,6 +66,8 @@ class DocumentTypeIn(BaseModel):
     requires_validation: bool = False
     classification_hints: str | None = Field(default=None, max_length=4000)
     ocr_enabled: bool = True
+    binder_rule: dict | None = Field(default=None, description='{"key_field": "...", "name_template": "{...} — {year}"}')
+    title_template: str | None = Field(default=None, max_length=300)
     is_active: bool = True
     fields: list[MetadataDefinitionIn] = Field(default_factory=list)
 
@@ -81,6 +83,8 @@ class DocumentTypeOut(ORM):
     requires_validation: bool
     classification_hints: str | None
     ocr_enabled: bool = True
+    binder_rule: dict | None = None
+    title_template: str | None = None
     is_active: bool
     fields: list[MetadataDefinitionOut]
     document_count: int = 0
@@ -121,6 +125,7 @@ class DocumentOut(ORM):
     duplicate_of_id: uuid.UUID | None
     checked_out_by: uuid.UUID | None
     checked_out_at: datetime | None
+    binder: str | None = None
     created_at: datetime
     updated_at: datetime
     deleted_at: datetime | None
@@ -148,6 +153,7 @@ class MetadataValueOut(BaseModel):
     required: bool
     display_value: str | None = None
     reference_type: str | None = None
+    reference_document_type: str | None = None
 
 
 class DocumentDetail(DocumentOut):
