@@ -1,0 +1,233 @@
+"""Phase 5 API: workflow designer, instances on documents, task inbox, decisions, notifications."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from typing import Any, Literal
+
+from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select, update
+from sqlalchemy.orm import Session
+
+from app.core.errors import Forbidden
+from app.database.session import get_db
+from app.models import (
+    Document,
+    InstanceStatus,
+    Notification,
+    TaskStatus,
+    User,
+    WorkflowDefinition,
+    WorkflowInstance,
+    WorkflowTask,
+)
+from app.repositories.base import get_owned
+from app.schemas.common import Message
+from app.security.context import Principal, require
+from app.services import workflow_service
+from app.services.notification_service import email_configured
+
+router = APIRouter(tags=["Workflows"])
+
+
+class Assignee(BaseModel):
+    kind: Literal["user", "role", "group"]
+    id: uuid.UUID
+
+
+class StepIn(BaseModel):
+    name: str = Field(min_length=1, max_length=160)
+    assignee: Assignee
+    mode: Literal["any", "all"] = "any"
+    due_hours: int | None = Field(default=None, ge=1, le=2160)
+    remind_before_hours: int | None = Field(default=None, ge=1, le=720)
+    escalate_to: Assignee | None = None
+
+
+class Condition(BaseModel):
+    field: str = Field(min_length=1, max_length=80)
+    op: Literal["eq", "neq", "gt", "gte", "lt", "lte", "contains"]
+    value: Any = None
+
+
+class TriggerIn(BaseModel):
+    mode: Literal["manual", "on_publish"] = "manual"
+    document_type_id: uuid.UUID | None = None
+    conditions: list[Condition] = Field(default_factory=list, max_length=10)
+
+
+class DefinitionIn(BaseModel):
+    name: str = Field(min_length=1, max_length=160)
+    description: str | None = Field(default=None, max_length=1000)
+    is_active: bool = True
+    trigger: TriggerIn = Field(default_factory=TriggerIn)
+    steps: list[StepIn] = Field(min_length=1, max_length=20)
+    reject_document: bool = True
+
+
+class DecisionIn(BaseModel):
+    decision: Literal["approve", "reject"]
+    comment: str | None = Field(default=None, max_length=4000)
+
+
+class StartIn(BaseModel):
+    definition_id: uuid.UUID
+
+
+def _definition_out(d: WorkflowDefinition, running: int = 0) -> dict[str, Any]:
+    return {"id": str(d.id), "name": d.name, "description": d.description, "is_active": d.is_active,
+            "version": d.version, "trigger": d.trigger, "steps": d.steps, "reject_document": d.reject_document,
+            "running_instances": running, "created_at": d.created_at, "updated_at": d.updated_at}
+
+
+def _apply(db: Session, d: WorkflowDefinition, body: DefinitionIn, tenant_id: uuid.UUID) -> None:
+    trigger, steps = workflow_service.validate_definition(
+        db, tenant_id, body.trigger.model_dump(mode="json"), [s.model_dump(mode="json") for s in body.steps])
+    d.name, d.description, d.is_active = body.name.strip(), body.description, body.is_active
+    d.trigger, d.steps, d.reject_document = trigger, steps, body.reject_document
+
+
+@router.get("/workflows/definitions")
+def list_definitions(p: Principal = Depends(require("workflow:read")), db: Session = Depends(get_db)) -> list[dict]:
+    running = dict(db.execute(select(WorkflowInstance.definition_id, func.count()).where(
+        WorkflowInstance.tenant_id == p.tenant_id, WorkflowInstance.status == InstanceStatus.running)
+        .group_by(WorkflowInstance.definition_id)).all())
+    rows = db.scalars(select(WorkflowDefinition).where(WorkflowDefinition.tenant_id == p.tenant_id)
+                      .order_by(WorkflowDefinition.name))
+    return [_definition_out(d, running.get(d.id, 0)) for d in rows]
+
+
+@router.post("/workflows/definitions", status_code=201)
+def create_definition(body: DefinitionIn, p: Principal = Depends(require("workflow:create")),
+                      db: Session = Depends(get_db)) -> dict:
+    d = WorkflowDefinition(tenant_id=p.tenant_id, created_by=p.user.id, name=body.name, trigger={}, steps=[])
+    _apply(db, d, body, p.tenant_id)
+    db.add(d)
+    db.flush()
+    p.audit(db, "workflow.definition_created", resource_type="workflow_definition", resource_id=d.id,
+            details={"name": d.name, "steps": len(d.steps), "trigger": d.trigger.get("mode")})
+    db.commit()
+    return _definition_out(d)
+
+
+@router.put("/workflows/definitions/{definition_id}")
+def update_definition(definition_id: uuid.UUID, body: DefinitionIn, p: Principal = Depends(require("workflow:update")),
+                      db: Session = Depends(get_db)) -> dict:
+    d = get_owned(db, WorkflowDefinition, p.tenant_id, definition_id, label="Workflow")
+    _apply(db, d, body, p.tenant_id)
+    d.version += 1  # running instances keep their frozen copy of the previous steps
+    p.audit(db, "workflow.definition_updated", resource_type="workflow_definition", resource_id=d.id,
+            details={"version": d.version})
+    db.commit()
+    return _definition_out(d)
+
+
+@router.delete("/workflows/definitions/{definition_id}", response_model=Message)
+def delete_definition(definition_id: uuid.UUID, p: Principal = Depends(require("workflow:delete")),
+                      db: Session = Depends(get_db)) -> Message:
+    d = get_owned(db, WorkflowDefinition, p.tenant_id, definition_id, label="Workflow")
+    if db.scalar(select(WorkflowInstance.id).where(WorkflowInstance.definition_id == d.id,
+                                                   WorkflowInstance.status == InstanceStatus.running).limit(1)):
+        d.is_active = False  # history and running instances are kept
+        msg = "Workflow deactivated (instances are still running)"
+    else:
+        db.delete(d)
+        msg = "Workflow deleted"
+    p.audit(db, "workflow.definition_deleted", resource_type="workflow_definition", resource_id=definition_id)
+    db.commit()
+    return Message(message=msg)
+
+
+@router.get("/documents/{document_id}/workflows")
+def document_workflows(document_id: uuid.UUID, p: Principal = Depends(require("document:read", "workflow:read")),
+                       db: Session = Depends(get_db)) -> list[dict]:
+    doc = get_owned(db, Document, p.tenant_id, document_id, include_deleted=True, label="Document")
+    rows = db.scalars(select(WorkflowInstance).where(WorkflowInstance.document_id == doc.id,
+                                                     WorkflowInstance.tenant_id == p.tenant_id)
+                      .order_by(WorkflowInstance.created_at.desc()))
+    return [workflow_service.instance_out(db, i) for i in rows]
+
+
+@router.post("/documents/{document_id}/workflows", status_code=201)
+def start_workflow(document_id: uuid.UUID, body: StartIn,
+                   p: Principal = Depends(require("document:update", "workflow:read")),
+                   db: Session = Depends(get_db)) -> dict:
+    doc = get_owned(db, Document, p.tenant_id, document_id, label="Document")
+    d = get_owned(db, WorkflowDefinition, p.tenant_id, body.definition_id, label="Workflow")
+    inst = workflow_service.start(db, doc, d, user_id=p.user.id)
+    db.commit()
+    db.refresh(inst)
+    return workflow_service.instance_out(db, inst)
+
+
+@router.post("/workflows/instances/{instance_id}/cancel")
+def cancel_instance(instance_id: uuid.UUID, p: Principal = Depends(require("workflow:read")),
+                    db: Session = Depends(get_db)) -> dict:
+    inst = get_owned(db, WorkflowInstance, p.tenant_id, instance_id, label="Workflow instance")
+    if inst.started_by != p.user.id and "workflow:update" not in p.permissions:
+        raise Forbidden("Only the initiator or a workflow manager can cancel", code="permission_denied")
+    workflow_service.cancel(db, inst, user_id=p.user.id)
+    db.commit()
+    return workflow_service.instance_out(db, inst)
+
+
+@router.get("/workflows/tasks")
+def my_tasks(status: Literal["pending", "done"] = "pending", p: Principal = Depends(require("workflow:read")),
+             db: Session = Depends(get_db)) -> list[dict]:
+    tasks = workflow_service.open_tasks_for(db, p.tenant_id, p.user.id, status=status)
+    ids = [t.decided_by for t in tasks if t.decided_by] + [p.user.id]
+    names = dict(db.execute(select(User.id, User.full_name).where(User.id.in_(ids))).all())
+    return [workflow_service.task_out(db, t, names) for t in tasks]
+
+
+@router.post("/workflows/tasks/{task_id}/decision")
+def decide(task_id: uuid.UUID, body: DecisionIn, p: Principal = Depends(require("workflow:read")),
+           db: Session = Depends(get_db)) -> dict:
+    task = get_owned(db, WorkflowTask, p.tenant_id, task_id, label="Task")
+    inst = workflow_service.decide(db, task, user_id=p.user.id, approve=body.decision == "approve", comment=body.comment)
+    db.commit()
+    return workflow_service.instance_out(db, inst)
+
+
+@router.get("/workflows/overview")
+def overview(p: Principal = Depends(require("workflow:read")), db: Session = Depends(get_db)) -> dict:
+    now = datetime.now().astimezone()
+    pending = WorkflowTask.status == TaskStatus.pending
+    base = select(func.count()).select_from(WorkflowTask).where(WorkflowTask.tenant_id == p.tenant_id)
+    return {
+        "my_pending": db.scalar(base.where(pending, WorkflowTask.assignee_id == p.user.id)) or 0,
+        "my_overdue": db.scalar(base.where(pending, WorkflowTask.assignee_id == p.user.id,
+                                           WorkflowTask.due_at < now)) or 0,
+        "running": db.scalar(select(func.count()).select_from(WorkflowInstance).where(
+            WorkflowInstance.tenant_id == p.tenant_id, WorkflowInstance.status == InstanceStatus.running)) or 0,
+        "email_configured": email_configured(),
+    }
+
+
+# ------------------------------------------------------------- notifications
+@router.get("/notifications")
+def notifications(unread: bool = False, limit: int = Query(30, ge=1, le=100), p: Principal = Depends(require()),
+                  db: Session = Depends(get_db)) -> dict:
+    cond = [Notification.tenant_id == p.tenant_id, Notification.user_id == p.user.id]
+    count = db.scalar(select(func.count()).select_from(Notification).where(*cond, Notification.is_read.is_(False))) or 0
+    stmt = select(Notification).where(*cond)
+    if unread:
+        stmt = stmt.where(Notification.is_read.is_(False))
+    rows = db.scalars(stmt.order_by(Notification.created_at.desc()).limit(limit))
+    return {"unread": count, "items": [{"id": str(n.id), "kind": n.kind, "title": n.title, "body": n.body,
+                                        "link": n.link, "is_read": n.is_read, "created_at": n.created_at}
+                                       for n in rows]}
+
+
+@router.post("/notifications/read", response_model=Message)
+def mark_read(ids: list[uuid.UUID] | None = None, p: Principal = Depends(require()),
+              db: Session = Depends(get_db)) -> Message:
+    stmt = update(Notification).where(Notification.tenant_id == p.tenant_id, Notification.user_id == p.user.id,
+                                      Notification.is_read.is_(False))
+    if ids:
+        stmt = stmt.where(Notification.id.in_(ids))
+    db.execute(stmt.values(is_read=True))
+    db.commit()
+    return Message(message="ok")

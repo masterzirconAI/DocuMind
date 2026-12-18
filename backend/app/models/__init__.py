@@ -52,8 +52,16 @@ from app.models.tenant import (
     TenantStatus,
 )
 from app.models.views import DocumentView, UserPreference, ViewScope
+from app.models.workflow import (
+    InstanceStatus,
+    TaskStatus,
+    WorkflowDefinition,
+    WorkflowInstance,
+    WorkflowTask,
+)
 
 __all__ = [
+    "InstanceStatus", "TaskStatus", "WorkflowDefinition", "WorkflowInstance", "WorkflowTask",
     "DocumentChunk", "LinaConversation", "LinaMessage",
     "DocumentSplitProposal", "SplitStatus",
     "AuditLog", "Notification", "Document", "DocumentMetadataValue", "DocumentRelation", "DocumentStatus",

@@ -238,7 +238,14 @@ def step_publication(db: Session, doc: Document, path: Path) -> dict:
     else:
         doc.status = DocumentStatus.published
         doc.validation_status = StepStatus.skipped
-    return {"status": doc.status.value}
+    out: dict = {"status": doc.status.value}
+    if doc.status == DocumentStatus.published:
+        from app.services.workflow_service import auto_start
+
+        started = auto_start(db, doc)
+        if started:
+            out["workflows_started"] = [i.definition_name for i in started]
+    return out
 
 
 STEP_FUNCS: dict[str, Callable[[Session, Document, Path], dict]] = {

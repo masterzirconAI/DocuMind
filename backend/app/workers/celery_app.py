@@ -27,6 +27,7 @@ celery_app.conf.update(
     task_routes={"documind.process_document": {"queue": "documents"}},
     broker_transport_options={"visibility_timeout": 60 * 60},
     result_expires=60 * 60 * 24,
+    beat_schedule={"workflow-sweep": {"task": "documind.workflow_sweep", "schedule": 600.0}},
 )
 
 
@@ -68,6 +69,28 @@ def index_document_task(self, tenant_id: str, document_id: str) -> dict:  # type
 
 def enqueue_indexing(tenant_id: uuid.UUID, document_id: uuid.UUID) -> None:
     index_document_task.apply_async(args=[str(tenant_id), str(document_id)], queue="documents")
+
+
+@celery_app.task(name="documind.send_email", bind=True, max_retries=5)
+def send_email_task(self, to: str, subject: str, text: str) -> None:  # type: ignore[no-untyped-def]
+    from app.services.notification_service import send_email
+
+    try:
+        send_email(to, subject, text)
+    except Exception as exc:
+        raise self.retry(exc=exc, countdown=30 * (self.request.retries + 1)) from exc
+
+
+def enqueue_email(to: str, subject: str, text: str) -> None:
+    send_email_task.apply_async(args=[to, subject, text], queue="documents")
+
+
+@celery_app.task(name="documind.workflow_sweep")
+def workflow_sweep_task() -> dict:
+    """Reminders and escalations of workflow tasks (runs every 10 minutes with celery beat)."""
+    from app.services.workflow_service import sweep
+
+    return sweep()
 
 
 @celery_app.task(name="documind.dead_letter")

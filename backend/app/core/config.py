@@ -79,6 +79,15 @@ class Settings(BaseSettings):
     ai_retry_base_seconds: float = 1.0
     ai_max_document_chars: int = 60_000
 
+    # --- E-mail (notifications, invitations). Unset host = e-mail "not configured". ---
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_username: str | None = None
+    smtp_password: str | None = None
+    smtp_starttls: bool = True
+    smtp_from: str = "DocuMind AI <no-reply@documind.local>"
+    public_app_url: str = "http://localhost:5173"
+
     # --- Bootstrap ---------------------------------------------------------
     bootstrap_admin_email: str | None = None
     bootstrap_admin_password: str | None = None

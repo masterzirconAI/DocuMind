@@ -402,8 +402,14 @@ def _refresh_validation_state(db: Session, doc: Document, rows: dict[uuid.UUID, 
         must = [f for f in doc.document_type.fields if (r := rows.get(f.id)) is not None and r.value is not None]
     done = all((r := rows.get(f.id)) is not None and r.validation_status == StepStatus.completed for f in must)
     if done:
+        was_published = doc.status == DocumentStatus.published
         doc.validation_status = StepStatus.completed
         doc.status = DocumentStatus.published
+        if not was_published:  # human validation just published it → automatic workflows
+            from app.services.workflow_service import auto_start
+
+            db.flush()
+            auto_start(db, doc)
     else:
         doc.validation_status = StepStatus.pending
         doc.status = DocumentStatus.pending_validation

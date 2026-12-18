@@ -14,8 +14,9 @@ from app.api.v1.routers import (
     splitting,
     users,
     views,
+    workflows,
 )
 
 api_router = APIRouter()
-for module in (health, auth, platform, users, folders, document_types, splitting, documents, insights, views, objects, ai, lina):
+for module in (health, auth, platform, users, folders, document_types, splitting, documents, insights, views, objects, ai, lina, workflows):
     api_router.include_router(module.router)
