@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import Forbidden, NotFound, ValidationFailed
@@ -16,13 +16,35 @@ DEFAULT_VIEW_KEY = "documents.default_view"
 MAX_PERSONAL_VIEWS = 50
 
 
+def _principals(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID) -> set[tuple[str, str]]:
+    from app.models import GroupMember, UserRole
+
+    out = {("user", str(user_id))}
+    out |= {("role", str(r)) for r in db.scalars(select(UserRole.role_id).where(UserRole.tenant_id == tenant_id,
+                                                                              UserRole.user_id == user_id))}
+    out |= {("group", str(g)) for g in db.scalars(select(GroupMember.group_id).where(GroupMember.tenant_id == tenant_id,
+                                                                                    GroupMember.user_id == user_id))}
+    return out
+
+
+def _in_audience(view: DocumentView, me: set[tuple[str, str]]) -> bool:
+    return any((a.get("kind"), str(a.get("id"))) in me for a in view.audience or [])
+
+
 def visible_views(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID) -> list[DocumentView]:
-    return list(db.scalars(
-        select(DocumentView)
-        .where(DocumentView.tenant_id == tenant_id,
-               or_(DocumentView.scope == ViewScope.tenant, DocumentView.owner_id == user_id))
-        .order_by(DocumentView.scope, DocumentView.position, DocumentView.name)
-    ))
+    """Tenant views (whole tenant, or restricted to an audience), my views, and views shared with me."""
+    me = _principals(db, tenant_id, user_id)
+    rows = db.scalars(select(DocumentView).where(DocumentView.tenant_id == tenant_id)
+                      .order_by(DocumentView.scope, DocumentView.position, DocumentView.name))
+    out = []
+    for v in rows:
+        if v.owner_id == user_id:
+            out.append(v)
+        elif v.scope == ViewScope.tenant and (not v.audience or _in_audience(v, me)):
+            out.append(v)
+        elif v.scope == ViewScope.personal and _in_audience(v, me):
+            out.append(v)
+    return out
 
 
 def get_visible(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, view_id: uuid.UUID) -> DocumentView:

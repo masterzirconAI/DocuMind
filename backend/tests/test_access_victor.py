@@ -115,3 +115,31 @@ def test_victor_searches_reports_and_creates_filters_within_rights(client: TestC
     # Victor conversations do not appear in Lina's list
     assert client.get("/api/v1/lina/conversations", headers=auth(admin)).json() == []
     assert len(client.get("/api/v1/victor/conversations", headers=auth(admin)).json()) == 1
+
+
+def test_security_groups_and_shared_filters(client: TestClient, two_tenants: dict) -> None:
+    admin = two_tenants["token_a"]
+    inv, hr, d_inv, d_hr = setup_types(client, admin)
+    user = restricted_user(client, admin, inv)  # role: invoices only
+    uid = next(m["user"]["id"] for m in client.get("/api/v1/users", headers=auth(admin)).json()
+               if m["user"]["email"] == "compta@acme.example.com")
+    g = client.post("/api/v1/groups", headers=auth(admin), json={"name": "Paie", "member_ids": [uid],
+                                                                 "document_type_scope": [hr["id"]]})
+    assert g.status_code == 201, g.text
+    user = login(client, "compta@acme.example.com")["access_token"]
+    assert client.get("/api/v1/documents", headers=auth(user)).json()["total"] == 2  # the group adds HR files
+    # a member shares a personal filter with the group; another member sees it, outsiders do not
+    client.post("/api/v1/users", headers=auth(admin), json={"email": "rh2@acme.example.com", "full_name": "RH2",
+                                                            "password": PASSWORD, "role_codes": ["standard_user"]})
+    uid2 = next(m["user"]["id"] for m in client.get("/api/v1/users", headers=auth(admin)).json()
+                if m["user"]["email"] == "rh2@acme.example.com")
+    client.put(f"/api/v1/groups/{g.json()['id']}", headers=auth(admin), json={
+        "name": "Paie", "member_ids": [uid, uid2], "document_type_scope": [hr["id"]]})
+    v = client.post("/api/v1/document-views", headers=auth(user), json={
+        "name": "Bulletins", "scope": "personal", "filters": {"document_type_id": hr["id"]},
+        "audience": [{"kind": "group", "id": g.json()["id"]}]})
+    assert v.status_code == 201, v.text
+    other = login(client, "rh2@acme.example.com")["access_token"]
+    shared = [x for x in client.get("/api/v1/document-views", headers=auth(other)).json()["views"] if x["name"] == "Bulletins"]
+    assert shared and shared[0]["shared_with_me"] is True and shared[0]["can_edit"] is False
+    assert not [x for x in client.get("/api/v1/document-views", headers=auth(admin)).json()["views"] if x["name"] == "Bulletins"]

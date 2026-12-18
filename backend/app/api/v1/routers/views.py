@@ -24,7 +24,18 @@ def _out(v: DocumentView, p: Principal) -> DocumentViewOut:
         id=v.id, name=v.name, description=v.description, icon=v.icon, scope=v.scope,
         filters=DocumentFilters.model_validate(v.filters), is_default=v.is_default, position=v.position,
         is_mine=mine, can_edit=mine or (v.scope == ViewScope.tenant and p.can(ADMIN)),
+        audience=v.audience, shared_with_me=v.scope == ViewScope.personal and not mine,
     )
+
+
+def _set_audience(db: Session, p: Principal, view: DocumentView, audience: list | None) -> None:
+    """Members can share their own views with colleagues (users, roles, security groups) of the same tenant."""
+    from app.services.workflow_service import _check_assignee
+
+    if view.scope == ViewScope.personal and view.owner_id != p.user.id:
+        return
+    view.audience = [_check_assignee(db, p.tenant_id, a, "Audience") for a in audience] if audience else None
+    db.flush()
 
 
 @router.get("", response_model=ViewsResponse)
@@ -37,8 +48,9 @@ def list_views(p: Principal = Depends(require("document:read")), db: Session = D
 @router.post("", response_model=DocumentViewOut, status_code=201)
 def create_view(body: DocumentViewIn, p: Principal = Depends(require("document:read")),
                 db: Session = Depends(get_db)) -> DocumentViewOut:
-    view = view_service.create_view(db, p.tenant_id, p.user.id, p.can(ADMIN), **body.model_dump(exclude={"filters"}),
-                                    filters=body.filters)
+    view = view_service.create_view(db, p.tenant_id, p.user.id, p.can(ADMIN),
+                                    **body.model_dump(exclude={"filters", "audience"}), filters=body.filters)
+    _set_audience(db, p, view, body.audience)
     p.audit(db, "document_view.created", resource_type="document_view", resource_id=view.id,
             details={"scope": view.scope.value, "name": view.name, "default": view.is_default})
     return _out(view, p)
@@ -48,7 +60,8 @@ def create_view(body: DocumentViewIn, p: Principal = Depends(require("document:r
 def update_view(view_id: uuid.UUID, body: DocumentViewIn, p: Principal = Depends(require("document:read")),
                 db: Session = Depends(get_db)) -> DocumentViewOut:
     view = view_service.update_view(db, p.tenant_id, p.user.id, p.can(ADMIN), view_id,
-                                    **body.model_dump(exclude={"filters"}), filters=body.filters)
+                                    **body.model_dump(exclude={"filters", "audience"}), filters=body.filters)
+    _set_audience(db, p, view, body.audience)
     p.audit(db, "document_view.updated", resource_type="document_view", resource_id=view.id,
             details={"scope": view.scope.value, "default": view.is_default})
     return _out(view, p)

@@ -36,6 +36,8 @@ class DocumentView(UUIDPk, Timestamps, TenantScoped, Base):
     scope: Mapped[ViewScope] = mapped_column(Enum(ViewScope, name="view_scope"), nullable=False)
     owner_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"))
     name: Mapped[str] = mapped_column(String(120), nullable=False)
+    # Who sees the view besides its owner: [{"kind": "user"|"role"|"group", "id"}]. Tenant views: None = everyone.
+    audience: Mapped[list | None] = mapped_column(JSONB)
     description: Mapped[str | None] = mapped_column(String(500))
     icon: Mapped[str | None] = mapped_column(String(40))
     filters: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)

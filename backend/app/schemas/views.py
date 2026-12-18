@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import date
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -42,6 +42,8 @@ class DocumentViewIn(BaseModel):
     filters: DocumentFilters
     is_default: bool = Field(default=False, description="Tenant scope only: default view of the organisation")
     position: int = 0
+    audience: list[dict[str, Any]] | None = Field(
+        default=None, description="Share with users / roles / security groups: [{kind, id}]. Tenant views: null = all")
 
 
 class DocumentViewOut(BaseModel):
@@ -55,6 +57,8 @@ class DocumentViewOut(BaseModel):
     position: int
     is_mine: bool
     can_edit: bool
+    audience: list[dict[str, Any]] | None = None
+    shared_with_me: bool = False
 
 
 class ViewsResponse(BaseModel):

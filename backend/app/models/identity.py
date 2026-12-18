@@ -118,6 +118,8 @@ class Group(UUIDPk, Timestamps, TenantScoped, Base):
 
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     description: Mapped[str | None] = mapped_column(String(500))
+    # Security group: extra document types its members may see (added to their roles' matrix); None = none
+    document_type_scope: Mapped[list | None] = mapped_column(JSONB)
 
 
 class GroupMember(UUIDPk, TenantScoped, Base):

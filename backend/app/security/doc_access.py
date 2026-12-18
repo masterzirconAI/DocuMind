@@ -31,12 +31,15 @@ KEY = "doc_scope"
 
 
 def compute(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID) -> DocScope | None:
-    from app.models import Role, UserRole
+    """Roles define the base matrix; security groups the user belongs to add document types on top."""
+    from app.models import Group, GroupMember, Role, UserRole
 
     scopes = list(db.scalars(select(Role.document_type_scope).join(UserRole, UserRole.role_id == Role.id)
                              .where(UserRole.user_id == user_id, UserRole.tenant_id == tenant_id)))
     if not scopes or any(s is None for s in scopes):
         return None
+    scopes += [s for s in db.scalars(select(Group.document_type_scope).join(GroupMember, GroupMember.group_id == Group.id)
+                                     .where(GroupMember.user_id == user_id, GroupMember.tenant_id == tenant_id)) if s]
     ids: set[uuid.UUID] = set()
     unclassified = False
     for s in scopes:
