@@ -326,3 +326,23 @@ class ProcessingJob(UUIDPk, Timestamps, TenantScoped, Base):
     duration_ms: Mapped[int | None] = mapped_column(Integer)
     error: Mapped[str | None] = mapped_column(Text)
     result: Mapped[dict | None] = mapped_column(JSONB)
+
+
+class DocumentComment(UUIDPk, Timestamps, TenantScoped, Base):
+    """Notes (private or shared annotations) and discussion threads on a document."""
+
+    __tablename__ = "document_comments"
+    __table_args__ = (Index("ix_document_comments_document", "document_id", "created_at"),
+                      Index("ix_document_comments_author_id_fk", "author_id"),
+                      Index("ix_document_comments_parent_id_fk", "parent_id"))
+
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("documents.id", ondelete="CASCADE"), nullable=False)
+    author_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    kind: Mapped[str] = mapped_column(String(20), nullable=False, default="discussion")  # note | discussion
+    private: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)  # notes only: visible to the author
+    parent_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("document_comments.id", ondelete="CASCADE"))
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    page: Mapped[int | None] = mapped_column(Integer)
+    mentions: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)

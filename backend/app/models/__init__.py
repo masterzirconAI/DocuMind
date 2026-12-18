@@ -15,6 +15,7 @@ from app.models.automation import EventRule, EventRuleRun
 from app.models.commerce import BillingEntry, LicenceRequest, ModulePrice
 from app.models.ged import (
     Document,
+    DocumentComment,
     DocumentMetadataValue,
     DocumentRelation,
     DocumentStatus,
@@ -67,6 +68,7 @@ from app.models.workflow import (
 )
 
 __all__ = [
+    "DocumentComment",
     "EventRule", "EventRuleRun",
     "BillingEntry", "LicenceRequest", "ModulePrice", "SupportMessage", "SupportTicket",
     "LicenseGrant",
