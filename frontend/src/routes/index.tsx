@@ -13,6 +13,8 @@ const SplitReviewPage = lazy(() => import("@/pages/SplitReviewPage"));
 const LinaPage = lazy(() => import("@/pages/LinaPage"));
 const TasksPage = lazy(() => import("@/pages/TasksPage"));
 const WorkflowsPage = lazy(() => import("@/pages/WorkflowsPage"));
+const SharesPage = lazy(() => import("@/pages/SharesPage"));
+const SharedPortalPage = lazy(() => import("@/pages/SharedPortalPage"));
 const ValidationPage = lazy(() => import("@/pages/ValidationPage"));
 const ProcessingPage = lazy(() => import("@/pages/ProcessingPage"));
 const TrashPage = lazy(() => import("@/pages/TrashPage"));
@@ -68,6 +70,7 @@ const s = (node: ReactNode) => <Suspense fallback={<FullScreenLoader />}>{node}<
 
 export const router = createBrowserRouter([
   { path: "/login", element: <LoginPage /> },
+  { path: "/s/:token", element: s(<SharedPortalPage />) },
   {
     element: <RequireAuth />,
     children: [
@@ -81,6 +84,7 @@ export const router = createBrowserRouter([
           { path: "/lina", element: s(<RequirePerm perm="ai_assistant:read"><LinaPage /></RequirePerm>) },
           { path: "/tasks", element: s(<RequirePerm perm="workflow:read"><TasksPage /></RequirePerm>) },
           { path: "/admin/workflows", element: s(<RequirePerm perm="workflow:read"><WorkflowsPage /></RequirePerm>) },
+          { path: "/shares", element: s(<RequirePerm perm="document:read"><SharesPage /></RequirePerm>) },
           { path: "/validation", element: s(<RequirePerm perm="metadata:validate"><ValidationPage /></RequirePerm>) },
           { path: "/processing", element: s(<RequirePerm perm="processing:read"><ProcessingPage /></RequirePerm>) },
           { path: "/trash", element: s(<RequirePerm perm="document:delete"><TrashPage /></RequirePerm>) },

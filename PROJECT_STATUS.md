@@ -1,8 +1,8 @@
 # PROJECT_STATUS — SmartGED (DocuMind AI)
 
-_Dernière mise à jour : 24 novembre 2026 — v0.6 : phase 4 (recherche hybride + assistant Lina avec sources)_
+_Dernière mise à jour : 18 décembre 2026 — v0.8 : workflows (phase 5) + partage externe_
 
-Dépôt : https://github.com/yassineelhif5-pixel/SmartGED (branches `main`, `develop`)
+Dépôt : https://github.com/masterzirconAI/DocuMind (branches `main`, `dev`) — miroir historique : yassineelhif5-pixel/SmartGED
 
 ## Modules développés
 
@@ -40,11 +40,14 @@ Dépôt : https://github.com/yassineelhif5-pixel/SmartGED (branches `main`, `dev
 | Index de connaissances : passages (chunks) par page, plein texte, embeddings pgvector si configurés, réindexation | ✅ | ✅ carte « Index de connaissances » | ✅ |
 | Recherche hybride (mots-clés + sens, fusion RRF, seuil de similarité) | ✅ | ✅ recherche globale instantanée | ✅ |
 | Assistant Lina (RAG) : réponses sourcées, citations vérifiées, périmètre document / dossier, historique | ✅ | ✅ page Lina + « Demander à Lina » | ✅ |
+| Workflows : circuits multi-étapes (utilisateur ou rôle, « un seul » / « tous »), déclenchement manuel ou automatique à la publication avec conditions sur métadonnées, délais, rappels, escalade | ✅ | ✅ concepteur, « Mes tâches », onglet « Circuits » | ✅ |
+| Notifications dans l'application (cloche) + e-mail si SMTP configuré | ✅ | ✅ | ✅ |
+| Partage externe par lien sécurisé : 1 document, plusieurs (espace avec recherche/filtre) ou filtre dynamique (dossier, type, tag) ; permission `document:share` accordée par l'admin ; expiration, mot de passe, lecture seule, journal d'accès, révocation | ✅ | ✅ sélection multiple, page « Partages externes », portail destinataire `/s/<lien>` | ✅ |
 | Schéma PostgreSQL dédié (`DOCUMIND_DB_SCHEMA`) + migrations SQL Supabase | ✅ | — | ✅ base vierge |
 
 ## Tests
 
-- Backend : **61/61** (dont 9 sur l'IA, 9 sur les vues et les référentiels, 9 sur le découpage, 7 sur la recherche et Lina)
+- Backend : **71/71** (dont 6 sur les workflows et 4 sur le partage externe)
 - Ancien total backend : 27/27 (`pytest`) sur PostgreSQL réel — dont 7 tests d'isolation inter-tenant (lecture, écriture, RLS sans filtre applicatif, en-tête forgé, audit immuable).
 - Frontend : **10/10** (Vitest), `tsc` strict sans erreur, build de production OK.
 - Parcours bout-en-bout vérifié dans Chrome headless avec worker Celery réel : connexion → dépôt de 3 fichiers (PDF texte, PDF scanné, texte) → OCR → recherche sur le texte du PDF scanné → saisie et validation des métadonnées → publication. Aucune erreur console.
@@ -54,11 +57,13 @@ Dépôt : https://github.com/yassineelhif5-pixel/SmartGED (branches `main`, `dev
 
 ## Problèmes connus / limites
 
-- **Supabase provisionné** (projet `gfndyqtkvfcdmnpugwdk`, révision 0007, 43 tables, pgvector dans le schéma `extensions`). Isolation vérifiée en tant que `smartged_app`, advisors sécurité sans alerte. Reste à activer le login de `smartged_app` avec votre mot de passe et à brancher l'API dessus.
+- **Supabase provisionné** (projet `gfndyqtkvfcdmnpugwdk`, révision 0009, 48 tables, pgvector dans le schéma `extensions`). Isolation vérifiée en tant que `smartged_app`, advisors sécurité sans alerte. Reste à activer le login de `smartged_app` avec votre mot de passe et à brancher l'API dessus.
 - Les vues partagées ne mémorisent pas encore la sélection de colonnes du tableau.
 - **IA testée sans vraie clé** : adaptateurs vérifiés sur les formats de réponse officiels (transport HTTP simulé) et parcours navigateur avec un LLM local de test. Un essai avec une clé réelle reste à faire.
 - Recherche vectorielle exacte (pas d'index HNSW) : adaptée jusqu'à quelques centaines de milliers de passages par organisation ; un index par dimension sera ajouté au besoin.
 - Lina n'est pas encore en streaming (réponse affichée d'un bloc).
+- Partage externe : sans SMTP, le lien est affiché à l'auteur pour envoi manuel (jamais « envoyé » à tort). En lecture seule, le visualiseur PDF du navigateur reste techniquement capable d'imprimer.
+- Les groupes ne sont pas encore éditables dans l'interface (les workflows acceptent déjà les groupes côté API).
 - Découpage : PDF uniquement (pas les TIFF multipages). La détection IA lit un extrait de chaque page (900 caractères), pas la page entière.
 - Pas de tarifs IA préremplis : à saisir par le Super Admin (sinon 1 crédit / 1 000 tokens).
 
@@ -89,6 +94,6 @@ Dépôt : https://github.com/yassineelhif5-pixel/SmartGED (branches `main`, `dev
 ## Prochaines étapes
 
 1. Brancher une vraie clé IA et calibrer le seuil de confiance sur des documents réels.
-2. Phase 5 : workflows de validation configurables (étapes, délais, relances, notifications).
+2. Phase 6 : connecteurs (boîte e-mail, SharePoint/OneDrive, Google Drive, dossier surveillé), API publique et webhooks.
 3. Brancher l'API sur Supabase (login `smartged_app`, Session pooler).
 4. ACL au niveau dossier / document.

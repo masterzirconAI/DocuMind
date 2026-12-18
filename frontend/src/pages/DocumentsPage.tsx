@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Download, Eye, FileStack, Search, SlidersHorizontal, Trash2, Upload, X } from "lucide-react";
+import { Download, Eye, FileStack, Search, Share2, SlidersHorizontal, Trash2, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import { api, downloadFile } from "@/api/client";
 import { useDocuments, useDocumentTypes, useFolders, useInvalidateDocs, useObjects, useViews } from "@/hooks/queries";
@@ -11,6 +11,7 @@ import { DropdownItem, DropdownSeparator } from "@/components/ui/overlay";
 import { DocumentTable, Pagination } from "@/features/DocumentTable";
 import { FolderTree } from "@/features/FolderTree";
 import { UploadDialog } from "@/features/UploadDialog";
+import { ShareDialog, type ShareTarget } from "@/features/sharing/ShareDialog";
 import { ViewsBar } from "@/features/views/ViewsBar";
 import { AdvancedFilters } from "@/features/views/AdvancedFilters";
 import { countFilters, filtersFromParams, hasActiveFilters, paramsFromFilters } from "@/features/views/filters";
@@ -34,6 +35,8 @@ export default function DocumentsPage() {
   const [search, setSearch] = useState(filters.q ?? "");
   const [uploadOpen, setUploadOpen] = useState(params.get("upload") === "1");
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [shareTarget, setShareTarget] = useState<ShareTarget | null>(null);
   const defaultApplied = useRef(false);
 
   useEffect(() => setSearch(filters.q ?? ""), [filters.q]);
@@ -121,11 +124,22 @@ export default function DocumentsPage() {
               {activeView && (activeView.scope === "tenant" ? " · vue partagée" : " · vue personnelle")}
             </p>
           </div>
-          {can("document:create") && (
-            <Button onClick={() => setUploadOpen(true)}>
-              <Upload /> Déposer
-            </Button>
-          )}
+          <div className="flex flex-wrap gap-2">
+            {can("document:share") && (filters.folder_id || filters.document_type_id || filters.tag) && (
+              <Button variant="outline" onClick={() => setShareTarget({
+                kind: "filter",
+                filter: { folder_id: filters.folder_id, document_type_id: filters.document_type_id, tag: filters.tag },
+                label: [currentFolder && `dossier « ${currentFolder.name} »`, filters.document_type_id && `type « ${types.find((t) => t.id === filters.document_type_id)?.name ?? ""} »`, filters.tag && `#${filters.tag}`].filter(Boolean).join(" · "),
+              })}>
+                <Share2 /> Partager ce filtre
+              </Button>
+            )}
+            {can("document:create") && (
+              <Button onClick={() => setUploadOpen(true)}>
+                <Upload /> Déposer
+              </Button>
+            )}
+          </div>
         </div>
 
         <ViewsBar activeViewId={viewId} current={filters} onApply={applyView} />
@@ -181,7 +195,24 @@ export default function DocumentsPage() {
             />
           ) : (
             <>
+              {selected.size > 0 && (
+                <div className="flex flex-wrap items-center gap-3 border-b bg-accent/40 px-4 py-2 text-sm">
+                  <span className="font-medium">{selected.size} sélectionné(s)</span>
+                  {can("document:share") && (
+                    <Button size="sm" onClick={() => setShareTarget({
+                      kind: "documents",
+                      documents: (data?.items ?? []).filter((d) => selected.has(d.id)).map((d) => ({ id: d.id, title: d.title })),
+                    })}>
+                      <Share2 /> Partager à l'extérieur
+                    </Button>
+                  )}
+                  <button className="text-xs text-primary hover:underline" onClick={() => setSelected(new Set())}>Désélectionner</button>
+                </div>
+              )}
               <DocumentTable
+                selected={selected}
+                onToggle={(id) => setSelected((cur) => { const n = new Set(cur); if (n.has(id)) n.delete(id); else n.add(id); return n; })}
+                onToggleAll={(ids, on) => setSelected((cur) => { const n = new Set(cur); ids.forEach((i) => (on ? n.add(i) : n.delete(i))); return n; })}
                 items={data?.items}
                 loading={isLoading}
                 sort={filters.sort ?? "created_at"}
@@ -213,6 +244,7 @@ export default function DocumentsPage() {
         </Card>
       </div>
 
+      <ShareDialog target={shareTarget} onClose={() => { setShareTarget(null); setSelected(new Set()); }} />
       <UploadDialog open={uploadOpen} onOpenChange={setUploadOpen} defaultFolder={filters.folder_id ?? null} />
       <AdvancedFilters open={advancedOpen} onOpenChange={setAdvancedOpen} value={filters} onApply={(f) => setFilters(f)} />
     </div>

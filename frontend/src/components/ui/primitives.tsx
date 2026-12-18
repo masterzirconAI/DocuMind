@@ -252,3 +252,13 @@ export function Switch({
     </button>
   );
 }
+
+/** Switch with a visible label (``Switch`` alone only carries an aria-label). */
+export function SwitchField({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
+  return (
+    <span className="inline-flex items-center gap-2 text-sm">
+      <Switch checked={checked} onChange={onChange} label={label} disabled={disabled} />
+      <span className="cursor-pointer select-none" onClick={() => !disabled && onChange(!checked)}>{label}</span>
+    </span>
+  );
+}

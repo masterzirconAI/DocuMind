@@ -6,7 +6,7 @@ import { api } from "@/api/client";
 import { useDocumentTypes, useMembers, useRoles } from "@/hooks/queries";
 import { useCan } from "@/stores/session";
 import type { AssigneeRef, Member, Role, WorkflowCondition, WorkflowDefinition, WorkflowStep } from "@/types/api";
-import { Badge, Button, Card, EmptyState, Field, Input, PageHeader, Select, Switch, Textarea } from "@/components/ui/primitives";
+import { Badge, Button, Card, EmptyState, Field, Input, PageHeader, Select, SwitchField, Textarea } from "@/components/ui/primitives";
 import { ConfirmDialog, Dialog } from "@/components/ui/overlay";
 
 type Form = {
@@ -226,8 +226,8 @@ export default function WorkflowsPage() {
               <Button className="mt-3" variant="outline" size="sm" onClick={() => setForm({ ...form, steps: [...form.steps, emptyStep()] })}><Plus /> Étape</Button>
             </div>
             <div className="flex flex-wrap gap-6">
-              <Switch checked={form.reject_document} onChange={(v) => setForm({ ...form, reject_document: v })} label="Un refus rejette le document" />
-              <Switch checked={form.is_active} onChange={(v) => setForm({ ...form, is_active: v })} label="Actif" />
+              <SwitchField checked={form.reject_document} onChange={(v) => setForm({ ...form, reject_document: v })} label="Un refus rejette le document" />
+              <SwitchField checked={form.is_active} onChange={(v) => setForm({ ...form, is_active: v })} label="Actif" />
             </div>
           </div>
         )}

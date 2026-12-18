@@ -490,3 +490,13 @@ export interface WorkflowInstanceT {
   created_at: string; finished_at: string | null; tasks: WorkflowTaskT[];
 }
 export interface NotificationT { id: UUID; kind: string; title: string; body: string | null; link: string | null; is_read: boolean; created_at: string }
+
+// ------------------------------------------------------------ external sharing
+export interface ExternalShareT {
+  id: UUID; recipient_email: string; recipient_name: string | null; message: string | null;
+  mode: "documents" | "filter"; document_ids: UUID[]; document_titles: string[];
+  filter: { folder_id?: UUID; document_type_id?: UUID; tag?: string };
+  allow_download: boolean; password_protected: boolean; expires_at: string; revoked_at: string | null;
+  status: "active" | "expired" | "revoked"; email_status: "queued" | "not_configured";
+  access_count: number; last_accessed_at: string | null; created_at: string; created_by_name: string | null; link: string | null;
+}

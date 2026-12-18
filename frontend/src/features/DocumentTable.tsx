@@ -20,6 +20,10 @@ interface Props {
   onSort: (field: string) => void;
   rowActions?: (d: DocumentSummary) => React.ReactNode;
   showDeleted?: boolean;
+  /** Multi-selection (e.g. to share several documents at once). */
+  selected?: Set<string>;
+  onToggle?: (id: string) => void;
+  onToggleAll?: (ids: string[], select: boolean) => void;
 }
 
 function SortHeader({ label, field, sort, order, onSort, className }: {
@@ -36,12 +40,20 @@ function SortHeader({ label, field, sort, order, onSort, className }: {
   );
 }
 
-export function DocumentTable({ items, loading, sort, order, onSort, rowActions, showDeleted }: Props) {
+export function DocumentTable({ items, loading, sort, order, onSort, rowActions, showDeleted, selected, onToggle, onToggleAll }: Props) {
+  const selectable = !!selected && !!onToggle;
+  const allSelected = selectable && !!items?.length && items.every((d) => selected!.has(d.id));
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead className="border-b bg-muted/40 text-xs text-muted-foreground">
           <tr>
+            {selectable && (
+              <th className="w-10 pl-4">
+                <input type="checkbox" aria-label="Tout sélectionner" checked={allSelected} className="size-4 accent-[hsl(var(--primary))]"
+                       onChange={(e) => onToggleAll?.((items ?? []).map((d) => d.id), e.target.checked)} />
+              </th>
+            )}
             <SortHeader label="Document" field="title" sort={sort} order={order} onSort={onSort} className="w-[45%]" />
             <th className="hidden px-4 py-2.5 text-left font-medium lg:table-cell">Type</th>
             <SortHeader label="Statut" field="status" sort={sort} order={order} onSort={onSort} />
@@ -55,13 +67,19 @@ export function DocumentTable({ items, loading, sort, order, onSort, rowActions,
             !items &&
             Array.from({ length: 6 }).map((_, i) => (
               <tr key={i}>
-                <td colSpan={6} className="px-4 py-3"><Skeleton className="h-5" /></td>
+                <td colSpan={selectable ? 7 : 6} className="px-4 py-3"><Skeleton className="h-5" /></td>
               </tr>
             ))}
           {items?.map((d) => {
             const Icon = fileIcon(d.mime_type);
             return (
-              <tr key={d.id} className="group hover:bg-muted/40">
+              <tr key={d.id} className={cn("group hover:bg-muted/40", selected?.has(d.id) && "bg-accent/40")}>
+                {selectable && (
+                  <td className="w-10 pl-4">
+                    <input type="checkbox" aria-label={`Sélectionner ${d.title}`} checked={selected!.has(d.id)}
+                           className="size-4 accent-[hsl(var(--primary))]" onChange={() => onToggle!(d.id)} />
+                  </td>
+                )}
                 <td className="max-w-0 px-4 py-2.5">
                   <Link to={`/documents/${d.id}`} className="flex items-center gap-3">
                     <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-accent">

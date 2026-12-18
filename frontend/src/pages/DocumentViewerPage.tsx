@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Bot, Download, Lock, MoreHorizontal, Pencil, RotateCcw, Scissors, Trash2, Unlock, XCircle } from "lucide-react";
+import { ArrowLeft, Bot, Download, Share2, Lock, MoreHorizontal, Pencil, RotateCcw, Scissors, Trash2, Unlock, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { api, downloadFile } from "@/api/client";
 import { useDocument, useDocumentTypes, useFolders, useInvalidateDocs } from "@/hooks/queries";
@@ -14,6 +14,7 @@ import { MetadataPanel } from "@/features/viewer/MetadataPanel";
 import { ObjectsPanel } from "@/features/viewer/ObjectsPanel";
 import { AIBar } from "@/features/viewer/AIBar";
 import { WorkflowPanel } from "@/features/viewer/WorkflowPanel";
+import { ShareDialog, type ShareTarget } from "@/features/sharing/ShareDialog";
 import { SplitBanner } from "@/features/splitting/SplitBanner";
 import { InfoPanel, ProcessingPanel, RelationsPanel, TextPanel, VersionsPanel } from "@/features/viewer/Panels";
 
@@ -42,6 +43,7 @@ export default function DocumentViewerPage() {
   const [confirmTrash, setConfirmTrash] = useState(false);
   const [form, setForm] = useState({ title: "", folder: "", type: "", tags: "" });
   const [busy, setBusy] = useState(false);
+  const [shareTarget, setShareTarget] = useState<ShareTarget | null>(null);
 
   if (isLoading) return <div className="flex justify-center py-20"><Spinner className="size-6" /></div>;
   if (error || !doc)
@@ -114,6 +116,11 @@ export default function DocumentViewerPage() {
           {can("ai_assistant:read") && !doc.deleted_at && (
             <Button variant="outline" size="sm" onClick={() => navigate(`/lina?document=${doc.id}`)}>
               <Bot /> Demander à Lina
+            </Button>
+          )}
+          {can("document:share") && !doc.deleted_at && !["archived", "rejected"].includes(doc.status) && (
+            <Button variant="outline" size="sm" onClick={() => setShareTarget({ kind: "documents", documents: [{ id: doc.id, title: doc.title }] })}>
+              <Share2 /> Partager
             </Button>
           )}
           {can("document:download") && (
@@ -212,6 +219,7 @@ export default function DocumentViewerPage() {
         </Card>
       </div>
 
+      <ShareDialog target={shareTarget} onClose={() => setShareTarget(null)} />
       <Dialog open={editOpen} onOpenChange={setEditOpen} title="Modifier le document"
               footer={<><Button variant="outline" onClick={() => setEditOpen(false)}>Annuler</Button><Button loading={busy} onClick={saveEdit}>Enregistrer</Button></>}>
         <div className="space-y-4">
