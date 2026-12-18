@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from app.api.v1.routers import (
     ai,
     auth,
+    automation,
     document_types,
     documents,
     folders,
@@ -24,5 +25,5 @@ from app.api.v1.routers import (
 )
 
 api_router = APIRouter()
-for module in (health, auth, platform, pilot, users, folders, document_types, splitting, documents, insights, views, objects, ai, lina, workflows, sharing, integrations, licensing, support, victor):
+for module in (health, auth, platform, pilot, users, folders, document_types, splitting, documents, insights, views, objects, ai, lina, workflows, sharing, integrations, licensing, support, victor, automation):
     api_router.include_router(module.router)

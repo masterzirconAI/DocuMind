@@ -51,6 +51,13 @@ class WorkflowDefinition(UUIDPk, Timestamps, TenantScoped, Base):
     steps: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     reject_document: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
+    # "approval" = ordered steps (above); "state_machine" = states + transitions drawn in the designer
+    kind: Mapped[str] = mapped_column(String(20), nullable=False, default="approval", server_default="approval")
+    # [{"key", "name", "color", "initial": bool, "final": bool, "document_status": str|None, "x", "y"}]
+    states: Mapped[list] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
+    # [{"key", "name", "from", "to", "allowed": [{"kind","id"}], "conditions": [{field,op,value}],
+    #   "require_comment": bool, "notify": [{"kind","id"}]}]
+    transitions: Mapped[list] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
 
 
 class WorkflowInstance(UUIDPk, Timestamps, TenantScoped, Base):
@@ -75,6 +82,11 @@ class WorkflowInstance(UUIDPk, Timestamps, TenantScoped, Base):
     started_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
     trigger: Mapped[str] = mapped_column(String(20), nullable=False, default="manual")  # manual | automatic
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    kind: Mapped[str] = mapped_column(String(20), nullable=False, default="approval", server_default="approval")
+    current_state: Mapped[str | None] = mapped_column(String(60))
+    states: Mapped[list] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
+    transitions: Mapped[list] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
+    history: Mapped[list] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
 
     tasks: Mapped[list[WorkflowTask]] = relationship(
         back_populates="instance", cascade="all, delete-orphan", order_by="WorkflowTask.created_at")

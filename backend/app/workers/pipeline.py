@@ -274,6 +274,9 @@ def step_publication(db: Session, doc: Document, path: Path) -> dict:
         from app.services.workflow_service import auto_start
 
         emit(db, doc.tenant_id, "document.published", document_payload(doc))
+        from app.services.event_rules import dispatch
+
+        dispatch(db, doc.tenant_id, "document.published", doc)
         started = auto_start(db, doc)
         if started:
             out["workflows_started"] = [i.definition_name for i in started]

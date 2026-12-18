@@ -58,8 +58,13 @@ def _check_assignee(db: Session, tenant_id: uuid.UUID, a: Any, label: str) -> di
     return {"kind": a["kind"], "id": str(obj_id)}
 
 
+def validate_trigger(db: Session, tenant_id: uuid.UUID, trigger: dict[str, Any]) -> dict[str, Any]:
+    out, _ = validate_definition(db, tenant_id, trigger, None)
+    return out
+
+
 def validate_definition(db: Session, tenant_id: uuid.UUID, trigger: dict[str, Any],
-                        steps: list[dict[str, Any]]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+                        steps: list[dict[str, Any]] | None) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     mode = trigger.get("mode", "manual")
     if mode not in ("manual", "on_publish"):
         raise ValidationFailed("trigger.mode must be manual or on_publish", code="invalid_workflow")
@@ -72,6 +77,8 @@ def validate_definition(db: Session, tenant_id: uuid.UUID, trigger: dict[str, An
             raise ValidationFailed("Each condition needs field, op (eq, neq, gt, gte, lt, lte, contains) and value",
                                    code="invalid_workflow")
         out_trigger["conditions"].append({"field": str(c["field"])[:80], "op": c["op"], "value": c.get("value")})
+    if steps is None:
+        return out_trigger, []
     if not steps:
         raise ValidationFailed("A workflow needs at least one step", code="invalid_workflow")
     if len(steps) > MAX_STEPS:
@@ -172,6 +179,12 @@ def start(db: Session, doc: Document, definition: WorkflowDefinition, *, user_id
         WorkflowInstance.status == InstanceStatus.running))
     if running:
         raise Conflict("This workflow is already running on the document", code="workflow_running")
+    if definition.kind == "state_machine":
+        inst = start_state_machine(db, doc, definition, user_id=user_id, trigger=trigger)
+        audit_service.record(db, action="workflow.started", tenant_id=doc.tenant_id, actor_user_id=user_id,
+                             resource_type="document", resource_id=doc.id,
+                             details={"instance_id": str(inst.id), "workflow": definition.name, "trigger": trigger})
+        return inst
     inst = WorkflowInstance(tenant_id=doc.tenant_id, definition_id=definition.id, definition_name=definition.name,
                             definition_version=definition.version, document_id=doc.id, steps=definition.steps,
                             reject_document=definition.reject_document, started_by=user_id, trigger=trigger)
@@ -321,7 +334,7 @@ def task_out(db: Session, t: WorkflowTask, names: dict[uuid.UUID, str] | None = 
                          "document_type": doc.document_type.name if doc.document_type else None} if doc else None}
 
 
-def instance_out(db: Session, inst: WorkflowInstance) -> dict[str, Any]:
+def instance_out(db: Session, inst: WorkflowInstance, user_id: uuid.UUID | None = None) -> dict[str, Any]:
     ids = [t.assignee_id for t in inst.tasks] + [t.decided_by for t in inst.tasks if t.decided_by] + [inst.started_by]
     names = dict(db.execute(select(User.id, User.full_name).where(User.id.in_([i for i in ids if i]))).all())
     return {"id": str(inst.id), "definition_id": str(inst.definition_id) if inst.definition_id else None,
@@ -329,7 +342,16 @@ def instance_out(db: Session, inst: WorkflowInstance) -> dict[str, Any]:
             "current_step": inst.current_step, "steps": inst.steps, "trigger": inst.trigger,
             "started_by_name": names.get(inst.started_by) if inst.started_by else None,
             "created_at": inst.created_at, "finished_at": inst.finished_at,
-            "tasks": [task_out(db, t, names) for t in inst.tasks]}
+            "tasks": [task_out(db, t, names) for t in inst.tasks],
+            "kind": inst.kind, "current_state": inst.current_state, "states": inst.states,
+            "transitions": inst.transitions, "history": _history_out(db, inst.history),
+            "available_transitions": available_transitions(db, inst, user_id) if user_id else []}
+
+
+def _history_out(db: Session, history: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    ids = [uuid.UUID(h["by"]) for h in history if h.get("by")]
+    names = {str(k): v for k, v in db.execute(select(User.id, User.full_name).where(User.id.in_(ids))).all()} if ids else {}
+    return [{**h, "by_name": names.get(h.get("by") or "")} for h in history]
 
 
 def open_tasks_for(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, *, status: str = "pending") -> list[WorkflowTask]:
@@ -340,3 +362,155 @@ def open_tasks_for(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, *, sta
         cond.append(WorkflowTask.status != TaskStatus.pending)
     return list(db.scalars(select(WorkflowTask).where(and_(*cond))
                            .order_by(WorkflowTask.due_at.asc().nulls_last(), WorkflowTask.created_at.desc()).limit(200)))
+
+
+# ================================================================== state machines (designer)
+def validate_state_machine(db: Session, tenant_id: uuid.UUID, states: list[dict[str, Any]],
+                           transitions: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    if len(states) < 2:
+        raise ValidationFailed("A state machine needs at least two states", code="invalid_workflow")
+    keys = [str(s.get("key") or "").strip() for s in states]
+    if any(not k for k in keys) or len(set(keys)) != len(keys):
+        raise ValidationFailed("Each state needs a unique key", code="invalid_workflow")
+    if sum(1 for s in states if s.get("initial")) != 1:
+        raise ValidationFailed("Exactly one state must be the initial state", code="invalid_workflow")
+    if not any(s.get("final") for s in states):
+        raise ValidationFailed("At least one state must be final", code="invalid_workflow")
+    statuses = {"published", "pending_validation", "rejected", "archived"}
+    out_states = []
+    for s in states:
+        status = s.get("document_status") or None
+        if status and status not in statuses:
+            raise ValidationFailed(f"State {s['key']}: invalid document status", code="invalid_workflow")
+        out_states.append({"key": str(s["key"]).strip()[:60], "name": str(s.get("name") or s["key"])[:120],
+                           "color": str(s.get("color") or "#64748b")[:20], "initial": bool(s.get("initial")),
+                           "final": bool(s.get("final")), "outcome": s.get("outcome") if s.get("outcome") in ("approved", "rejected") else None,
+                           "document_status": status, "x": float(s.get("x") or 0), "y": float(s.get("y") or 0)})
+    tkeys = set()
+    out_t = []
+    for t in transitions:
+        key = str(t.get("key") or "").strip()
+        if not key or key in tkeys:
+            raise ValidationFailed("Each transition needs a unique key", code="invalid_workflow")
+        tkeys.add(key)
+        if t.get("from") not in keys or t.get("to") not in keys:
+            raise ValidationFailed(f"Transition {key}: unknown state", code="invalid_workflow")
+        if t.get("from") == t.get("to"):
+            raise ValidationFailed(f"Transition {key}: a transition must change the state", code="invalid_workflow")
+        conds = []
+        for c in t.get("conditions") or []:
+            if not isinstance(c, dict) or c.get("op") not in OPS or not c.get("field"):
+                raise ValidationFailed(f"Transition {key}: invalid condition", code="invalid_workflow")
+            conds.append({"field": str(c["field"])[:80], "op": c["op"], "value": c.get("value")})
+        out_t.append({"key": key[:60], "name": str(t.get("name") or key)[:120], "from": t["from"], "to": t["to"],
+                      "allowed": [_check_assignee(db, tenant_id, a, f"Transition {key}") for a in t.get("allowed") or []],
+                      "notify": [_check_assignee(db, tenant_id, a, f"Transition {key}") for a in t.get("notify") or []],
+                      "conditions": conds, "require_comment": bool(t.get("require_comment"))})
+    finals = {s["key"] for s in out_states if s["final"]}
+    for s in out_states:
+        if not s["final"] and not any(t["from"] == s["key"] for t in out_t):
+            raise ValidationFailed(f"State « {s['name']} » has no outgoing transition", code="invalid_workflow")
+    if not finals:
+        raise ValidationFailed("At least one state must be final", code="invalid_workflow")
+    return out_states, out_t
+
+
+def _metadata(db: Session, doc: Document) -> dict[str, Any]:
+    return dict(db.execute(
+        select(MetadataDefinition.technical_name, DocumentMetadataValue.value)
+        .join(MetadataDefinition, MetadataDefinition.id == DocumentMetadataValue.definition_id)
+        .where(DocumentMetadataValue.document_id == doc.id)).all())
+
+
+def _state(inst: WorkflowInstance, key: str | None) -> dict[str, Any]:
+    return next((s for s in inst.states if s["key"] == key), {"key": key, "name": key})
+
+
+def can_use(db: Session, inst: WorkflowInstance, t: dict[str, Any], user_id: uuid.UUID) -> bool:
+    if not t.get("allowed"):
+        return True  # anyone who can see and edit the document
+    return any(user_id in resolve_assignees(db, inst.tenant_id, a) for a in t["allowed"])
+
+
+def available_transitions(db: Session, inst: WorkflowInstance, user_id: uuid.UUID) -> list[dict[str, Any]]:
+    if inst.kind != "state_machine" or inst.status != InstanceStatus.running:
+        return []
+    doc = db.get(Document, inst.document_id)
+    meta = _metadata(db, doc) if doc else {}
+    out = []
+    for t in inst.transitions:
+        if t["from"] != inst.current_state or not can_use(db, inst, t, user_id):
+            continue
+        blocked = [c for c in t.get("conditions") or [] if not condition_holds(meta.get(c["field"]), c["op"], c.get("value"))]
+        out.append({"key": t["key"], "name": t["name"], "to": t["to"], "to_name": _state(inst, t["to"])["name"],
+                    "require_comment": t.get("require_comment", False),
+                    "blocked_by": [f"{c['field']} {c['op']} {c.get('value')}" for c in blocked]})
+    return out
+
+
+def _enter(db: Session, inst: WorkflowInstance, doc: Document, key: str, user_id: uuid.UUID | None,
+           comment: str | None, via: str | None) -> None:
+    state = _state(inst, key)
+    inst.current_state = key
+    inst.history = [*inst.history, {"state": key, "state_name": state["name"], "transition": via, "by": str(user_id) if user_id else None,
+                                    "comment": comment, "at": datetime.now(UTC).isoformat()}]
+    if state.get("document_status"):
+        doc.status = DocumentStatus(state["document_status"])
+    if state.get("final"):
+        inst.status = InstanceStatus.rejected if state.get("outcome") == "rejected" else InstanceStatus.approved
+        inst.finished_at = datetime.now(UTC)
+        if inst.started_by:
+            notify(db, inst.tenant_id, [inst.started_by], kind="workflow_result",
+                   title=f"{inst.definition_name} : {doc.title} → {state['name']}", link=f"/documents/{doc.id}")
+        return
+    # tell the people who can act next
+    targets: list[uuid.UUID] = []
+    for t in inst.transitions:
+        if t["from"] == key:
+            for a in t.get("allowed") or []:
+                targets += resolve_assignees(db, inst.tenant_id, a)
+    if targets:
+        notify(db, inst.tenant_id, targets, kind="workflow_task", title=f"{doc.title} : {state['name']}",
+               body=f"Circuit « {inst.definition_name} » — une action est attendue", link="/tasks")
+
+
+def start_state_machine(db: Session, doc: Document, definition: WorkflowDefinition, *, user_id: uuid.UUID | None,
+                        trigger: str) -> WorkflowInstance:
+    inst = WorkflowInstance(tenant_id=doc.tenant_id, definition_id=definition.id, definition_name=definition.name,
+                            definition_version=definition.version, document_id=doc.id, steps=[], kind="state_machine",
+                            states=definition.states, transitions=definition.transitions, history=[],
+                            reject_document=definition.reject_document, started_by=user_id, trigger=trigger)
+    db.add(inst)
+    db.flush()
+    initial = next(s["key"] for s in definition.states if s.get("initial"))
+    _enter(db, inst, doc, initial, user_id, None, None)
+    db.flush()
+    return inst
+
+
+def fire(db: Session, inst: WorkflowInstance, key: str, *, user_id: uuid.UUID, comment: str | None) -> WorkflowInstance:
+    if inst.kind != "state_machine" or inst.status != InstanceStatus.running:
+        raise Conflict("This workflow is not waiting for a transition", code="workflow_closed")
+    t = next((x for x in inst.transitions if x["key"] == key and x["from"] == inst.current_state), None)
+    if t is None:
+        raise Conflict("This transition is not available from the current state", code="invalid_transition")
+    if not can_use(db, inst, t, user_id):
+        raise Forbidden("You are not allowed to perform this transition", code="transition_denied")
+    doc = db.get(Document, inst.document_id)
+    assert doc is not None
+    meta = _metadata(db, doc)
+    blocked = [c for c in t.get("conditions") or [] if not condition_holds(meta.get(c["field"]), c["op"], c.get("value"))]
+    if blocked:
+        raise ValidationFailed("Transition conditions are not met", code="transition_blocked",
+                               details={"conditions": blocked})
+    if t.get("require_comment") and not (comment or "").strip():
+        raise ValidationFailed("A comment is required for this transition", code="comment_required")
+    _enter(db, inst, doc, t["to"], user_id, (comment or "").strip() or None, t["key"])
+    for a in t.get("notify") or []:
+        notify(db, inst.tenant_id, resolve_assignees(db, inst.tenant_id, a), kind="workflow_info",
+               title=f"{doc.title} : {t['name']}", body=comment, link=f"/documents/{doc.id}")
+    audit_service.record(db, action="workflow.transition", tenant_id=inst.tenant_id, actor_user_id=user_id,
+                         resource_type="document", resource_id=doc.id,
+                         details={"instance_id": str(inst.id), "transition": key, "to": t["to"], "comment": comment})
+    db.flush()
+    return inst

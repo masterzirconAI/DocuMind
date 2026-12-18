@@ -91,6 +91,9 @@ def upload(
     from app.services.webhook_service import document_payload, emit
 
     emit(db, p.tenant_id, "document.uploaded", document_payload(doc))
+    from app.services.event_rules import dispatch
+
+    dispatch(db, p.tenant_id, "document.created", doc)
     db.commit()  # the worker must see the committed row
     enqueue_processing(p.tenant_id, doc.id)
     db.refresh(doc)
@@ -102,6 +105,9 @@ def get_document(document_id: uuid.UUID, p: Principal = Depends(require("documen
                  db: Session = Depends(get_db)) -> DocumentDetail:
     doc = get_owned(db, Document, p.tenant_id, document_id, include_deleted=True, label="Document")
     p.audit(db, "document.viewed", resource_type="document", resource_id=doc.id)
+    from app.services.event_rules import dispatch
+
+    dispatch(db, p.tenant_id, "document.opened", doc)
     return _detail(db, doc)
 
 
@@ -111,6 +117,9 @@ def update_document(document_id: uuid.UUID, body: DocumentUpdate, p: Principal =
     doc = document_service.update_document(db, p.tenant_id, document_id, **body.model_dump())
     p.audit(db, "document.updated", resource_type="document", resource_id=doc.id,
             details=body.model_dump(exclude_none=True, mode="json"))
+    from app.services.event_rules import dispatch
+
+    dispatch(db, p.tenant_id, "document.updated", doc)
     return _detail(db, doc)
 
 
@@ -121,6 +130,10 @@ def update_metadata(document_id: uuid.UUID, body: MetadataPatch, p: Principal = 
                                         can_validate=p.can("metadata:validate"))
     p.audit(db, "document.metadata_updated", resource_type="document", resource_id=doc.id,
             details={"fields": sorted(body.values), "validated": body.validate_fields})
+    from app.services.event_rules import dispatch
+
+    if body.values:
+        dispatch(db, p.tenant_id, "document.metadata_changed", doc)
     return _detail(db, doc)
 
 
@@ -141,6 +154,10 @@ def download(document_id: uuid.UUID, version: int | None = None, inline: bool = 
     v = document_service.get_version(db, p.tenant_id, doc.id, version or doc.current_version)
     p.audit(db, "document.downloaded" if not inline else "document.previewed", resource_type="document",
             resource_id=doc.id, details={"version": v.version_number})
+    if not inline:
+        from app.services.event_rules import dispatch
+
+        dispatch(db, p.tenant_id, "document.downloaded", doc)
     db.commit()
     storage = get_storage(doc.storage_provider)
     disposition = "inline" if inline else "attachment"
@@ -237,7 +254,10 @@ def copy(document_id: uuid.UUID, body: CopyRequest, p: Principal = Depends(requi
 @router.delete("/{document_id}", response_model=Message)
 def trash(document_id: uuid.UUID, p: Principal = Depends(require("document:delete")),
           db: Session = Depends(get_db)) -> Message:
-    document_service.trash(db, p.tenant_id, document_id, p.user.id)
+    from app.services.event_rules import dispatch
+
+    doc = document_service.trash(db, p.tenant_id, document_id, p.user.id)
+    dispatch(db, p.tenant_id, "document.deleted", doc)
     p.audit(db, "document.trashed", resource_type="document", resource_id=document_id)
     return Message(message="Document moved to the trash")
 

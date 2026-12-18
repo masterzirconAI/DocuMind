@@ -246,6 +246,9 @@ def run(tenant_id: uuid.UUID, connector_id: uuid.UUID) -> dict[str, Any]:
                     item.document_id = outcome.document.id
                     queued.append(outcome.document.id)
                     emit(db, tenant_id, "document.uploaded", document_payload(outcome.document))
+                    from app.services.event_rules import dispatch
+
+                    dispatch(db, tenant_id, "document.created", outcome.document)
                     imported += 1
                 except DomainError as exc:  # e.g. extension not allowed, empty file, quota
                     item.status, item.detail = "skipped", exc.message[:500]

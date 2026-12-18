@@ -11,6 +11,7 @@ from app.models.ai import (
     ProviderKind,
 )
 from app.models.audit import AuditLog, Notification
+from app.models.automation import EventRule, EventRuleRun
 from app.models.commerce import BillingEntry, LicenceRequest, ModulePrice
 from app.models.ged import (
     Document,
@@ -66,6 +67,7 @@ from app.models.workflow import (
 )
 
 __all__ = [
+    "EventRule", "EventRuleRun",
     "BillingEntry", "LicenceRequest", "ModulePrice", "SupportMessage", "SupportTicket",
     "LicenseGrant",
     "ApiKey", "Connector", "ConnectorItem", "WebhookDelivery", "WebhookEndpoint",

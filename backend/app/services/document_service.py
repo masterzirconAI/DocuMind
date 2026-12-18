@@ -460,6 +460,9 @@ def _refresh_validation_state(db: Session, doc: Document, rows: dict[uuid.UUID, 
 
             db.flush()
             emit(db, doc.tenant_id, "document.published", document_payload(doc))
+            from app.services.event_rules import dispatch
+
+            dispatch(db, doc.tenant_id, "document.published", doc)
             auto_start(db, doc)
     else:
         doc.validation_status = StepStatus.pending

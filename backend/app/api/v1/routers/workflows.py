@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from app.core.errors import Forbidden
+from app.core.errors import Forbidden, ValidationFailed
 from app.database.session import get_db
 from app.models import (
     Document,
@@ -64,8 +64,15 @@ class DefinitionIn(BaseModel):
     description: str | None = Field(default=None, max_length=1000)
     is_active: bool = True
     trigger: TriggerIn = Field(default_factory=TriggerIn)
-    steps: list[StepIn] = Field(min_length=1, max_length=20)
+    kind: Literal["approval", "state_machine"] = "approval"
+    steps: list[StepIn] = Field(default_factory=list, max_length=20)
+    states: list[dict[str, Any]] = Field(default_factory=list, max_length=50)
+    transitions: list[dict[str, Any]] = Field(default_factory=list, max_length=200)
     reject_document: bool = True
+
+
+class TransitionIn(BaseModel):
+    comment: str | None = Field(default=None, max_length=4000)
 
 
 class DecisionIn(BaseModel):
@@ -80,14 +87,24 @@ class StartIn(BaseModel):
 def _definition_out(d: WorkflowDefinition, running: int = 0) -> dict[str, Any]:
     return {"id": str(d.id), "name": d.name, "description": d.description, "is_active": d.is_active,
             "version": d.version, "trigger": d.trigger, "steps": d.steps, "reject_document": d.reject_document,
+            "kind": d.kind, "states": d.states, "transitions": d.transitions,
             "running_instances": running, "created_at": d.created_at, "updated_at": d.updated_at}
 
 
 def _apply(db: Session, d: WorkflowDefinition, body: DefinitionIn, tenant_id: uuid.UUID) -> None:
-    trigger, steps = workflow_service.validate_definition(
-        db, tenant_id, body.trigger.model_dump(mode="json"), [s.model_dump(mode="json") for s in body.steps])
+    if body.kind == "state_machine":
+        trigger = workflow_service.validate_trigger(db, tenant_id, body.trigger.model_dump(mode="json"))
+        states, transitions = workflow_service.validate_state_machine(db, tenant_id, body.states, body.transitions)
+        d.steps, d.states, d.transitions = [], states, transitions
+    else:
+        if not body.steps:
+            raise ValidationFailed("A workflow needs at least one step", code="invalid_workflow")
+        trigger, steps = workflow_service.validate_definition(
+            db, tenant_id, body.trigger.model_dump(mode="json"), [s.model_dump(mode="json") for s in body.steps])
+        d.steps, d.states, d.transitions = steps, [], []
+    d.kind = body.kind
     d.name, d.description, d.is_active = body.name.strip(), body.description, body.is_active
-    d.trigger, d.steps, d.reject_document = trigger, steps, body.reject_document
+    d.trigger, d.reject_document = trigger, body.reject_document
 
 
 @router.get("/workflows/definitions")
@@ -148,7 +165,7 @@ def document_workflows(document_id: uuid.UUID, p: Principal = Depends(require("d
     rows = db.scalars(select(WorkflowInstance).where(WorkflowInstance.document_id == doc.id,
                                                      WorkflowInstance.tenant_id == p.tenant_id)
                       .order_by(WorkflowInstance.created_at.desc()))
-    return [workflow_service.instance_out(db, i) for i in rows]
+    return [workflow_service.instance_out(db, i, p.user.id) for i in rows]
 
 
 @router.post("/documents/{document_id}/workflows", status_code=201, dependencies=[Depends(require_module("workflows"))])
@@ -160,7 +177,7 @@ def start_workflow(document_id: uuid.UUID, body: StartIn,
     inst = workflow_service.start(db, doc, d, user_id=p.user.id)
     db.commit()
     db.refresh(inst)
-    return workflow_service.instance_out(db, inst)
+    return workflow_service.instance_out(db, inst, p.user.id)
 
 
 @router.post("/workflows/instances/{instance_id}/cancel")
@@ -171,7 +188,43 @@ def cancel_instance(instance_id: uuid.UUID, p: Principal = Depends(require("work
         raise Forbidden("Only the initiator or a workflow manager can cancel", code="permission_denied")
     workflow_service.cancel(db, inst, user_id=p.user.id)
     db.commit()
-    return workflow_service.instance_out(db, inst)
+    return workflow_service.instance_out(db, inst, p.user.id)
+
+
+@router.post("/workflows/instances/{instance_id}/transitions/{key}")
+def fire_transition(instance_id: uuid.UUID, key: str, body: TransitionIn, p: Principal = Depends(require("workflow:read")),
+                    db: Session = Depends(get_db)) -> dict:
+    inst = get_owned(db, WorkflowInstance, p.tenant_id, instance_id, label="Workflow instance")
+    get_owned(db, Document, p.tenant_id, inst.document_id, label="Document")  # access matrix applies
+    workflow_service.fire(db, inst, key, user_id=p.user.id, comment=body.comment)
+    db.commit()
+    return workflow_service.instance_out(db, inst, p.user.id)
+
+
+@router.get("/workflows/my-documents")
+def my_workflow_documents(p: Principal = Depends(require("workflow:read", "document:read")),
+                          db: Session = Depends(get_db)) -> list[dict]:
+    """Documents in running workflows that the user may see: started by them, waiting for them, or open to them."""
+    from app.security.doc_access import condition
+
+    rows = db.execute(select(WorkflowInstance, Document).join(Document, Document.id == WorkflowInstance.document_id)
+                      .where(WorkflowInstance.tenant_id == p.tenant_id, WorkflowInstance.status == InstanceStatus.running,
+                             Document.deleted_at.is_(None), condition(db))
+                      .order_by(WorkflowInstance.updated_at.desc()).limit(300)).all()
+    out = []
+    for inst, doc in rows:
+        actions = workflow_service.available_transitions(db, inst, p.user.id)
+        pending = [t for t in inst.tasks if t.assignee_id == p.user.id and t.status == TaskStatus.pending]
+        if inst.started_by != p.user.id and not actions and not pending:
+            continue
+        state = next((s["name"] for s in inst.states if s["key"] == inst.current_state), None) if inst.kind == "state_machine" \
+            else (inst.steps[inst.current_step]["name"] if inst.steps else None)
+        out.append({"instance_id": str(inst.id), "workflow": inst.definition_name, "kind": inst.kind, "state": state,
+                    "document": {"id": str(doc.id), "title": doc.title, "status": doc.status.value,
+                                 "document_type": doc.document_type.name if doc.document_type else None},
+                    "available_transitions": actions, "pending_task_id": str(pending[0].id) if pending else None,
+                    "started_by_me": inst.started_by == p.user.id, "updated_at": inst.updated_at})
+    return out
 
 
 @router.get("/workflows/tasks")
@@ -189,7 +242,7 @@ def decide(task_id: uuid.UUID, body: DecisionIn, p: Principal = Depends(require(
     task = get_owned(db, WorkflowTask, p.tenant_id, task_id, label="Task")
     inst = workflow_service.decide(db, task, user_id=p.user.id, approve=body.decision == "approve", comment=body.comment)
     db.commit()
-    return workflow_service.instance_out(db, inst)
+    return workflow_service.instance_out(db, inst, p.user.id)
 
 
 @router.get("/workflows/overview")
