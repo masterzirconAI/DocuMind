@@ -6,17 +6,35 @@ import re
 import uuid
 
 from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.errors import Conflict, NotFound, ValidationFailed
+from app.core.errors import Conflict, ValidationFailed
 from app.database.session import get_db
 from app.models import MembershipStatus, TenantService, TenantServiceMember, UserTenant
 from app.repositories.base import get_owned
 from app.security.context import Principal, require
 
 router = APIRouter(prefix="/services", tags=["Tenant services"])
+
+
+class ServiceCreate(BaseModel):
+    code: str = Field(min_length=3, max_length=60, pattern=r"^[A-Za-z][A-Za-z0-9_]*$")
+    name: str = Field(min_length=1, max_length=160)
+    description: str | None = Field(default=None, max_length=1000)
+
+
+class ServiceUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=160)
+    description: str | None = Field(default=None, max_length=1000)
+    is_active: bool | None = None
+
+
+class ServiceMembersReplace(BaseModel):
+    user_ids: list[uuid.UUID] = Field(max_length=2000)
+
+
 _CODE = re.compile(r"^[A-Z][A-Z0-9_]{1,59}$")
 
 
@@ -54,13 +72,13 @@ def list_services(
 
 @router.post("", status_code=201)
 def create_service(
-    body: dict,
+    body: ServiceCreate,
     p: Principal = Depends(require("service:create")),
     db: Session = Depends(get_db),
 ) -> dict:
-    code = str(body.get("code", "")).strip().upper()
-    name = str(body.get("name", "")).strip()
-    description = body.get("description")
+    code = body.code.strip().upper()
+    name = body.name.strip()
+    description = body.description
     if not _CODE.fullmatch(code) or not name or len(name) > 160:
         raise ValidationFailed("Provide a valid service code and name", code="invalid_service")
     if description is not None and (not isinstance(description, str) or len(description) > 1000):
@@ -83,14 +101,15 @@ def create_service(
 @router.put("/{service_id}")
 def update_service(
     service_id: uuid.UUID,
-    body: dict,
+    body: ServiceUpdate,
     p: Principal = Depends(require("service:update")),
     db: Session = Depends(get_db),
 ) -> dict:
     service = get_owned(db, TenantService, p.tenant_id, service_id, label="Service")
-    name = body.get("name", service.name)
-    description = body.get("description", service.description)
-    is_active = body.get("is_active", service.is_active)
+    values = body.model_dump(exclude_unset=True)
+    name = values.get("name", service.name)
+    description = values.get("description", service.description)
+    is_active = values.get("is_active", service.is_active)
     if not isinstance(name, str) or not name.strip() or len(name.strip()) > 160:
         raise ValidationFailed("Provide a valid service name", code="invalid_service")
     if description is not None and (not isinstance(description, str) or len(description) > 1000):
@@ -106,23 +125,17 @@ def update_service(
 @router.put("/{service_id}/members")
 def replace_service_members(
     service_id: uuid.UUID,
-    body: dict,
+    body: ServiceMembersReplace,
     p: Principal = Depends(require("service:manage_members")),
     db: Session = Depends(get_db),
 ) -> dict:
     service = get_owned(db, TenantService, p.tenant_id, service_id, label="Service")
-    raw_ids = body.get("user_ids")
-    if not isinstance(raw_ids, list) or len(raw_ids) > 2000:
-        raise ValidationFailed("user_ids must be a list of at most 2000 user IDs", code="invalid_members")
-    try:
-        user_ids = {uuid.UUID(str(item)) for item in raw_ids}
-    except (ValueError, TypeError, AttributeError) as exc:
-        raise ValidationFailed("Invalid user ID", code="invalid_members") from exc
+    user_ids = set(body.user_ids)
     active_members = set(db.scalars(
         select(UserTenant.user_id).where(
             UserTenant.tenant_id == p.tenant_id,
             UserTenant.status == MembershipStatus.active,
-            UserTenant.user_id.in_(user_ids) if user_ids else False,
+            UserTenant.user_id.in_(user_ids),
         )
     ).all()) if user_ids else set()
     if active_members != user_ids:
