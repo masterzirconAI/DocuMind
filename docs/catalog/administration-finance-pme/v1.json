@@ -44,7 +44,77 @@
         "gross_amount",
         "cost_center",
         "payment_status"
-      ]
+      ],
+      "field_definitions": {
+        "invoice_number": {
+          "data_type": "text",
+          "display_name": "Invoice Number",
+          "required": false
+        },
+        "supplier_ref": {
+          "data_type": "text",
+          "display_name": "Supplier Ref",
+          "required": false
+        },
+        "invoice_date": {
+          "data_type": "date",
+          "display_name": "Invoice Date",
+          "required": false
+        },
+        "due_date": {
+          "data_type": "date",
+          "display_name": "Due Date",
+          "required": false
+        },
+        "currency": {
+          "data_type": "dropdown",
+          "display_name": "Currency",
+          "required": false,
+          "allowed_values": [
+            "EUR",
+            "USD",
+            "GBP",
+            "CHF",
+            "XOF",
+            "XAF",
+            "MAD",
+            "TND"
+          ]
+        },
+        "net_amount": {
+          "data_type": "currency",
+          "display_name": "Net Amount",
+          "required": false
+        },
+        "tax_amount": {
+          "data_type": "currency",
+          "display_name": "Tax Amount",
+          "required": false
+        },
+        "gross_amount": {
+          "data_type": "currency",
+          "display_name": "Gross Amount",
+          "required": false
+        },
+        "cost_center": {
+          "data_type": "text",
+          "display_name": "Cost Center",
+          "required": false
+        },
+        "payment_status": {
+          "data_type": "dropdown",
+          "display_name": "Payment Status",
+          "required": false,
+          "allowed_values": [
+            "draft",
+            "pending",
+            "partially_paid",
+            "paid",
+            "overdue",
+            "cancelled"
+          ]
+        }
+      }
     },
     {
       "code": "customer_invoice",
@@ -57,7 +127,62 @@
         "currency",
         "gross_amount",
         "payment_status"
-      ]
+      ],
+      "field_definitions": {
+        "invoice_number": {
+          "data_type": "text",
+          "display_name": "Invoice Number",
+          "required": false
+        },
+        "customer_ref": {
+          "data_type": "text",
+          "display_name": "Customer Ref",
+          "required": false
+        },
+        "invoice_date": {
+          "data_type": "date",
+          "display_name": "Invoice Date",
+          "required": false
+        },
+        "due_date": {
+          "data_type": "date",
+          "display_name": "Due Date",
+          "required": false
+        },
+        "currency": {
+          "data_type": "dropdown",
+          "display_name": "Currency",
+          "required": false,
+          "allowed_values": [
+            "EUR",
+            "USD",
+            "GBP",
+            "CHF",
+            "XOF",
+            "XAF",
+            "MAD",
+            "TND"
+          ]
+        },
+        "gross_amount": {
+          "data_type": "currency",
+          "display_name": "Gross Amount",
+          "required": false
+        },
+        "payment_status": {
+          "data_type": "dropdown",
+          "display_name": "Payment Status",
+          "required": false,
+          "allowed_values": [
+            "draft",
+            "pending",
+            "partially_paid",
+            "paid",
+            "overdue",
+            "cancelled"
+          ]
+        }
+      }
     },
     {
       "code": "purchase_order",
@@ -68,7 +193,41 @@
         "order_date",
         "gross_amount",
         "approval_status"
-      ]
+      ],
+      "field_definitions": {
+        "order_number": {
+          "data_type": "text",
+          "display_name": "Order Number",
+          "required": false
+        },
+        "supplier_ref": {
+          "data_type": "text",
+          "display_name": "Supplier Ref",
+          "required": false
+        },
+        "order_date": {
+          "data_type": "date",
+          "display_name": "Order Date",
+          "required": false
+        },
+        "gross_amount": {
+          "data_type": "currency",
+          "display_name": "Gross Amount",
+          "required": false
+        },
+        "approval_status": {
+          "data_type": "dropdown",
+          "display_name": "Approval Status",
+          "required": false,
+          "allowed_values": [
+            "draft",
+            "pending",
+            "approved",
+            "rejected",
+            "cancelled"
+          ]
+        }
+      }
     },
     {
       "code": "expense_report",
@@ -80,7 +239,57 @@
         "gross_amount",
         "cost_center",
         "approval_status"
-      ]
+      ],
+      "field_definitions": {
+        "employee_ref": {
+          "data_type": "text",
+          "display_name": "Employee Ref",
+          "required": false,
+          "sensitive": true
+        },
+        "expense_date": {
+          "data_type": "date",
+          "display_name": "Expense Date",
+          "required": false
+        },
+        "currency": {
+          "data_type": "dropdown",
+          "display_name": "Currency",
+          "required": false,
+          "allowed_values": [
+            "EUR",
+            "USD",
+            "GBP",
+            "CHF",
+            "XOF",
+            "XAF",
+            "MAD",
+            "TND"
+          ]
+        },
+        "gross_amount": {
+          "data_type": "currency",
+          "display_name": "Gross Amount",
+          "required": false
+        },
+        "cost_center": {
+          "data_type": "text",
+          "display_name": "Cost Center",
+          "required": false
+        },
+        "approval_status": {
+          "data_type": "dropdown",
+          "display_name": "Approval Status",
+          "required": false,
+          "allowed_values": [
+            "draft",
+            "pending",
+            "approved",
+            "rejected",
+            "cancelled"
+          ]
+        }
+      }
     },
     {
       "code": "bank_statement",
@@ -90,7 +299,39 @@
         "period_start",
         "period_end",
         "currency"
-      ]
+      ],
+      "field_definitions": {
+        "account_ref": {
+          "data_type": "text",
+          "display_name": "Account Ref",
+          "required": false
+        },
+        "period_start": {
+          "data_type": "date",
+          "display_name": "Period Start",
+          "required": false
+        },
+        "period_end": {
+          "data_type": "date",
+          "display_name": "Period End",
+          "required": false
+        },
+        "currency": {
+          "data_type": "dropdown",
+          "display_name": "Currency",
+          "required": false,
+          "allowed_values": [
+            "EUR",
+            "USD",
+            "GBP",
+            "CHF",
+            "XOF",
+            "XAF",
+            "MAD",
+            "TND"
+          ]
+        }
+      }
     },
     {
       "code": "contract",
@@ -101,7 +342,42 @@
         "start_date",
         "end_date",
         "renewal_date"
-      ]
+      ],
+      "field_definitions": {
+        "counterparty_ref": {
+          "data_type": "text",
+          "display_name": "Counterparty Ref",
+          "required": false
+        },
+        "contract_type": {
+          "data_type": "dropdown",
+          "display_name": "Contract Type",
+          "required": false,
+          "allowed_values": [
+            "permanent",
+            "fixed_term",
+            "temporary",
+            "internship",
+            "service",
+            "other"
+          ]
+        },
+        "start_date": {
+          "data_type": "date",
+          "display_name": "Start Date",
+          "required": false
+        },
+        "end_date": {
+          "data_type": "date",
+          "display_name": "End Date",
+          "required": false
+        },
+        "renewal_date": {
+          "data_type": "date",
+          "display_name": "Renewal Date",
+          "required": false
+        }
+      }
     }
   ],
   "object_types": [
@@ -114,7 +390,34 @@
         "vat_number",
         "country",
         "payment_terms"
-      ]
+      ],
+      "field_definitions": {
+        "external_code": {
+          "data_type": "text",
+          "display_name": "External Code",
+          "required": false
+        },
+        "legal_name": {
+          "data_type": "text",
+          "display_name": "Legal Name",
+          "required": false
+        },
+        "vat_number": {
+          "data_type": "text",
+          "display_name": "Vat Number",
+          "required": false
+        },
+        "country": {
+          "data_type": "text",
+          "display_name": "Country",
+          "required": false
+        },
+        "payment_terms": {
+          "data_type": "integer",
+          "display_name": "Payment Terms",
+          "required": false
+        }
+      }
     },
     {
       "code": "customer",
@@ -124,7 +427,29 @@
         "legal_name",
         "vat_number",
         "country"
-      ]
+      ],
+      "field_definitions": {
+        "external_code": {
+          "data_type": "text",
+          "display_name": "External Code",
+          "required": false
+        },
+        "legal_name": {
+          "data_type": "text",
+          "display_name": "Legal Name",
+          "required": false
+        },
+        "vat_number": {
+          "data_type": "text",
+          "display_name": "Vat Number",
+          "required": false
+        },
+        "country": {
+          "data_type": "text",
+          "display_name": "Country",
+          "required": false
+        }
+      }
     },
     {
       "code": "cost_center",
@@ -133,7 +458,24 @@
         "code",
         "label",
         "manager_ref"
-      ]
+      ],
+      "field_definitions": {
+        "code": {
+          "data_type": "text",
+          "display_name": "Code",
+          "required": false
+        },
+        "label": {
+          "data_type": "text",
+          "display_name": "Label",
+          "required": false
+        },
+        "manager_ref": {
+          "data_type": "text",
+          "display_name": "Manager Ref",
+          "required": false
+        }
+      }
     },
     {
       "code": "bank_account",
@@ -142,7 +484,35 @@
         "iban_masked",
         "currency",
         "bank_name"
-      ]
+      ],
+      "field_definitions": {
+        "iban_masked": {
+          "data_type": "text",
+          "display_name": "Iban Masked",
+          "required": false,
+          "sensitive": true
+        },
+        "currency": {
+          "data_type": "dropdown",
+          "display_name": "Currency",
+          "required": false,
+          "allowed_values": [
+            "EUR",
+            "USD",
+            "GBP",
+            "CHF",
+            "XOF",
+            "XAF",
+            "MAD",
+            "TND"
+          ]
+        },
+        "bank_name": {
+          "data_type": "text",
+          "display_name": "Bank Name",
+          "required": false
+        }
+      }
     },
     {
       "code": "employee",
@@ -151,7 +521,24 @@
         "employee_code",
         "display_name",
         "department"
-      ]
+      ],
+      "field_definitions": {
+        "employee_code": {
+          "data_type": "text",
+          "display_name": "Employee Code",
+          "required": false
+        },
+        "display_name": {
+          "data_type": "text",
+          "display_name": "Display Name",
+          "required": false
+        },
+        "department": {
+          "data_type": "text",
+          "display_name": "Department",
+          "required": false
+        }
+      }
     }
   ],
   "value_lists": [

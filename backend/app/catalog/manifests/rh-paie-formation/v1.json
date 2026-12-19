@@ -43,7 +43,47 @@
         "document_category",
         "effective_date",
         "confidentiality_level"
-      ]
+      ],
+      "field_definitions": {
+        "employee_ref": {
+          "data_type": "text",
+          "display_name": "Employee Ref",
+          "required": false,
+          "sensitive": true
+        },
+        "document_category": {
+          "data_type": "dropdown",
+          "display_name": "Document Category",
+          "required": false,
+          "allowed_values": [
+            "identity",
+            "contract",
+            "payroll",
+            "absence",
+            "training",
+            "performance",
+            "disciplinary",
+            "other"
+          ]
+        },
+        "effective_date": {
+          "data_type": "date",
+          "display_name": "Effective Date",
+          "required": false
+        },
+        "confidentiality_level": {
+          "data_type": "dropdown",
+          "display_name": "Confidentiality Level",
+          "required": false,
+          "allowed_values": [
+            "public",
+            "internal",
+            "confidential",
+            "restricted"
+          ],
+          "sensitive": true
+        }
+      }
     },
     {
       "code": "employment_contract",
@@ -54,7 +94,49 @@
         "start_date",
         "end_date",
         "work_time"
-      ]
+      ],
+      "field_definitions": {
+        "employee_ref": {
+          "data_type": "text",
+          "display_name": "Employee Ref",
+          "required": false,
+          "sensitive": true
+        },
+        "contract_type": {
+          "data_type": "dropdown",
+          "display_name": "Contract Type",
+          "required": false,
+          "allowed_values": [
+            "permanent",
+            "fixed_term",
+            "temporary",
+            "internship",
+            "service",
+            "other"
+          ]
+        },
+        "start_date": {
+          "data_type": "date",
+          "display_name": "Start Date",
+          "required": false
+        },
+        "end_date": {
+          "data_type": "date",
+          "display_name": "End Date",
+          "required": false
+        },
+        "work_time": {
+          "data_type": "dropdown",
+          "display_name": "Work Time",
+          "required": false,
+          "allowed_values": [
+            "full_time",
+            "part_time",
+            "alternating",
+            "other"
+          ]
+        }
+      }
     },
     {
       "code": "payroll_slip",
@@ -64,7 +146,37 @@
         "pay_period",
         "pay_date",
         "confidentiality_level"
-      ]
+      ],
+      "field_definitions": {
+        "employee_ref": {
+          "data_type": "text",
+          "display_name": "Employee Ref",
+          "required": false,
+          "sensitive": true
+        },
+        "pay_period": {
+          "data_type": "text",
+          "display_name": "Pay Period",
+          "required": false
+        },
+        "pay_date": {
+          "data_type": "date",
+          "display_name": "Pay Date",
+          "required": false
+        },
+        "confidentiality_level": {
+          "data_type": "dropdown",
+          "display_name": "Confidentiality Level",
+          "required": false,
+          "allowed_values": [
+            "public",
+            "internal",
+            "confidential",
+            "restricted"
+          ],
+          "sensitive": true
+        }
+      }
     },
     {
       "code": "leave_request",
@@ -75,7 +187,50 @@
         "start_date",
         "end_date",
         "approval_status"
-      ]
+      ],
+      "field_definitions": {
+        "employee_ref": {
+          "data_type": "text",
+          "display_name": "Employee Ref",
+          "required": false,
+          "sensitive": true
+        },
+        "leave_type": {
+          "data_type": "dropdown",
+          "display_name": "Leave Type",
+          "required": false,
+          "allowed_values": [
+            "annual",
+            "sick",
+            "parental",
+            "unpaid",
+            "exceptional",
+            "other"
+          ]
+        },
+        "start_date": {
+          "data_type": "date",
+          "display_name": "Start Date",
+          "required": false
+        },
+        "end_date": {
+          "data_type": "date",
+          "display_name": "End Date",
+          "required": false
+        },
+        "approval_status": {
+          "data_type": "dropdown",
+          "display_name": "Approval Status",
+          "required": false,
+          "allowed_values": [
+            "draft",
+            "pending",
+            "approved",
+            "rejected",
+            "cancelled"
+          ]
+        }
+      }
     },
     {
       "code": "training_certificate",
@@ -85,7 +240,30 @@
         "training_ref",
         "completion_date",
         "valid_until"
-      ]
+      ],
+      "field_definitions": {
+        "employee_ref": {
+          "data_type": "text",
+          "display_name": "Employee Ref",
+          "required": false,
+          "sensitive": true
+        },
+        "training_ref": {
+          "data_type": "text",
+          "display_name": "Training Ref",
+          "required": false
+        },
+        "completion_date": {
+          "data_type": "date",
+          "display_name": "Completion Date",
+          "required": false
+        },
+        "valid_until": {
+          "data_type": "date",
+          "display_name": "Valid Until",
+          "required": false
+        }
+      }
     },
     {
       "code": "training_plan",
@@ -95,7 +273,36 @@
         "fiscal_year",
         "budget",
         "approval_status"
-      ]
+      ],
+      "field_definitions": {
+        "training_ref": {
+          "data_type": "text",
+          "display_name": "Training Ref",
+          "required": false
+        },
+        "fiscal_year": {
+          "data_type": "integer",
+          "display_name": "Fiscal Year",
+          "required": false
+        },
+        "budget": {
+          "data_type": "currency",
+          "display_name": "Budget",
+          "required": false
+        },
+        "approval_status": {
+          "data_type": "dropdown",
+          "display_name": "Approval Status",
+          "required": false,
+          "allowed_values": [
+            "draft",
+            "pending",
+            "approved",
+            "rejected",
+            "cancelled"
+          ]
+        }
+      }
     }
   ],
   "object_types": [
@@ -108,7 +315,41 @@
         "department",
         "manager_ref",
         "employment_status"
-      ]
+      ],
+      "field_definitions": {
+        "employee_code": {
+          "data_type": "text",
+          "display_name": "Employee Code",
+          "required": false
+        },
+        "display_name": {
+          "data_type": "text",
+          "display_name": "Display Name",
+          "required": false
+        },
+        "department": {
+          "data_type": "text",
+          "display_name": "Department",
+          "required": false
+        },
+        "manager_ref": {
+          "data_type": "text",
+          "display_name": "Manager Ref",
+          "required": false
+        },
+        "employment_status": {
+          "data_type": "dropdown",
+          "display_name": "Employment Status",
+          "required": false,
+          "allowed_values": [
+            "active",
+            "on_leave",
+            "suspended",
+            "terminated",
+            "retired"
+          ]
+        }
+      }
     },
     {
       "code": "department",
@@ -117,7 +358,24 @@
         "department_code",
         "label",
         "manager_ref"
-      ]
+      ],
+      "field_definitions": {
+        "department_code": {
+          "data_type": "text",
+          "display_name": "Department Code",
+          "required": false
+        },
+        "label": {
+          "data_type": "text",
+          "display_name": "Label",
+          "required": false
+        },
+        "manager_ref": {
+          "data_type": "text",
+          "display_name": "Manager Ref",
+          "required": false
+        }
+      }
     },
     {
       "code": "training_course",
@@ -127,7 +385,29 @@
         "title",
         "provider_ref",
         "duration_hours"
-      ]
+      ],
+      "field_definitions": {
+        "course_code": {
+          "data_type": "text",
+          "display_name": "Course Code",
+          "required": false
+        },
+        "title": {
+          "data_type": "text",
+          "display_name": "Title",
+          "required": false
+        },
+        "provider_ref": {
+          "data_type": "text",
+          "display_name": "Provider Ref",
+          "required": false
+        },
+        "duration_hours": {
+          "data_type": "integer",
+          "display_name": "Duration Hours",
+          "required": false
+        }
+      }
     },
     {
       "code": "training_provider",
@@ -136,7 +416,24 @@
         "provider_code",
         "legal_name",
         "certification"
-      ]
+      ],
+      "field_definitions": {
+        "provider_code": {
+          "data_type": "text",
+          "display_name": "Provider Code",
+          "required": false
+        },
+        "legal_name": {
+          "data_type": "text",
+          "display_name": "Legal Name",
+          "required": false
+        },
+        "certification": {
+          "data_type": "text",
+          "display_name": "Certification",
+          "required": false
+        }
+      }
     }
   ],
   "value_lists": [
