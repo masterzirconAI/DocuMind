@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import Boolean, ForeignKey, Index, String, UniqueConstraint
+from sqlalchemy import Boolean, ForeignKey, ForeignKeyConstraint, Index, String, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -17,6 +17,7 @@ class TenantService(UUIDPk, Timestamps, TenantScoped, Base):
     __tablename__ = "tenant_services"
     __table_args__ = (
         UniqueConstraint("tenant_id", "code"),
+        UniqueConstraint("tenant_id", "id"),
         Index("ix_tenant_services_tenant_active", "tenant_id", "is_active"),
     )
 
@@ -32,11 +33,12 @@ class TenantServiceMember(UUIDPk, Timestamps, TenantScoped, Base):
     __tablename__ = "tenant_service_members"
     __table_args__ = (
         UniqueConstraint("tenant_id", "service_id", "user_id"),
+        ForeignKeyConstraint(["tenant_id", "service_id"], ["tenant_services.tenant_id", "tenant_services.id"], ondelete="CASCADE"),
         Index("ix_tenant_service_members_user", "tenant_id", "user_id"),
     )
 
     service_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("tenant_services.id", ondelete="CASCADE"), nullable=False
+        UUID(as_uuid=True), nullable=False
     )
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
