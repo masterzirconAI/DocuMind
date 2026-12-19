@@ -21,7 +21,7 @@ from app.models import (
 )
 from app.models.catalog import InstallationStatus
 
-CATALOG = Path(__file__).resolve().parents[3] / "docs" / "catalog"
+CATALOG = Path(__file__).resolve().parents[1] / "catalog" / "manifests"
 
 
 def load_manifest(code: str) -> tuple[dict[str, Any], str]:
