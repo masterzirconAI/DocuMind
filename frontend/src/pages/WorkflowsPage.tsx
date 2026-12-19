@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, GitBranch, Pencil, Plus, Trash2, X, Zap } from "lucide-react";
+import { ArrowDown, GitBranch, Pencil, Plus, Trash2, X, Zap, Workflow } from "lucide-react";
+import { StateMachineDesigner, newStateMachine, type SMDefinition } from "@/features/workflows/StateMachineDesigner";
 import { toast } from "sonner";
 import { api } from "@/api/client";
 import { useDocumentTypes, useMembers, useRoles } from "@/hooks/queries";
@@ -53,6 +54,7 @@ export default function WorkflowsPage() {
   const [form, setForm] = useState<Form | null>(null);
   const [busy, setBusy] = useState(false);
   const [toDelete, setToDelete] = useState<WorkflowDefinition | null>(null);
+  const [sm, setSm] = useState<SMDefinition | null>(null);
   const editable = can("workflow:update") || can("workflow:create");
   const type = types.find((t) => t.id === form?.document_type_id);
 
@@ -100,7 +102,9 @@ export default function WorkflowsPage() {
   return (
     <div>
       <PageHeader title="Workflows" description="Circuits de validation : qui approuve quoi, dans quel ordre et avant quand."
-                  actions={can("workflow:create") && <Button onClick={() => open()}><Plus /> Nouveau circuit</Button>} />
+                  actions={can("workflow:create") && <>
+                    <Button variant="outline" onClick={() => setSm(newStateMachine())}><Workflow /> Workflow à états</Button>
+                    <Button onClick={() => open()}><Plus /> Circuit d'approbation</Button></>} />
       {overview && !overview.email_configured && (
         <p className="mb-4 rounded-lg border bg-muted/40 px-4 py-2 text-xs text-muted-foreground">
           E-mail non configuré (SMTP) : les participants sont prévenus par les notifications de l'application uniquement.
@@ -129,7 +133,7 @@ export default function WorkflowsPage() {
                 </div>
                 {editable && (
                   <div className="flex gap-1">
-                    <Button size="icon" variant="ghost" aria-label="Modifier" onClick={() => open(d)}><Pencil /></Button>
+                    <Button size="icon" variant="ghost" aria-label="Modifier" onClick={() => d.kind === "state_machine" ? setSm(d as unknown as SMDefinition) : open(d)}><Pencil /></Button>
                     {can("workflow:delete") && <Button size="icon" variant="ghost" aria-label="Supprimer" onClick={() => setToDelete(d)}><Trash2 className="text-destructive" /></Button>}
                   </div>
                 )}
@@ -234,6 +238,7 @@ export default function WorkflowsPage() {
       </Dialog>
       <ConfirmDialog open={!!toDelete} onOpenChange={(o) => !o && setToDelete(null)} title="Supprimer ce circuit ?"
                      description="L'historique des documents déjà traités est conservé." destructive onConfirm={remove} confirmLabel="Supprimer" />
+      {sm && <StateMachineDesigner initial={sm} onClose={() => setSm(null)} onSaved={() => { setSm(null); qc.invalidateQueries({ queryKey: ["workflow-defs"] }); }} />}
     </div>
   );
 }

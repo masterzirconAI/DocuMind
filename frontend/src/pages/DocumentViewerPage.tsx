@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Bot, Download, Share2, Lock, Mail, MessageCircleQuestion, MoreHorizontal, PauseCircle, Pencil, PlayCircle, RotateCcw, Scissors, Trash2, Unlock, XCircle } from "lucide-react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { ArrowLeft, Bot, ChevronDown, ChevronUp, GripHorizontal, Maximize2, PanelRight, PictureInPicture2, Download, Share2, Lock, Mail, MessageCircleQuestion, MoreHorizontal, PauseCircle, Pencil, PlayCircle, RotateCcw, Scissors, Trash2, Unlock, XCircle } from "lucide-react";
 import { MailDialog, ReasonDialog, RequestDialog } from "@/features/documents/DocumentActionDialogs";
 import { CommentsPanel, HistoryPanel, RequestsPanel } from "@/features/viewer/CollabPanels";
 import { toast } from "sonner";
@@ -43,12 +43,19 @@ export default function DocumentViewerPage() {
   const { data: doc, isLoading, error } = useDocument(id);
   const { data: types = [] } = useDocumentTypes();
   const { data: folders = [] } = useFolders();
-  const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("metadata");
+  const [searchParams] = useSearchParams();
+  const initialTab = TABS.find((t) => t.id === searchParams.get("tab"))?.id ?? "metadata";
+  const [tab, setTab] = useState<(typeof TABS)[number]["id"]>(initialTab);
   const [editOpen, setEditOpen] = useState(false);
   const [confirmTrash, setConfirmTrash] = useState(false);
   const [mailing, setMailing] = useState(false);
   const [requesting, setRequesting] = useState(false);
   const [reasonKind, setReasonKind] = useState<"reject" | "hold" | null>(null);
+  const [layout, setLayoutState] = useState<"docked" | "floating">(() => (localStorage.getItem("dm.viewer.layout") as "docked" | "floating") || "docked");
+  const setLayout = (m: "docked" | "floating") => { setLayoutState(m); try { localStorage.setItem("dm.viewer.layout", m); } catch { /* storage unavailable */ } };
+  const [float, setFloat] = useState({ right: 24, top: 190 });
+  const [minimized, setMinimized] = useState(false);
+  const [popup, setPopup] = useState(false);
   const [form, setForm] = useState({ title: "", folder: "", type: "", tags: "" });
   const [busy, setBusy] = useState(false);
   const [shareTarget, setShareTarget] = useState<ShareTarget | null>(null);
@@ -213,11 +220,32 @@ export default function DocumentViewerPage() {
       {requesting && <RequestDialog docId={doc.id} onClose={() => setRequesting(false)} />}
       {reasonKind && <ReasonDialog docId={doc.id} kind={reasonKind} onClose={() => setReasonKind(null)} onDone={() => { setReasonKind(null); invalidate(); }} />}
       {!doc.deleted_at && <AIBar doc={doc} />}
-      <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_420px]">
-        <Card className="min-h-[50vh] overflow-hidden">
+      <div className="mb-2 flex items-center justify-end gap-1 text-xs">
+        <span className="mr-1 text-muted-foreground">Affichage :</span>
+        {([["docked", PanelRight, "Panneau à droite"], ["floating", PictureInPicture2, "Panneau flottant"]] as const).map(([m, Icon, l]) => (
+          <button key={m} onClick={() => setLayout(m)} title={l} aria-label={l}
+                  className={cn("rounded-md p-1.5", layout === m ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:bg-muted")}><Icon className="size-4" /></button>))}
+        <button onClick={() => setPopup(true)} title="Ouvrir l'aperçu en grand" aria-label="Ouvrir l'aperçu en grand" className="rounded-md p-1.5 text-muted-foreground hover:bg-muted"><Maximize2 className="size-4" /></button>
+      </div>
+      <div className={cn("grid min-h-0 flex-1 gap-4", layout === "docked" && "lg:grid-cols-[minmax(0,1fr)_420px]")}>
+        <Card className="min-h-[60vh] overflow-hidden">
           <Preview doc={doc} version={doc.current_version} />
         </Card>
-        <Card className="flex min-h-0 flex-col overflow-hidden">
+        <Card className={cn("flex min-h-0 flex-col overflow-hidden", layout === "floating" && "fixed z-30 shadow-2xl", layout === "floating" && minimized && "h-auto")}
+              style={layout === "floating" ? { right: float.right, top: float.top, width: 420, height: minimized ? undefined : "min(72vh, 760px)" } : undefined}>
+          {layout === "floating" && (
+            <div className="flex cursor-move items-center gap-2 border-b bg-muted/40 px-3 py-1.5 text-xs font-medium"
+                 onPointerDown={(e) => {
+                   const start = { x: e.clientX, y: e.clientY, ...float };
+                   const move = (ev: PointerEvent) => setFloat({ right: Math.max(8, start.right - (ev.clientX - start.x)), top: Math.max(8, start.top + (ev.clientY - start.y)) });
+                   const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
+                   window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+                 }}>
+              <GripHorizontal className="size-3.5 text-muted-foreground" /> Actions & métadonnées
+              <button className="ml-auto rounded p-0.5 hover:bg-muted" onPointerDown={(e) => e.stopPropagation()} onClick={() => setLayout("docked")} title="Ancrer à droite" aria-label="Ancrer à droite"><PanelRight className="size-3.5" /></button>
+              <button className="rounded p-0.5 hover:bg-muted" onPointerDown={(e) => e.stopPropagation()} onClick={() => setMinimized(!minimized)} aria-label={minimized ? "Déplier" : "Réduire"}>{minimized ? <ChevronDown className="size-3.5" /> : <ChevronUp className="size-3.5" />}</button>
+            </div>)}
+          {!(layout === "floating" && minimized) && <>
           <div className="flex gap-1 overflow-x-auto border-b px-2" role="tablist">
             {TABS.map((t) => (
               <button
@@ -247,8 +275,12 @@ export default function DocumentViewerPage() {
             {tab === "relations" && <RelationsPanel doc={doc} />}
             {tab === "info" && <div className="h-full overflow-y-auto"><InfoPanel doc={doc} /></div>}
           </div>
+          </>}
         </Card>
       </div>
+      <Dialog open={popup} onOpenChange={setPopup} title={doc.title} size="xl">
+        <div className="h-[78vh]"><Preview doc={doc} version={doc.current_version} /></div>
+      </Dialog>
 
       <ShareDialog target={shareTarget} onClose={() => setShareTarget(null)} />
       <Dialog open={editOpen} onOpenChange={setEditOpen} title="Modifier le document"

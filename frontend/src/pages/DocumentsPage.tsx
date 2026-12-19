@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Download, Eye, FileStack, Search, Share2, SlidersHorizontal, Trash2, Upload, X, Mail } from "lucide-react";
+import { Download, Eye, FileStack, Search, Share2, SlidersHorizontal, Trash2, Upload, X, Mail, Columns2 } from "lucide-react";
 import { MailDialog } from "@/features/documents/DocumentActionDialogs";
 import { toast } from "sonner";
 import { api, downloadFile } from "@/api/client";
@@ -35,6 +35,9 @@ export default function DocumentsPage() {
   const page = Number(params.get("page") ?? 1);
   const [search, setSearch] = useState(filters.q ?? "");
   const [uploadOpen, setUploadOpen] = useState(params.get("upload") === "1");
+  const [dropped, setDropped] = useState<File[] | null>(null);
+  const [dragOver, setDragOver] = useState(false);
+  const canDrop = can("document:create");
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [shareTarget, setShareTarget] = useState<ShareTarget | null>(null);
@@ -69,6 +72,8 @@ export default function DocumentsPage() {
     tag: filters.tag || undefined,
     mine: filters.mine || undefined,
     object_id: filters.object_id || undefined,
+    attention: filters.attention || undefined,
+    binder: filters.binder || undefined,
     created_from: filters.created_from || undefined,
     created_to: filters.created_to ? `${filters.created_to}T23:59:59` : undefined,
     meta: Object.entries(filters.meta ?? {}).map(([k, v]) => `${k}:${v}`),
@@ -87,6 +92,8 @@ export default function DocumentsPage() {
   const chips: { label: string; clear: Partial<DocumentFilters> }[] = [];
   if (filters.tag) chips.push({ label: `#${filters.tag}`, clear: { tag: null } });
   if (filters.mine) chips.push({ label: "Mes documents", clear: { mine: false } });
+  if (filters.attention) chips.push({ label: "Refusés ou en attente", clear: { attention: false } });
+  if (filters.binder) chips.push({ label: `Classeur : ${filters.binder}`, clear: { binder: null } });
   if (filters.object_id) chips.push({ label: `Objet : ${objectLabel ? `${objectLabel.code} — ${objectLabel.name}` : "sélectionné"}`, clear: { object_id: null } });
   if (filters.created_from) chips.push({ label: `Depuis le ${filters.created_from}`, clear: { created_from: null } });
   if (filters.created_to) chips.push({ label: `Jusqu'au ${filters.created_to}`, clear: { created_to: null } });
@@ -106,8 +113,16 @@ export default function DocumentsPage() {
     }
   };
 
+  const hasFiles = (e: React.DragEvent) => Array.from(e.dataTransfer.types).includes("Files");
   return (
-    <div className="flex gap-6">
+    <div className="flex gap-6"
+         onDragOver={(e) => { if (canDrop && hasFiles(e) && !uploadOpen) { e.preventDefault(); setDragOver(true); } }}
+         onDragLeave={(e) => { if (e.currentTarget === e.target || !e.relatedTarget) setDragOver(false); }}
+         onDrop={(e) => {
+           if (!canDrop || !hasFiles(e) || uploadOpen) return;
+           e.preventDefault(); setDragOver(false);
+           setDropped(Array.from(e.dataTransfer.files)); setUploadOpen(true);
+         }}>
       <aside className="hidden w-60 shrink-0 lg:block">
         <div className="sticky top-0">
           <FolderTree selected={filters.folder_id ?? null} onSelect={(id) => setFilters({ folder_id: id })} />
@@ -182,7 +197,7 @@ export default function DocumentsPage() {
                 </span>
               ))}
               <button className="text-xs text-primary hover:underline"
-                      onClick={() => setFilters({ tag: null, mine: false, object_id: null, created_from: null, created_to: null, meta: {} })}>
+                      onClick={() => setFilters({ tag: null, mine: false, object_id: null, created_from: null, created_to: null, meta: {}, attention: false, binder: null })}>
                 Tout effacer
               </button>
             </div>
@@ -209,6 +224,8 @@ export default function DocumentsPage() {
                     </Button>
                   )}
                   <Button size="sm" variant="outline" onClick={() => setMailIds([...selected])}><Mail /> Envoyer par e-mail</Button>
+                  {selected.size >= 2 && selected.size <= 4 && (
+                    <Button size="sm" variant="outline" onClick={() => navigate(`/compare?ids=${[...selected].join(",")}`)}><Columns2 /> Afficher côte à côte</Button>)}
                   <button className="text-xs text-primary hover:underline" onClick={() => setSelected(new Set())}>Désélectionner</button>
                 </div>
               )}
@@ -249,7 +266,17 @@ export default function DocumentsPage() {
 
       {mailIds && <MailDialog ids={mailIds} onClose={() => setMailIds(null)} />}
       <ShareDialog target={shareTarget} onClose={() => { setShareTarget(null); setSelected(new Set()); }} />
-      <UploadDialog open={uploadOpen} onOpenChange={setUploadOpen} defaultFolder={filters.folder_id ?? null} />
+      <UploadDialog open={uploadOpen} onOpenChange={(o) => { setUploadOpen(o); if (!o) setDropped(null); }}
+                    defaultFolder={filters.folder_id ?? null} initialFiles={dropped} />
+      {dragOver && (
+        <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-primary/10 backdrop-blur-[1px]">
+          <div className="rounded-2xl border-2 border-dashed border-primary bg-card px-10 py-8 text-center shadow-xl">
+            <Upload className="mx-auto mb-2 size-8 text-primary" />
+            <div className="font-semibold">Déposez vos fichiers</div>
+            <div className="text-sm text-muted-foreground">Ils seront lus (OCR) et leurs métadonnées détectées automatiquement.</div>
+          </div>
+        </div>
+      )}
       <AdvancedFilters open={advancedOpen} onOpenChange={setAdvancedOpen} value={filters} onApply={(f) => setFilters(f)} />
     </div>
   );

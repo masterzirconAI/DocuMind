@@ -99,6 +99,9 @@ export interface DocumentType {
   is_active: boolean;
   fields: MetadataField[];
   document_count: number;
+  ocr_enabled?: boolean;
+  title_template?: string | null;
+  binder_rule?: { key_field?: string; name_template?: string } | null;
 }
 
 export interface DocumentSummary {
@@ -280,6 +283,8 @@ export interface DocumentFilters {
   created_from?: string | null;
   created_to?: string | null;
   meta?: Record<string, string>;
+  attention?: boolean;
+  binder?: string | null;
   sort?: string;
   order?: "asc" | "desc";
 }
@@ -483,6 +488,7 @@ export interface WorkflowDefinition {
   id: UUID; name: string; description: string | null; is_active: boolean; version: number;
   trigger: { mode: "manual" | "on_publish"; document_type_id: UUID | null; conditions: WorkflowCondition[] };
   steps: WorkflowStep[]; reject_document: boolean; running_instances: number; created_at: string; updated_at: string;
+  kind?: "approval" | "state_machine"; states?: unknown[]; transitions?: unknown[];
 }
 export interface WorkflowTaskT {
   id: UUID; instance_id: UUID; workflow: string; step_index: number; step_name: string; steps_total: number;

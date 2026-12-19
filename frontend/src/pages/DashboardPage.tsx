@@ -1,3 +1,4 @@
+import { PendingForMe, PinnedReports } from "@/features/home/PendingForMe";
 import { Link } from "react-router-dom";
 import { Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { AlertTriangle, ClipboardCheck, FileText, HardDrive, Timer, Upload, Users } from "lucide-react";
@@ -73,6 +74,9 @@ export default function DashboardPage() {
                sub={data.users_quota ? `sur ${data.users_quota} licences` : undefined} />
         </div>
       )}
+
+      <PendingForMe />
+      <PinnedReports />
 
       <div className="mt-6 grid gap-6 xl:grid-cols-3">
         <Card className="xl:col-span-2">

@@ -1,7 +1,7 @@
 /** Conversion between the document explorer URL and a saved view's filters. */
 import type { DocumentFilters } from "@/types/api";
 
-export const FILTER_PARAMS = ["q", "folder", "type", "status", "tag", "mine", "object", "from", "to", "meta", "sort", "order"];
+export const FILTER_PARAMS = ["q", "folder", "type", "status", "tag", "mine", "object", "from", "to", "meta", "attention", "binder", "sort", "order"];
 
 export function filtersFromParams(params: URLSearchParams): DocumentFilters {
   const meta: Record<string, string> = {};
@@ -22,6 +22,8 @@ export function filtersFromParams(params: URLSearchParams): DocumentFilters {
     created_from: params.get("from"),
     created_to: params.get("to"),
     meta,
+    ...(params.get("attention") === "1" ? { attention: true } : {}),
+    ...(params.get("binder") ? { binder: params.get("binder") } : {}),
     sort: params.get("sort") ?? (q ? "relevance" : "created_at"),
     order: (params.get("order") as "asc" | "desc") ?? "desc",
   };
@@ -39,6 +41,8 @@ export function paramsFromFilters(f: DocumentFilters, viewId?: string | null): U
   if (f.created_from) p.set("from", f.created_from);
   if (f.created_to) p.set("to", f.created_to);
   Object.entries(f.meta ?? {}).forEach(([k, v]) => v && p.append("meta", `${k}:${v}`));
+  if (f.attention) p.set("attention", "1");
+  if (f.binder) p.set("binder", f.binder);
   if (f.sort && f.sort !== (f.q ? "relevance" : "created_at")) p.set("sort", f.sort);
   if (f.order && f.order !== "desc") p.set("order", f.order);
   if (viewId) p.set("view", viewId);
@@ -55,6 +59,6 @@ export function hasActiveFilters(params: URLSearchParams): boolean {
 }
 
 export function countFilters(f: DocumentFilters): number {
-  return [f.document_type_id, f.status, f.tag, f.mine, f.object_id, f.created_from, f.created_to].filter(Boolean).length +
+  return [f.document_type_id, f.status, f.tag, f.mine, f.object_id, f.created_from, f.created_to, f.attention, f.binder].filter(Boolean).length +
     Object.keys(f.meta ?? {}).length;
 }

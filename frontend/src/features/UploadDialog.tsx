@@ -15,10 +15,12 @@ export function UploadDialog({
   open,
   onOpenChange,
   defaultFolder,
+  initialFiles,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   defaultFolder: string | null;
+  initialFiles?: File[] | null;
 }) {
   const { data: folders = [] } = useFolders();
   const { data: types = [] } = useDocumentTypes();
@@ -38,6 +40,10 @@ export function UploadDialog({
   const add = useCallback((files: FileList | File[]) => {
     setItems((prev) => [...prev, ...Array.from(files).map((file) => ({ file, state: "queued" as const }))]);
   }, []);
+
+  useEffect(() => {
+    if (open && initialFiles?.length) add(initialFiles);
+  }, [open, initialFiles, add]);
 
   const start = async () => {
     setRunning(true);

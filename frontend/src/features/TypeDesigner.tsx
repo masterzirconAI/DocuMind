@@ -171,9 +171,35 @@ export function TypeDesigner({ kind }: { kind: Kind }) {
               </div>
               <div className="mt-4 flex flex-wrap gap-6 text-sm">
                 {kind === "document" && <label className="flex items-center gap-2"><Switch checked={draft.requires_validation} disabled={!editable} onChange={(v) => setDraft({ ...draft, requires_validation: v })} /> Validation humaine requise</label>}
+                {kind === "document" && <label className="flex items-center gap-2"><Switch checked={draft.ocr_enabled ?? true} disabled={!editable} onChange={(v) => setDraft({ ...draft, ocr_enabled: v })} /> OCR sur ce type (si l'organisation y a droit)</label>}
                 <label className="flex items-center gap-2"><Switch checked={draft.is_active} disabled={!editable} onChange={(v) => setDraft({ ...draft, is_active: v })} /> Actif</label>
               </div>
             </Card>
+            {kind === "document" && (
+              <Card className="p-5">
+                <h3 className="mb-1 text-sm font-semibold">Nommage et classeur</h3>
+                <p className="mb-4 text-xs text-muted-foreground">
+                  Variables : {"{nom_technique}"} d'une métadonnée, {"{type}"}, {"{year}"}, {"{month}"}, {"{date}"}. Le titre n'est plus recalculé dès qu'un utilisateur le renomme.
+                </p>
+                <div className="grid gap-4 md:grid-cols-3">
+                  <Field label="Modèle de titre" hint="Ex. : {type} {fournisseur} n°{numero_facture}">
+                    <Input value={draft.title_template ?? ""} disabled={!editable} onChange={(e) => setDraft({ ...draft, title_template: e.target.value || null })} className="font-mono text-xs" />
+                  </Field>
+                  <Field label="Classeur : mot-clé primaire" hint="Métadonnée qui regroupe les documents dans un classeur">
+                    <Select value={draft.binder_rule?.key_field ?? ""} disabled={!editable}
+                            onChange={(e) => setDraft({ ...draft, binder_rule: e.target.value ? { ...draft.binder_rule, key_field: e.target.value } : null })}>
+                      <option value="">Pas de classeur</option>
+                      {draft.fields.filter((f) => f.technical_name || f.display_name).map((f) => (
+                        <option key={f.technical_name || f.display_name} value={f.technical_name || slugify(f.display_name)}>{f.display_name}</option>))}
+                    </Select>
+                  </Field>
+                  <Field label="Nom du classeur" hint="Ex. : {fournisseur} — {year}">
+                    <Input value={draft.binder_rule?.name_template ?? ""} disabled={!editable || !draft.binder_rule?.key_field} className="font-mono text-xs"
+                           onChange={(e) => setDraft({ ...draft, binder_rule: { ...draft.binder_rule, name_template: e.target.value || undefined } })} />
+                  </Field>
+                </div>
+              </Card>
+            )}
 
             <Card>
               <div className="flex items-center justify-between border-b px-5 py-3">
@@ -206,10 +232,16 @@ export function TypeDesigner({ kind }: { kind: Kind }) {
                     {f.data_type === "reference" && (
                       <div className="flex flex-wrap items-center gap-3 rounded-md bg-muted/40 p-2 text-xs">
                         <span className="font-medium">Référence vers</span>
-                        <Select className="h-8 w-auto min-w-[180px]" disabled={!editable} value={String(f.validation_rules?.object_type_code ?? "")}
-                                onChange={(e) => setField(i, { validation_rules: { ...f.validation_rules, object_type_code: e.target.value || undefined } })}>
+                        <Select className="h-8 w-auto min-w-[220px]" disabled={!editable}
+                                value={f.validation_rules?.document_type_code ? `doc:${f.validation_rules.document_type_code}` : f.validation_rules?.object_type_code ? `obj:${f.validation_rules.object_type_code}` : ""}
+                                onChange={(e) => {
+                                  const [k, code] = e.target.value.split(":");
+                                  const { object_type_code: _o, document_type_code: _d, ...rest } = f.validation_rules ?? {};
+                                  setField(i, { validation_rules: { ...rest, ...(k === "obj" ? { object_type_code: code } : k === "doc" ? { document_type_code: code } : {}) } });
+                                }}>
                           <option value="">Texte libre</option>
-                          {(objectTypes.data ?? []).map((o) => <option key={o.code} value={o.code}>{o.name}</option>)}
+                          <optgroup label="Classes de référence">{(objectTypes.data ?? []).map((o) => <option key={o.code} value={`obj:${o.code}`}>{o.name}</option>)}</optgroup>
+                          {kind === "document" && <optgroup label="Documents d'un autre type">{(docTypes.data ?? []).filter((t) => t.code !== draft.code).map((t) => <option key={t.code} value={`doc:${t.code}`}>{t.name}</option>)}</optgroup>}
                         </Select>
                         {kind === "document" && !!f.validation_rules?.object_type_code && (
                           <label className="flex items-center gap-1.5">

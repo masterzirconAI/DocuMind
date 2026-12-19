@@ -74,7 +74,7 @@ def send_request(document_id: uuid.UUID, body: RequestIn, p: Principal = Depends
     title = (f"{p.user.full_name} vous demande des informations sur « {doc.title} »" if body.kind == "request"
              else f"{p.user.full_name} vous transmet « {doc.title} » pour information")
     notify(db, p.tenant_id, [body.to_user_id], kind="document_request", title=title, body=body.message[:500],
-           link=f"/documents/{doc.id}?panel=requests")
+           link=f"/documents/{doc.id}?tab=requests")
     p.audit(db, f"document.{'info_requested' if body.kind == 'request' else 'sent_for_info'}", resource_type="document",
             resource_id=doc.id, details={"to": str(body.to_user_id)})
     db.commit()
@@ -113,7 +113,7 @@ def reply(request_id: uuid.UUID, body: ReplyIn, p: Principal = Depends(require("
     doc = db.get(Document, r.document_id)
     notify(db, p.tenant_id, [r.from_user_id], kind="document_request",
            title=f"{p.user.full_name} a répondu à votre demande sur « {doc.title if doc else 'document'} »",
-           body=body.response[:500], link=f"/documents/{r.document_id}?panel=requests")
+           body=body.response[:500], link=f"/documents/{r.document_id}?tab=requests")
     p.audit(db, "document.info_answered", resource_type="document", resource_id=r.document_id)
     db.commit()
     return _decorate(db, [r], p.user.id)[0]

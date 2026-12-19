@@ -44,6 +44,8 @@ export interface DocumentQuery {
   trashed?: boolean;
   mine?: boolean;
   object_id?: string;
+  attention?: boolean;
+  binder?: string;
   created_from?: string;
   created_to?: string;
   meta?: string[];

@@ -49,14 +49,17 @@ Dépôt : https://github.com/masterzirconAI/DocuMind (branches `main`, `dev`) �
 | Support : icône « signaler un problème » avec pré-synthèse éditable des erreurs récentes, tickets, file Pilote par tenant (ouverts/fermés), consultation tracée du contenu | ✅ | ✅ | ✅ |
 | Victor, orchestrateur IA : recherche, comptage, rapports, création de filtres — strictement dans les droits de l'utilisateur | ✅ | ✅ page Victor | ✅ |
 | Matrice d'accès par type de document (rôles + groupes de sécurité), filtres partagés avec utilisateurs/rôles/groupes, droit de téléchargement par rôle | ✅ | ✅ page « Groupes de sécurité » | ✅ |
-| Classeurs par mot-clé primaire, règles de nommage automatiques, unicité par checksum (avertir / refuser), lookup de métadonnée vers une classe de référence ou un autre type de document, OCR par tenant et par type | ✅ | partiel (API complète, éditeur de type à enrichir) | ✅ |
-| Workflows à états (designer : états, transitions, qui a le droit, conditions, commentaire obligatoire, modèle d'e-mail par étape) ; gestionnaires d'événements (création, modification, ouverture, suppression…) avec conditions et actions | ✅ | ✅ page « Événements & règles » ; designer graphique d'états à faire | ✅ |
+| Classeurs par mot-clé primaire, règles de nommage automatiques, unicité par checksum (avertir / refuser), lookup de métadonnée vers une classe de référence ou un autre type de document, OCR par tenant et par type | ✅ | ✅ éditeur de type (nommage, classeur, OCR, lookup), page « Classeurs » | ✅ |
+| Workflows à états (designer : états, transitions, qui a le droit, conditions, commentaire obligatoire, modèle d'e-mail par étape) ; gestionnaires d'événements (création, modification, ouverture, suppression…) avec conditions et actions | ✅ | ✅ designer graphique (glisser les états, relier, règles par transition), boutons de transition dans le document, page « Événements & règles » | ✅ |
 | Reporting : rapports personnels, rapports d'organisation (admin, lecture seule pour les utilisateurs), partage soumis à validation de l'admin (re-validation après modification), 2 dimensions, somme/moyenne de métadonnée, rapports de workflow, export CSV, calcul avec les droits du lecteur | ✅ | ✅ page « Reporting » avec aperçu en direct | ✅ |
 | Motif obligatoire pour tout refus ou mise en attente (document, tâche, état) ; filtre intégré « Refusés ou en attente » ; règle de relance avec escalade aux admins | ✅ | ✅ bandeau motif, menu document, réglage de la relance | ✅ |
 | Demandes d'information à un collègue (pour info / demande de complément, échéance, relance) | ✅ | ✅ page « Demandes d'info », onglet document | ✅ |
 | Envoi par e-mail d'un ou plusieurs documents : pièce jointe ou lien externe, message pré-rempli selon l'étape du workflow | ✅ | ✅ menu document et sélection multiple | ✅ |
 | Notes (privées ou partagées), discussions avec mentions, historique des modifications, changement de propriétaire | ✅ | ✅ onglets du document | ✅ |
 | Événements & logs : console admin (audit, traitements, règles, webhooks, connecteurs, partages, notifications) avec filtres et purge des journaux opérationnels ; vue Pilote regroupée par tenant. L'audit reste infalsifiable et non purgeable | ✅ | ✅ | ✅ |
+| Accueil « En attente de moi » : à approuver, intervention attendue, avis demandés, mes documents refusés / en attente, mes circuits ; rapports épinglés | ✅ | ✅ | — |
+| Glisser-déposer de fichiers sur la liste des documents (OCR et détection des métadonnées ensuite) | — | ✅ | — |
+| Visionneuse : panneau à droite ou flottant (déplaçable, réductible), aperçu en grand ; vue côte à côte de 2 à 4 documents | — | ✅ | — |
 | Changement de mot de passe imposé après réinitialisation ; navigation masquée selon les modules du tenant ; logo | ✅ | ✅ | — |
 | Schéma PostgreSQL dédié (`DOCUMIND_DB_SCHEMA`) + migrations SQL Supabase | ✅ | — | ✅ base vierge |
 
@@ -65,6 +68,7 @@ Dépôt : https://github.com/masterzirconAI/DocuMind (branches `main`, `dev`) �
 - Backend : **96/96** sur PostgreSQL réel (workflows, partage, intégrations, Pilote, licences/support, matrice d'accès & Victor, nommage, designer & règles, reporting, motifs/relances/demandes/e-mail, collaboration & logs)
 - Ancien total backend : 27/27 (`pytest`) sur PostgreSQL réel — dont 7 tests d'isolation inter-tenant (lecture, écriture, RLS sans filtre applicatif, en-tête forgé, audit immuable).
 - Frontend : **10/10** (Vitest), `tsc` strict sans erreur, build de production OK.
+- Parcours v0.9 vérifié dans Chrome headless (25 écrans : accueil, mise en attente avec motif, panneau flottant, discussion, e-mail, filtre « Refusés ou en attente », reporting, designer d'états, classeurs, côte à côte, logs, licences, règles, intégrations, groupes, Victor, support, console Pilote) : aucune erreur console.
 - Parcours bout-en-bout vérifié dans Chrome headless avec worker Celery réel : connexion → dépôt de 3 fichiers (PDF texte, PDF scanné, texte) → OCR → recherche sur le texte du PDF scanné → saisie et validation des métadonnées → publication. Aucune erreur console.
 - Découpage vérifié dans Chrome headless : lot de 7 pages (2 factures, 1 bon de commande, 1 contrat, 1 page blanche) → 4 documents proposés, appliqués, puis classés par le pipeline.
 - Lina vérifiée dans Chrome headless : ajout d'un modèle d'embeddings, réindexation (100 % vectorisé), recherche globale hybride, question → réponse avec 2 sources cliquables.
@@ -107,7 +111,7 @@ Dépôt : https://github.com/masterzirconAI/DocuMind (branches `main`, `dev`) �
 
 ## Prochaines étapes
 
-1. Frontend restant : designer graphique des workflows à états (canvas), éditeur de type enrichi (OCR, nommage, classeur, lookup), page Classeurs, glisser-déposer sur la liste, accueil « en attente de moi » unifié (tâches + demandes + documents), visionneuse côte à côte multi-documents et panneau flottant, matrice des rôles, partage de filtres (audience) dans la barre des vues.
+1. Frontend restant : matrice des droits par type sur l'écran des rôles, partage de filtres (audience) dans la barre des vues, extraction (check-out) et destruction définitive depuis le menu document, découpage manuel d'un document.
 2. Brancher une vraie clé IA et un SMTP réel ; calibrer sur des documents réels.
 3. Brancher l'API sur Supabase (login `smartged_app`, Session pooler).
 4. ACL au niveau dossier / document ; SSO / MFA.

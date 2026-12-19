@@ -27,6 +27,8 @@ const RoadmapPage = lazy(() => import("@/pages/RoadmapPage"));
 const AIPage = lazy(() => import("@/pages/AIPage"));
 const ObjectsPage = lazy(() => import("@/pages/ObjectsPage"));
 const ObjectTypesPage = lazy(() => import("@/pages/ObjectTypesPage"));
+const ComparePage = lazy(() => import("@/pages/ComparePage"));
+const BindersPage = lazy(() => import("@/pages/BindersPage"));
 const ReportsPage = lazy(() => import("@/pages/ReportsPage"));
 const VictorPage = lazy(() => import("@/pages/VictorPage"));
 const SupportPage = lazy(() => import("@/pages/SupportPage"));
@@ -109,6 +111,8 @@ export const router = createBrowserRouter([
           { path: "/platform/commerce", element: s(<RequirePlatform><PilotCommercePage /></RequirePlatform>) },
           { path: "/platform/support", element: s(<RequirePlatform><PilotSupportPage /></RequirePlatform>) },
           { path: "/platform/logs", element: s(<RequirePlatform><LogsPage platform /></RequirePlatform>) },
+          { path: "/compare", element: s(<RequirePerm perm="document:read"><ComparePage /></RequirePerm>) },
+          { path: "/binders", element: s(<RequirePerm perm="document:read"><BindersPage /></RequirePerm>) },
           { path: "/reports", element: s(<RequirePerm perm="report:read"><ReportsPage /></RequirePerm>) },
           { path: "/victor", element: s(<RequirePerm perm="ai_assistant:read"><VictorPage /></RequirePerm>) },
           { path: "/support", element: s(<SupportPage />) },

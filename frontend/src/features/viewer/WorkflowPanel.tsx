@@ -72,6 +72,8 @@ export function WorkflowPanel({ doc }: { doc: DocumentDetail }) {
           <p className="mt-0.5 text-[11px] text-muted-foreground">
             Lancé {inst.started_by_name ? `par ${inst.started_by_name} ` : "automatiquement "}le {formatDateTime(inst.created_at)}
           </p>
+          {(inst as SMInst).kind === "state_machine" ? <StateMachineView inst={inst as SMInst} busy={busy} onFire={(key, comment) =>
+            run(() => api(`/workflows/instances/${inst.id}/transitions/${key}`, { method: "POST", body: { comment } }), "Transition effectuée")} /> : (
           <ol className="mt-3 space-y-3">
             {inst.steps.map((s, i) => {
               const tasks = inst.tasks.filter((t) => t.step_index === i);
@@ -99,9 +101,58 @@ export function WorkflowPanel({ doc }: { doc: DocumentDetail }) {
                 </li>
               );
             })}
-          </ol>
+          </ol>)}
         </div>
       ))}
+    </div>
+  );
+}
+
+type SMInst = WorkflowInstanceT & {
+  kind?: string; current_state?: string | null; states?: { key: string; name: string; color: string; final: boolean; on_hold?: boolean; outcome?: string | null }[];
+  history?: { state: string; state_name: string; transition: string | null; by_name: string | null; comment: string | null; at: string }[];
+  available_transitions?: { key: string; name: string; to: string; to_name: string; require_comment: boolean; blocked_by: string[] }[];
+};
+
+/** State-machine workflow: current state, the transitions this user may fire, and the history. */
+function StateMachineView({ inst, busy, onFire }: { inst: SMInst; busy: boolean; onFire: (key: string, comment: string | null) => void }) {
+  const [pending, setPending] = useState<{ key: string; name: string; required: boolean } | null>(null);
+  const [comment, setComment] = useState("");
+  const current = inst.states?.find((s) => s.key === inst.current_state);
+  const target = (key: string) => inst.states?.find((s) => s.key === key);
+  return (
+    <div className="mt-3 space-y-3 text-xs">
+      <div className="flex flex-wrap gap-1.5">
+        {(inst.states ?? []).map((s) => (
+          <span key={s.key} className={cn("rounded-full border px-2 py-0.5", s.key === inst.current_state ? "font-semibold text-white" : "text-muted-foreground")}
+                style={s.key === inst.current_state ? { background: s.color, borderColor: s.color } : undefined}>{s.name}</span>))}
+      </div>
+      {inst.status === "running" && (inst.available_transitions ?? []).length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {inst.available_transitions!.map((t) => (
+            <Button key={t.key} size="sm" variant={target(t.to)?.outcome === "rejected" ? "outline" : "default"} className="h-7 text-xs"
+                    disabled={busy || t.blocked_by.length > 0} title={t.blocked_by.length ? `Conditions non remplies : ${t.blocked_by.join(", ")}` : `Vers « ${t.to_name} »`}
+                    onClick={() => { setComment(""); setPending({ key: t.key, name: t.name, required: t.require_comment || !!target(t.to)?.on_hold || target(t.to)?.outcome === "rejected" }); }}>
+              {t.name}
+            </Button>))}
+        </div>)}
+      {inst.status === "running" && current && !(inst.available_transitions ?? []).length && <p className="text-muted-foreground">Aucune action possible pour vous à l'état « {current.name} ».</p>}
+      {pending && (
+        <div className="space-y-2 rounded-md border p-2">
+          <textarea className="w-full rounded border bg-background p-2" rows={3} value={comment} onChange={(e) => setComment(e.target.value)}
+                    placeholder={pending.required ? "Motif / commentaire (obligatoire)" : "Commentaire (facultatif)"} />
+          <div className="flex justify-end gap-1">
+            <Button size="sm" variant="ghost" className="h-7" onClick={() => setPending(null)}>Annuler</Button>
+            <Button size="sm" className="h-7" disabled={pending.required && comment.trim().length < 3}
+                    onClick={() => { onFire(pending.key, comment.trim() || null); setPending(null); }}>{pending.name}</Button>
+          </div>
+        </div>)}
+      <ol className="space-y-1.5 border-l pl-3">
+        {(inst.history ?? []).slice().reverse().map((h, i) => (
+          <li key={i}><span className="font-medium">{h.state_name}</span>
+            <span className="text-muted-foreground"> · {h.transition ? `${h.by_name ?? "système"}` : "départ"} · {formatDateTime(h.at)}</span>
+            {h.comment && <span className="italic text-muted-foreground"> — « {h.comment} »</span>}</li>))}
+      </ol>
     </div>
   );
 }

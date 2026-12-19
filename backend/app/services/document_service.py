@@ -575,7 +575,7 @@ def follow_up_sweep(now: datetime | None = None) -> dict[str, int]:
         for r in reqs:
             notify(db, r.tenant_id, [r.to_user_id], kind="document_request",
                    title="Relance : une demande d'information attend votre réponse", body=r.message[:300],
-                   link=f"/documents/{r.document_id}?panel=requests")
+                   link=f"/documents/{r.document_id}?tab=requests")
             r.reminded_at = now
             requests += 1
     return {"reminded": reminded, "escalated": escalated, "requests": requests}
