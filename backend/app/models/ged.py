@@ -76,6 +76,7 @@ class Folder(UUIDPk, Timestamps, TenantScoped, SoftDelete, Base):
         ),
     )
 
+    service_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True, index=True)
     parent_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("folders.id", ondelete="CASCADE"), index=True
     )
@@ -163,6 +164,7 @@ class Document(UUIDPk, Timestamps, TenantScoped, SoftDelete, Base):
         Index("ix_documents_tenant_binder", "tenant_id", "binder"),
     )
 
+    service_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True, index=True)
     folder_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("folders.id", ondelete="SET NULL")
     )
