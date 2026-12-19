@@ -70,6 +70,7 @@ def index_document_task(self, tenant_id: str, document_id: str) -> dict:  # type
             doc = db.get(Document, uuid.UUID(document_id))
             if doc is None or doc.deleted_at is not None:
                 return {"skipped": "missing"}
+            db.info["service_id"] = doc.service_id
             return index_document(db, doc, key=f"reindex:{document_id}:v{doc.current_version}:{uuid.uuid4()}")
     except Exception as exc:
         raise self.retry(exc=exc, countdown=2 ** (self.request.retries + 2)) from exc
