@@ -171,3 +171,26 @@ def test_socle_installation_is_idempotent_and_does_not_create_business_data(clie
     assert {field["technical_name"] for field in party["fields"]} == {
         "party_code", "display_name", "party_type", "country"
     }
+
+def test_all_business_socles_have_complete_typed_metadata_schemas():
+    from app.services.socle_installer import _configured_fields, load_manifest
+
+    for code in (
+        "administration-finance-pme",
+        "cabinet-comptable",
+        "transit-transport",
+        "rh-paie-formation",
+        "ged-generique",
+    ):
+        manifest, _ = load_manifest(code)
+        for collection in ("document_types", "object_types"):
+            for item in manifest[collection]:
+                fields = _configured_fields(item)
+                assert fields is not None, f"{code}:{item['code']} has incomplete field definitions"
+                assert {field["technical_name"] for field in fields} == set(item["properties"])
+                for field in fields:
+                    assert field["display_name"]
+                    assert field["data_type"] is not None
+                    if field["data_type"].value in {"dropdown", "multi_select"}:
+                        assert field["allowed_values"], f"{code}:{item['code']}:{field['technical_name']}"
+
