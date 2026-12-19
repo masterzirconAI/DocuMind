@@ -52,6 +52,29 @@ def upgrade() -> None:
     op.create_index("ix_tenant_service_members_tenant_id", "tenant_service_members", ["tenant_id"])
     op.create_index("ix_tenant_service_members_user", "tenant_service_members", ["tenant_id", "user_id"])
 
+    # Add service permissions to the global catalogue and existing tenant-admin roles.
+    for action in ("create", "read", "update", "delete", "manage_members"):
+        op.execute(
+            "INSERT INTO permissions (id, code, resource, action) "
+            "SELECT gen_random_uuid(), 'service:' || '" + action + "', 'service', '" + action + "' "
+            "WHERE NOT EXISTS (SELECT 1 FROM permissions WHERE code = 'service:' || '" + action + "')"
+        )
+    op.execute(
+        """
+        INSERT INTO role_permissions (id, tenant_id, role_id, permission_code)
+        SELECT gen_random_uuid(), r.tenant_id, r.id, p.code
+        FROM roles r
+        JOIN permissions p ON p.code LIKE 'service:%'
+        WHERE r.code = 'tenant_admin'
+          AND NOT EXISTS (
+              SELECT 1 FROM role_permissions rp
+              WHERE rp.tenant_id = r.tenant_id
+                AND rp.role_id = r.id
+                AND rp.permission_code = p.code
+          )
+        """
+    )
+
     for table in ("tenant_services", "tenant_service_members"):
         op.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
         op.execute(f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY")
