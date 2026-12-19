@@ -43,10 +43,12 @@ def _type_out(db: Session, t: ObjectType) -> ObjectTypeOut:
 
 @router.get("/object-types", response_model=list[ObjectTypeOut])
 def list_types(p: Principal = Depends(require("object_type:read")), db: Session = Depends(get_db)) -> list:
-    return [_type_out(db, t) for t in db.scalars(select(ObjectType).where(ObjectType.tenant_id == p.tenant_id,
-                                                     ObjectType.service_id.is_(None) if p.service_id is None else
-                                                     (ObjectType.service_id.is_(None) | (ObjectType.service_id == p.service_id)))
-                                                 .order_by(ObjectType.name))]
+    from app.security.service_scope import visible_in_service
+
+    return [_type_out(db, t) for t in db.scalars(
+        select(ObjectType).where(ObjectType.tenant_id == p.tenant_id, visible_in_service(db, ObjectType))
+        .order_by(ObjectType.name)
+    )]
 
 
 @router.post("/object-types", response_model=ObjectTypeOut, status_code=201)
