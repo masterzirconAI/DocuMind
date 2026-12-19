@@ -27,7 +27,8 @@ class InstallationStatus(str, enum.Enum):
 class SocleInstallation(UUIDPk, Timestamps, TenantScoped, Base):
     __tablename__ = "socle_installations"
     __table_args__ = (
-        UniqueConstraint("tenant_id", "service_id", "socle_code", name="uq_socle_installations_scope_code"),\n        UniqueConstraint("tenant_id", "id", name="uq_socle_installations_tenant_id_id"),
+        UniqueConstraint("tenant_id", "service_id", "socle_code", name="uq_socle_installations_scope_code"),
+        UniqueConstraint("tenant_id", "id", name="uq_socle_installations_tenant_id_id"),
         Index("ix_socle_installations_tenant_status", "tenant_id", "status"),
         ForeignKeyConstraint(["tenant_id", "service_id"], ["tenant_services.tenant_id", "tenant_services.id"],
                              ondelete="CASCADE"),
