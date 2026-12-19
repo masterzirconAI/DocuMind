@@ -152,6 +152,7 @@ class MetadataDefinition(UUIDPk, Timestamps, TenantScoped, Base):
 class Document(UUIDPk, Timestamps, TenantScoped, SoftDelete, Base):
     __tablename__ = "documents"
     __table_args__ = (
+        UniqueConstraint("tenant_id", "id", name="uq_documents_tenant_id_id"),
         Index("ix_documents_tenant_sha256", "tenant_id", "sha256"),
         Index("ix_documents_search", "search_vector", postgresql_using="gin"),
         Index("ix_documents_tenant_folder", "tenant_id", "folder_id"),
