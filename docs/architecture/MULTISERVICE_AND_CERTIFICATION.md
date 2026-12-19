@@ -1,0 +1,98 @@
+# DocuMind — Architecture cible multiservices, socles métiers et certification
+
+## Principes non négociables
+
+- DocuMind reste le nom du produit.
+- Le tenant reste la frontière de sécurité ultime. Un service est un périmètre fonctionnel interne à un tenant, jamais un tenant secondaire.
+- Aucun tenant existant ne reçoit de service, socle, rôle ou donnée métier automatiquement.
+- Les évolutions de schéma sont additives. Aucune migration ne supprime ou ne réécrit des données métier existantes.
+- Les composants GED existants (documents, métadonnées, objets métier, workflows, groupes, permissions, pipeline Celery et signature utilisateur) sont réutilisés.
+- Les installations de socles sont explicites, versionnées, idempotentes, auditées et réversibles dans la mesure où aucune donnée métier n'a été créée sur leur base.
+
+## Modèle de portée
+
+1. Tenant : client SaaS et frontière RLS.
+2. Service : unité organisationnelle/fonctionnelle d'un tenant.
+3. Service membership : association explicite d'un utilisateur à un service. L'appartenance active au tenant reste obligatoire.
+4. Socle : définition versionnée installable dans un service.
+5. Installation : instance d'un socle pour un service, avec version catalogue, configuration locale et empreinte de la définition installée.
+
+Les documents, dossiers, types, objets métier et workflows doivent pouvoir être globaux au tenant ou associés à un service. Un document tenant-global est visible selon les règles tenant existantes; un document de service est accessible aux membres autorisés du service et aux administrateurs habilités. Les contrôles doivent être appliqués dans les services métier, les requêtes de recherche, les téléchargements, les relations, les exports, les workers et les politiques RLS. Masquer un élément dans l'interface ne constitue jamais une autorisation.
+
+## Compatibilité des tenants existants
+
+- service_id nullable pour les ressources migrées; NULL signifie tenant-global et conserve le comportement actuel.
+- Pas de backfill automatique vers un service.
+- Les utilisateurs sans affectation service conservent les droits tenant existants tant que l'administrateur n'a pas activé explicitement le mode de cloisonnement des services.
+- L'activation du cloisonnement est une action administrative distincte, confirmée et auditée.
+- Les jobs asynchrones reçoivent un contexte de portée explicite et ne déduisent jamais un service à partir de données client non fiables.
+
+## Socles catalogue
+
+Le catalogue global est immuable pour les clients. Une installation copie les définitions vers les ressources tenant/service en utilisant les designers existants. Les personnalisations sont enregistrées comme overrides locaux et ne modifient jamais le catalogue.
+
+Socles initiaux :
+- administration-finance-pme
+- cabinet-comptable
+- transit-transport
+- rh-paie-formation
+- ged-generique
+
+Chaque manifeste décrit : profils, groupes, classes documentaires, objets métier de référence, propriétés, listes de valeurs, relations, workflows, permissions et tableaux de bord. Les identifiants techniques sont stables et namespacés. Aucun compte utilisateur, fournisseur, client, salarié, facture ou autre donnée réelle/fictive n'est créé par l'installation.
+
+## Moteur d'installation
+
+États : pending, planning, applying, completed, completed_with_warnings, failed, rolling_back, rolled_back.
+
+Étapes :
+1. Valider le manifeste et ses dépendances.
+2. Calculer le plan (create / reuse / update-compatible / conflict / skip).
+3. Présenter les conflits et demander une décision explicite pour les éléments incompatibles.
+4. Acquérir un verrou par service et socle.
+5. Appliquer les changements par lots avec clés d'idempotence.
+6. Journaliser chaque ressource, sa provenance, son identifiant et son empreinte.
+7. Marquer l'installation comme terminée seulement après validation.
+8. En cas d'échec, reprendre depuis le dernier checkpoint; ne jamais supprimer les personnalisations.
+
+Les suppressions de ressources installées ne sont pas automatiques. Une désinstallation désactive ou détache uniquement les ressources non utilisées et exige une prévisualisation.
+
+## Certification documentaire
+
+La certification est distincte de la signature électronique utilisateur existante.
+
+- Le document original est conservé sans modification.
+- Une copie de diffusion certifiée est produite par le pipeline documentaire.
+- Calcul SHA-256 du binaire source et d'une représentation canonique des métadonnées.
+- Cachet système via ECDSA P-256 ou RSA-PSS; clé privée dans Azure Key Vault ou HSM équivalent. Aucune clé privée dans PostgreSQL, le dépôt ou les variables en clair.
+- Le QR code discret est positionné par défaut en bas à droite, 22 × 22 mm, marge de 10 mm; paramètres configurables par tenant/service/type.
+- Le QR contient uniquement une URL HTTPS avec un identifiant aléatoire non prédictible. Aucun nom, email, identifiant métier ou métadonnée sensible n'est encodé dans le QR.
+- La page de vérification affiche un statut cryptographique et documentaire, et uniquement les métadonnées autorisées.
+- Statuts minimum : authentic, invalid_signature, document_modified, metadata_modified, revoked, superseded, not_found, verification_unavailable.
+- Une nouvelle version documentaire invalide la certification de la version précédente pour l'usage courant, sans effacer son historique.
+- Révocation motivée et auditée.
+- Le QR et le cachet technique ne sont pas présentés comme une signature électronique qualifiée. Toute revendication de niveau juridique doit être évaluée séparément.
+
+## Sécurité
+
+- RLS FORCE sur toutes les nouvelles tables.
+- Clés étrangères composites tenant_id + parent_id pour empêcher les références inter-tenant.
+- Contrôles d'autorisation au niveau service et objet, y compris les routes de téléchargement et de vérification.
+- Les identifiants de service fournis par le client sont toujours validés contre le tenant actif.
+- Les secrets et opérations cryptographiques sont gérés côté serveur.
+- Les logs ne contiennent ni contenu documentaire ni secrets.
+- Tests négatifs obligatoires : tenant différent, service différent, membre retiré, document global, ressource désactivée, clé révoquée.
+
+## Séquence de livraison
+
+1. Finaliser et tester la fondation service et permissions.
+2. Ajouter le scope aux documents/dossiers et sécuriser les chemins d'accès.
+3. Étendre le scope aux types, objets métier, workflows, vues et connecteurs.
+4. Livrer le catalogue et les modèles d'installation.
+5. Livrer le moteur idempotent et les écrans de prévisualisation/conflits.
+6. Livrer les cinq socles.
+7. Livrer le service de certification, les clés, le pipeline PDF et la page publique de vérification.
+8. Ajouter les tableaux de bord, observabilité, tests de charge, sécurité et guides d'exploitation.
+
+## Critères de sortie
+
+Une phase n'est déclarée terminée qu'après : migration testée sur copie de base, tests unitaires/API/RLS, tests de non-régression, documentation des permissions, preuve de reprise après échec et revue des changements de schéma. Les tests non exécutés doivent rester explicitement signalés.
