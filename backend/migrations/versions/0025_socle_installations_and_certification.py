@@ -29,9 +29,9 @@ def _rls(table: str) -> None:
 def upgrade() -> None:
     installation_status = postgresql.ENUM(
         "pending", "planning", "applying", "completed", "completed_with_warnings",
-        "failed", "rolling_back", "rolled_back", name="socle_installation_status"
+        "failed", "rolling_back", "rolled_back", name="socle_installation_status", create_type=False
     )
-    installation_status.create(op.get_bind(), checkfirst=True)
+    postgresql.ENUM("pending", "planning", "applying", "completed", "completed_with_warnings", "failed", "rolling_back", "rolled_back", name="socle_installation_status").create(op.get_bind(), checkfirst=True)
 
     op.create_table(
         "socle_installations",
@@ -53,6 +53,7 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["tenant_id", "service_id"], ["tenant_services.tenant_id", "tenant_services.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("tenant_id", "service_id", "socle_code", name="uq_socle_installations_scope_code"),
+        sa.UniqueConstraint("tenant_id", "id", name="uq_socle_installations_tenant_id_id"),
     )
     op.create_index("ix_socle_installations_tenant_id", "socle_installations", ["tenant_id"])
     op.create_index("ix_socle_installations_tenant_status", "socle_installations", ["tenant_id", "status"])
@@ -73,13 +74,15 @@ def upgrade() -> None:
         sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
         sa.Column("tenant_id", sa.UUID(), nullable=False),
         sa.ForeignKeyConstraint(["tenant_id"], ["tenants.id"], ondelete="CASCADE"),
-        sa.ForeignKeyConstraint(["installation_id"], ["socle_installations.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["tenant_id", "installation_id"], ["socle_installations.tenant_id", "socle_installations.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("tenant_id", "installation_id", "resource_key", name="uq_socle_installation_items_resource"),
     )
     op.create_index("ix_socle_installation_items_tenant_id", "socle_installation_items", ["tenant_id"])
     op.create_index("ix_socle_installation_items_installation", "socle_installation_items", ["tenant_id", "installation_id"])
     _rls("socle_installation_items")
+
+    op.create_unique_constraint("uq_documents_tenant_id_id", "documents", ["tenant_id", "id"])
 
     op.create_table(
         "document_certifications",
@@ -101,7 +104,7 @@ def upgrade() -> None:
         sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
         sa.Column("tenant_id", sa.UUID(), nullable=False),
         sa.ForeignKeyConstraint(["tenant_id"], ["tenants.id"], ondelete="CASCADE"),
-        sa.ForeignKeyConstraint(["document_id"], ["documents.id"], ondelete="RESTRICT"),
+        sa.ForeignKeyConstraint(["tenant_id", "document_id"], ["documents.tenant_id", "documents.id"], ondelete="RESTRICT"),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("verification_id", name="uq_document_certifications_verification_id"),
     )
@@ -115,4 +118,5 @@ def downgrade() -> None:
     for table in ("document_certifications", "socle_installation_items", "socle_installations"):
         op.execute(f"DROP POLICY IF EXISTS tenant_isolation ON {table}")
         op.drop_table(table)
+    op.drop_constraint("uq_documents_tenant_id_id", "documents", type_="unique")
     postgresql.ENUM(name="socle_installation_status").drop(op.get_bind(), checkfirst=True)
