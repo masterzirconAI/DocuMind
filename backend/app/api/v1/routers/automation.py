@@ -42,8 +42,6 @@ def catalogue(p: Principal = Depends(require(ADMIN))) -> dict[str, Any]:
 
 @router.get("/rules")
 def list_rules(p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
-    from app.security.service_scope import visible_in_service
-
     rows = db.scalars(select(EventRule).where(
         EventRule.tenant_id == p.tenant_id,
         EventRule.service_id.is_(None) if p.service_id is None else
