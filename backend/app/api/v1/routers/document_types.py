@@ -32,10 +32,12 @@ def _out(db: Session, dt: DocumentType) -> DocumentTypeOut:
 
 @router.get("", response_model=list[DocumentTypeOut])
 def list_types(p: Principal = Depends(require("document_type:read")), db: Session = Depends(get_db)) -> list:
-    return [_out(db, t) for t in db.scalars(select(DocumentType).where(DocumentType.tenant_id == p.tenant_id,
-                                                DocumentType.service_id.is_(None) if p.service_id is None else
-                                                (DocumentType.service_id.is_(None) | (DocumentType.service_id == p.service_id)))
-                                            .order_by(DocumentType.name))]
+    from app.security.service_scope import visible_in_service
+
+    return [_out(db, t) for t in db.scalars(
+        select(DocumentType).where(DocumentType.tenant_id == p.tenant_id, visible_in_service(db, DocumentType))
+        .order_by(DocumentType.name)
+    )]
 
 
 @router.get("/{type_id}", response_model=DocumentTypeOut)
