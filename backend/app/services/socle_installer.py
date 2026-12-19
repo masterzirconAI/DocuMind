@@ -18,6 +18,8 @@ from app.core.errors import Conflict, ValidationFailed
 from app.models import (
     DocumentType,
     Group,
+    MetadataDataType,
+    MetadataDefinition,
     ObjectType,
     Role,
     SocleInstallation,
@@ -43,6 +45,43 @@ def load_manifest(code: str) -> tuple[dict[str, Any], str]:
     if manifest.get("id") != code or not manifest.get("version"):
         raise ValidationFailed("Socle manifest identity/version is invalid", code="invalid_manifest")
     return manifest, hashlib.sha256(raw).hexdigest()
+
+
+def _configured_fields(item: dict[str, Any]) -> list[dict[str, Any]] | None:
+    properties = item.get("properties", [])
+    definitions = item.get("field_definitions", {})
+    if not properties or not isinstance(definitions, dict) or set(properties) != set(definitions):
+        return None
+    result = []
+    for position, technical_name in enumerate(properties):
+        definition = definitions[technical_name]
+        if not isinstance(definition, dict):
+            return None
+        try:
+            data_type = MetadataDataType(definition["data_type"])
+        except (KeyError, ValueError):
+            return None
+        allowed_values = definition.get("allowed_values")
+        if data_type in (MetadataDataType.dropdown, MetadataDataType.multi_select) and not allowed_values:
+            return None
+        result.append({
+            "technical_name": technical_name,
+            "display_name": definition.get("display_name") or technical_name.replace("_", " ").title(),
+            "description": definition.get("description"),
+            "data_type": data_type,
+            "required": bool(definition.get("required", False)),
+            "default_value": definition.get("default_value"),
+            "validation_rules": definition.get("validation_rules", {}),
+            "allowed_values": allowed_values,
+            "searchable": bool(definition.get("searchable", True)),
+            "visible": bool(definition.get("visible", True)),
+            "ai_extraction_enabled": bool(definition.get("ai_extraction_enabled", True)),
+            "extraction_prompt": definition.get("extraction_prompt"),
+            "sensitive": bool(definition.get("sensitive", False)),
+            "requires_human_validation": bool(definition.get("requires_human_validation", False)),
+            "position": position,
+        })
+    return result
 
 
 def _existing(db: Session, model, tenant_id, code: str):
@@ -166,21 +205,29 @@ def install(db: Session, tenant_id, service_id, code: str, *, overrides: dict | 
         for item in manifest.get(key, []):
             row = _existing(db, model, tenant_id, item["code"])
             if row is None:
+                fields = _configured_fields(item)
                 if kind == "document_type":
-                    row = DocumentType(tenant_id=tenant_id, service_id=service_id, code=item["code"],
-                                       name=item["label"], description=f"Provisionné par le socle {code}.",
-                                       classification_hints="Métadonnées à configurer : " + ", ".join(item.get("properties", [])),
-                                       is_active=False)
+                    row = DocumentType(
+                        tenant_id=tenant_id, service_id=service_id, code=item["code"], name=item["label"],
+                        description=f"Provisionné par le socle {code}.",
+                        classification_hints=None if fields else
+                            "Métadonnées à configurer : " + ", ".join(item.get("properties", [])),
+                        is_active=fields is not None,
+                    )
                 else:
-                    row = ObjectType(tenant_id=tenant_id, service_id=service_id, code=item["code"],
-                                     name=item["label"], description=f"Provisionné par le socle {code}; champs à configurer.",
-                                     is_active=False)
+                    row = ObjectType(
+                        tenant_id=tenant_id, service_id=service_id, code=item["code"], name=item["label"],
+                        description=f"Provisionné par le socle {code}.", is_active=fields is not None,
+                    )
+                if fields is not None:
+                    for field_data in fields:
+                        row.fields.append(MetadataDefinition(tenant_id=tenant_id, **field_data))
                 db.add(row)
                 db.flush()
-                action = "created_needs_schema"
+                action = "created" if fields is not None else "created_needs_schema"
             else:
                 action = "reused"
-            if item.get("properties"):
+            if item.get("properties") and _configured_fields(item) is None:
                 warnings.append(f"{kind}:{item['code']}: metadata schema needs explicit data types and validation rules")
             record(f"{kind}:{item['code']}", kind, row.id, action, item)
 
