@@ -30,6 +30,7 @@ RESOURCES: dict[str, list[str]] = {
     # Non-document business objects (suppliers, customers, projects…) and their designer.
     "object_type": ["create", "read", "update", "delete"],
     "business_object": ["create", "read", "update", "delete"],
+    "service": ["create", "read", "update", "delete", "manage_members"],
 }
 
 ALL_PERMISSIONS: list[str] = [f"{r}:{a}" for r, actions in RESOURCES.items() for a in actions]
@@ -48,7 +49,7 @@ SYSTEM_ROLES: dict[str, dict[str, object]] = {
         "permissions": sorted(
             set(_READ)
             | {"user:read", "user:create", "user:update", "group:read", "group:update", "role:read"}
-            | {"document_view:administer", "business_object:create", "business_object:update"}
+            | {"document_view:administer", "business_object:create", "business_object:update", "service:read", "service:manage_members"}
             | {"report:create", "report:share", "report:administer"}
             | {f"document:{a}" for a in RESOURCES["document"]}
             | {f"folder:{a}" for a in RESOURCES["folder"]}
