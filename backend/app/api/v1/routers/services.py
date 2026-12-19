@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import Conflict, ValidationFailed
 from app.database.session import get_db
-from app.models import MembershipStatus, TenantService, TenantServiceMember, UserTenant
+from app.models import (BusinessObject, DocumentType, MembershipStatus, ObjectType, ServiceResourceShare,\n                        TenantService, TenantServiceMember, UserTenant)
 from app.repositories.base import get_owned
 from app.security.context import Principal, require
 
@@ -173,3 +173,56 @@ def delete_service(
     p.audit(db, "service.deactivated", resource_type="tenant_service", resource_id=service.id)
     db.commit()
     return {"message": "Service deactivated"}
+
+
+
+class ServiceResourceShareIn(BaseModel):
+    resource_kind: str = Field(pattern=r"^(document_type|object_type|business_object)$")
+    resource_id: uuid.UUID
+
+
+@router.post("/{service_id}/shares", status_code=201)
+def share_reference_resource(service_id: uuid.UUID, body: ServiceResourceShareIn,
+                             p: Principal = Depends(require("service:update")),
+                             db: Session = Depends(get_db)) -> dict:
+    target = get_owned(db, TenantService, p.tenant_id, service_id, label="Service")
+    model = {"document_type": DocumentType, "object_type": ObjectType,
+             "business_object": BusinessObject}[body.resource_kind]
+    source = db.scalar(select(model).where(model.tenant_id == p.tenant_id, model.id == body.resource_id))
+    if source is None or source.service_id is None:
+        raise ValidationFailed("Only an existing service-owned reference can be shared", code="invalid_share")
+    if source.service_id == target.id:
+        raise ValidationFailed("A resource is already visible in its owning service", code="invalid_share")
+    existing = db.scalar(select(ServiceResourceShare).where(
+        ServiceResourceShare.tenant_id == p.tenant_id, ServiceResourceShare.service_id == target.id,
+        ServiceResourceShare.resource_kind == body.resource_kind,
+        ServiceResourceShare.resource_id == body.resource_id,
+    ))
+    if existing is None:
+        existing = ServiceResourceShare(tenant_id=p.tenant_id, service_id=target.id,
+                                        resource_kind=body.resource_kind, resource_id=body.resource_id,
+                                        created_by=p.user.id)
+        db.add(existing)
+        db.flush()
+    p.audit(db, "service.resource_shared", resource_type=body.resource_kind, resource_id=body.resource_id,
+            details={"target_service_id": str(target.id)})
+    return {"id": str(existing.id), "service_id": str(target.id), "resource_kind": body.resource_kind,
+            "resource_id": str(body.resource_id)}
+
+
+@router.delete("/{service_id}/shares/{share_id}")
+def revoke_reference_share(service_id: uuid.UUID, share_id: uuid.UUID,
+                           p: Principal = Depends(require("service:update")),
+                           db: Session = Depends(get_db)) -> dict:
+    get_owned(db, TenantService, p.tenant_id, service_id, label="Service")
+    row = db.scalar(select(ServiceResourceShare).where(
+        ServiceResourceShare.tenant_id == p.tenant_id, ServiceResourceShare.service_id == service_id,
+        ServiceResourceShare.id == share_id,
+    ))
+    if row is None:
+        from app.core.errors import NotFound
+        raise NotFound("Service share not found")
+    db.delete(row)
+    p.audit(db, "service.resource_share_revoked", resource_type=row.resource_kind, resource_id=row.resource_id,
+            details={"target_service_id": str(service_id)})
+    return {"revoked": True}
