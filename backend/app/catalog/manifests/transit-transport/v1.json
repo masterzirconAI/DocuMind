@@ -1,0 +1,200 @@
+{
+  "id": "transit-transport",
+  "version": "1.0.0",
+  "name": "Transit et Transport",
+  "description": "Gestion documentaire des opérations de transit, transport et douane.",
+  "dependencies": [
+    "ged-generique@^1.0.0"
+  ],
+  "roles": [
+    {
+      "code": "transit_manager",
+      "label": "Responsable transit"
+    },
+    {
+      "code": "operations_agent",
+      "label": "Agent d'exploitation"
+    },
+    {
+      "code": "customs_agent",
+      "label": "Déclarant douane"
+    },
+    {
+      "code": "billing_agent",
+      "label": "Facturation"
+    },
+    {
+      "code": "operations_reader",
+      "label": "Consultation opérations"
+    }
+  ],
+  "groups": [
+    "operations",
+    "customs",
+    "billing",
+    "claims"
+  ],
+  "document_types": [
+    {
+      "code": "transport_order",
+      "label": "Ordre de transport",
+      "properties": [
+        "shipment_ref",
+        "shipper_ref",
+        "consignee_ref",
+        "origin",
+        "destination",
+        "planned_date"
+      ]
+    },
+    {
+      "code": "bill_of_lading",
+      "label": "Connaissement",
+      "properties": [
+        "shipment_ref",
+        "bl_number",
+        "vessel",
+        "voyage",
+        "port_of_loading",
+        "port_of_discharge"
+      ]
+    },
+    {
+      "code": "customs_declaration",
+      "label": "Déclaration douanière",
+      "properties": [
+        "shipment_ref",
+        "declaration_number",
+        "customs_office",
+        "declaration_date",
+        "customs_status"
+      ]
+    },
+    {
+      "code": "delivery_note",
+      "label": "Bon de livraison",
+      "properties": [
+        "shipment_ref",
+        "delivery_date",
+        "recipient_ref",
+        "proof_of_delivery_status"
+      ]
+    },
+    {
+      "code": "freight_invoice",
+      "label": "Facture transport",
+      "properties": [
+        "shipment_ref",
+        "carrier_ref",
+        "invoice_number",
+        "currency",
+        "gross_amount"
+      ]
+    },
+    {
+      "code": "claim_file",
+      "label": "Dossier litige",
+      "properties": [
+        "shipment_ref",
+        "claim_type",
+        "opened_at",
+        "claim_status"
+      ]
+    }
+  ],
+  "object_types": [
+    {
+      "code": "shipment",
+      "label": "Expédition",
+      "properties": [
+        "shipment_ref",
+        "mode",
+        "origin",
+        "destination",
+        "status"
+      ]
+    },
+    {
+      "code": "carrier",
+      "label": "Transporteur",
+      "properties": [
+        "carrier_code",
+        "legal_name",
+        "country"
+      ]
+    },
+    {
+      "code": "port",
+      "label": "Port",
+      "properties": [
+        "unlocode",
+        "name",
+        "country"
+      ]
+    },
+    {
+      "code": "customs_office",
+      "label": "Bureau de douane",
+      "properties": [
+        "office_code",
+        "name",
+        "country"
+      ]
+    },
+    {
+      "code": "customer",
+      "label": "Donneur d'ordre",
+      "properties": [
+        "customer_code",
+        "legal_name",
+        "country"
+      ]
+    }
+  ],
+  "value_lists": [
+    "transport_mode",
+    "shipment_status",
+    "customs_status",
+    "incoterm",
+    "claim_type",
+    "claim_status",
+    "document_origin"
+  ],
+  "relations": [
+    "document_shipment",
+    "shipment_carrier",
+    "shipment_customer",
+    "shipment_port_origin",
+    "shipment_port_destination"
+  ],
+  "workflows": [
+    {
+      "code": "shipment_file_validation",
+      "trigger": "document.created",
+      "steps": [
+        "operations_check",
+        "customs_check",
+        "release"
+      ]
+    },
+    {
+      "code": "claim_processing",
+      "trigger": "manual",
+      "steps": [
+        "claim_registration",
+        "evidence_review",
+        "resolution_approval"
+      ]
+    }
+  ],
+  "dashboards": [
+    "shipment_tracking",
+    "customs_pending",
+    "delivery_exceptions",
+    "freight_billing"
+  ],
+  "security_notes": [
+    "Les documents douaniers peuvent contenir des informations commerciales confidentielles.",
+    "Aucune expédition ni partie prenante n'est créée."
+  ]
+}
