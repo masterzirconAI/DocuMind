@@ -43,7 +43,9 @@ def _type_out(db: Session, t: ObjectType) -> ObjectTypeOut:
 
 @router.get("/object-types", response_model=list[ObjectTypeOut])
 def list_types(p: Principal = Depends(require("object_type:read")), db: Session = Depends(get_db)) -> list:
-    return [_type_out(db, t) for t in db.scalars(select(ObjectType).where(ObjectType.tenant_id == p.tenant_id)
+    return [_type_out(db, t) for t in db.scalars(select(ObjectType).where(ObjectType.tenant_id == p.tenant_id,
+                                                     ObjectType.service_id.is_(None) if p.service_id is None else
+                                                     (ObjectType.service_id.is_(None) | (ObjectType.service_id == p.service_id)))
                                                  .order_by(ObjectType.name))]
 
 
@@ -53,7 +55,7 @@ def create_type(body: ObjectTypeIn, p: Principal = Depends(require("object_type:
     schema_designer.validate_fields(db, p.tenant_id, body.fields)
     if object_service.object_type_by_code(db, p.tenant_id, body.code):
         raise Conflict("An object type with this code already exists")
-    t = ObjectType(tenant_id=p.tenant_id, **body.model_dump(exclude={"fields"}))
+    t = ObjectType(tenant_id=p.tenant_id, service_id=p.service_id, **body.model_dump(exclude={"fields"}))
     db.add(t)
     db.flush()
     for pos, f in enumerate(body.fields):
