@@ -99,3 +99,44 @@ La certification est distincte de la signature électronique utilisateur existan
 ## Critères de sortie
 
 Une phase n'est déclarée terminée qu'après : migration testée sur copie de base, tests unitaires/API/RLS, tests de non-régression, documentation des permissions, preuve de reprise après échec et revue des changements de schéma. Les tests non exécutés doivent rester explicitement signalés.
+
+
+## Implémentation disponible sur la branche multiservice
+
+Cette section décrit le code actuellement présent; elle ne remplace pas les critères de sortie ci-dessus.
+
+### Référentiels et portée de service
+- Les types documentaires, types d'objets, objets métier et règles d'automatisation peuvent être globaux au tenant ou appartenir à un service.
+- Les documents, dossiers et définitions de workflows restent visibles globalement ou dans leur service propriétaire.
+- Les ressources de référence (types documentaires, types d'objets et objets métier) peuvent être partagées explicitement vers un service cible via les API `POST /services/{service_id}/shares` et `DELETE /services/{service_id}/shares/{share_id}`.
+- La visibilité des objets partagés est appliquée aux recherches, listes et accès unitaires. Les comptes d'usage sont filtrés par service et par ACL documentaire.
+- Le contexte navigateur `X-Service-ID` est autorisé par CORS, puis validé contre le tenant et l'affectation de l'utilisateur.
+
+### Celery
+- Le pipeline documentaire restaure `db.info["service_id"]` après rechargement du document dans chaque session worker.
+- Le worker de réindexation restaure le même contexte.
+- Les déclencheurs automatiques de workflows et les règles d'automatisation ne sélectionnent que les règles globales ou celles du service du document.
+- Les tâches de workflow et leurs compteurs sont filtrés par service et par ACL du document.
+
+### Moteur de socles — périmètre actuel
+- Catalogue embarqué dans `backend/app/catalog/manifests`, disponible dans l'image backend.
+- API de catalogue, prévisualisation et installation par service.
+- Installation transactionnelle et idempotente des rôles et groupes; création de types documentaires et d'objets désactivés tant que leurs schémas de propriétés ne sont pas explicitement définis.
+- Détection des conflits de codes et des dépendances de socles; journalisation des ressources dans `socle_installation_items`.
+- Les propriétés des manifests, listes de valeurs, relations, workflows exécutables, dashboards et permissions de rôles sont signalés comme configuration à compléter. Aucun utilisateur, client, fournisseur ou document métier n'est créé. Les overrides sont conservés mais pas appliqués automatiquement.
+- Une installation avec ces éléments incomplets est marquée `completed_with_warnings`, jamais comme entièrement prête à l'exploitation.
+
+### Certification — code et prérequis d'exploitation
+- API d'émission, de téléchargement, de vérification publique et de révocation.
+- Le PDF source est conservé; le PDF certifié est une copie séparée, avec QR 22 × 22 mm à 10 mm du bord inférieur/droit.
+- SHA-256 du PDF source et de la représentation canonique des métadonnées; cachet ECDSA ES256 via Azure Key Vault; identifiant aléatoire; vérification de l'intégrité de la source, des métadonnées, de la copie certifiée et de la signature.
+- La route frontend publique `/verify/{verificationId}` affiche le résultat sans exposer de métadonnées en cas d'échec.
+- Variables requises : `DOCUMIND_CERTIFICATION_KEY_VAULT_URL`, `DOCUMIND_CERTIFICATION_KEY_NAME`, et `DOCUMIND_CERTIFICATION_PUBLIC_BASE_URL` (HTTPS). `DOCUMIND_CERTIFICATION_KEY_VERSION` est facultative.
+- La clé doit être une clé EC P-256 dans Key Vault et l'identité managée/application doit avoir les droits de signature et vérification. Sans ces ressources/configurations, l'émission ne peut pas fonctionner en production.
+- Cette fonction est un cachet système d'intégrité et ne constitue pas une signature électronique qualifiée.
+
+### Limites restant à lever avant production
+- Enrichir les manifests avec des définitions de propriétés complètes (type, validations, valeurs autorisées, sensibilité) et installer ces définitions via les designers existants.
+- Implémenter les listes de valeurs, relations et dashboards du catalogue; appliquer les mappings de permissions des rôles après validation explicite.
+- Étendre et tester le contexte service aux connecteurs, exports, rapports, vues et tous les chemins secondaires non couverts par cette tranche.
+- Exécuter migrations, Ruff, pytest, tests RLS et tests de non-régression sur le dernier SHA. La CI interrompue par des pushes successifs ne constitue pas une validation.
