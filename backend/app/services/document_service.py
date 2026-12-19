@@ -76,9 +76,14 @@ def upload_document(
     inspected = inspect_upload(stream, filename)
     try:
         _check_storage_quota(db, tenant_id, inspected.size)
+        service_id = db.info.get("service_id")
+        duplicate_scope = Document.service_id.is_(None) if service_id is None else or_(
+            Document.service_id.is_(None), Document.service_id == service_id
+        )
         duplicate = db.scalar(
             select(Document).where(Document.tenant_id == tenant_id, Document.sha256 == inspected.sha256,
-                                   Document.deleted_at.is_(None)).order_by(Document.created_at).limit(1)
+                                   Document.deleted_at.is_(None), duplicate_scope)
+            .order_by(Document.created_at).limit(1)
         )
         if duplicate is not None:
             from app.services.ai_service import get_setting
