@@ -41,3 +41,17 @@ describe("api client", () => {
     expect((fetchMock.mock.calls[0][1]!.headers as Headers).get("X-Service-ID")).toBeNull();
   });
 });
+
+describe("silent refresh", () => {
+  afterEach(() => vi.restoreAllMocks());
+  it("retries once when another tab already rotated the refresh token", async () => {
+    const { refreshSession } = await import("@/api/client");
+    const ok = { access_token: "new", expires_in: 900, user: {}, tenant: null, tenants: [], permissions: [], platform_capabilities: [] };
+    const fetchMock = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: { code: "refresh_superseded" } }), { status: 401 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(ok), { status: 200 }));
+    const s = await refreshSession();
+    expect(s?.access_token).toBe("new");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});

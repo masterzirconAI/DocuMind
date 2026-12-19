@@ -82,8 +82,10 @@ Dépôt : https://github.com/masterzirconAI/DocuMind (branches `main`, `dev`) �
 
 ## Tests
 
+- Correctifs trouvés par les tests de bout en bout : dépendance `packaging` manquante (le dépôt de documents aurait échoué dans l'image Docker) ; déconnexion de toutes les sessions lors de deux rafraîchissements simultanés.
+
 - Backend : **121/121** sur PostgreSQL réel (dont multiservices, partages liés au service, certification, signature, aperçus, streaming)
-- Frontend : **18** tests unitaires (Vitest) et **7 parcours Playwright** exécutés en CI sur la pile complète (connexion, langue, documents, signature externe, services, mobile)
+- Frontend : **19** tests unitaires (Vitest) et **7 parcours Playwright** exécutés en CI sur la pile complète (connexion, langue, documents, signature externe, services, mobile)
 - Ancien total backend (v0.9) : 103/103 (workflows, partage, intégrations, Pilote, licences/support, matrice d'accès & Victor, nommage, designer & règles, reporting, motifs/relances/demandes/e-mail, collaboration & logs)
 - Ancien total backend : 27/27 (`pytest`) sur PostgreSQL réel — dont 7 tests d'isolation inter-tenant (lecture, écriture, RLS sans filtre applicatif, en-tête forgé, audit immuable).
 - `tsc` strict sans erreur, build de production OK.
@@ -123,6 +125,7 @@ Dépôt : https://github.com/masterzirconAI/DocuMind (branches `main`, `dev`) �
 - **ADR-014** Colonne vectorielle sans dimension fixe + `embedding_model` par passage : chaque organisation choisit son modèle ; un changement de modèle impose une réindexation.
 - **ADR-015** Signature (consentement d'une personne, eIDAS SES) et certification (cachet de l'organisation via Key Vault) sont deux mécanismes distincts, présentés ensemble dans l'onglet « Signature » de la visionneuse.
 - **ADR-016** Le contexte de service est explicite (en-tête `X-Service-ID` contrôlé : service actif et utilisateur affecté) ; sans en-tête, seul l'espace commun est visible. Les partages publics mémorisent leur service et n'exposent jamais davantage.
+- **ADR-018** Rotation des jetons de rafraîchissement avec délai de grâce de 30 s : une réutilisation immédiate (deux onglets, rechargement) est refusée sans déconnexion ; au-delà, elle est traitée comme un vol et révoque toutes les sessions.
 - **ADR-017** Traduction : le texte français sert de clé, l'anglais retombe sur le français si une entrée manque ; changer de langue recharge la page.
 - **ADR-009** Sur Supabase, schéma `smartged` non exposé à PostgREST et rôle `smartged_app` NOBYPASSRLS ; `postgres` réservé aux migrations.
 

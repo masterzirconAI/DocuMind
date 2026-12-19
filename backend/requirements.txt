@@ -9,6 +9,7 @@ email-validator==2.3.0
 PyJWT==2.15.0
 argon2-cffi==25.1.0
 python-multipart==0.0.32
+packaging==26.3  # needed by kombu's Redis transport (not declared as its dependency)
 celery==5.6.3
 redis==8.1.0
 pypdf==6.17.0

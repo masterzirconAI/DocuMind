@@ -24,8 +24,17 @@ let refreshing: Promise<Session | null> | null = null;
 
 export async function refreshSession(): Promise<Session | null> {
   if (!refreshing) {
-    refreshing = fetch(`${API_BASE}/auth/refresh`, { method: "POST", credentials: "include" })
-      .then(async (r) => (r.ok ? ((await r.json()) as Session) : null))
+    const attempt = () => fetch(`${API_BASE}/auth/refresh`, { method: "POST", credentials: "include" });
+    refreshing = attempt()
+      .then(async (r) => {
+        if (r.ok) return (await r.json()) as Session;
+        // Another tab (or a request cut by a reload) rotated the token a moment ago: the new cookie is in the jar.
+        const code = (await r.json().catch(() => ({})))?.error?.code;
+        if (code !== "refresh_superseded") return null;
+        await new Promise((res) => setTimeout(res, 400));
+        const again = await attempt();
+        return again.ok ? ((await again.json()) as Session) : null;
+      })
       .catch(() => null)
       .then((s) => {
         useSessionStore.getState().setSession(s);

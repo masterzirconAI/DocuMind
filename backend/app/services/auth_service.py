@@ -94,12 +94,19 @@ def _issue(db: Session, user: User, tenant: Tenant | None, ip: str | None, user_
     return IssuedTokens(access_token=access, refresh_token=token, session=session, user=user, tenant=tenant)
 
 
+REFRESH_REUSE_GRACE = timedelta(seconds=30)
+
+
 def refresh(db: Session, *, refresh_token: str, ip: str | None, user_agent: str | None) -> IssuedTokens:
     """Rotate a refresh token. Re-use of a revoked token revokes all of the user's sessions."""
     session = db.scalar(select(UserSession).where(UserSession.token_hash == sha256_hex(refresh_token)))
     if session is None:
         raise Unauthorized("Invalid refresh token", code="invalid_refresh")
     now = datetime.now(UTC)
+    if session.revoked_at is not None and now - session.revoked_at < REFRESH_REUSE_GRACE:
+        # Benign race: two tabs refreshing together, or a reload that dropped the rotated cookie. The browser
+        # already holds (or is receiving) the newer token: refuse this one without punishing the user.
+        raise Unauthorized("Refresh token already rotated", code="refresh_superseded")
     if session.revoked_at is not None:
         # Token replay → likely theft: kill every active session of this user.
         for s in db.scalars(select(UserSession).where(UserSession.user_id == session.user_id,

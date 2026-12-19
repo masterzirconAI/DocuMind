@@ -24,10 +24,29 @@ def test_refresh_rotation_and_reuse_detection(client: TestClient, two_tenants: d
     r = client.post("/api/v1/auth/refresh")
     assert r.status_code == 200
     new_token = r.json()["access_token"]
-    # Replaying the old (rotated) refresh token revokes every session.
+    new_cookie = client.cookies.get("documind_refresh")
+    # A concurrent reuse right after rotation (two tabs, a reload) is refused without logging the user out.
     client.cookies.set("documind_refresh", old_cookie, path="/api/v1/auth")
-    assert client.post("/api/v1/auth/refresh").status_code == 401
+    r = client.post("/api/v1/auth/refresh")
+    assert r.status_code == 401 and r.json()["error"]["code"] == "refresh_superseded"
+    assert client.get("/api/v1/auth/me", headers=auth(new_token)).status_code == 200
+    # Past the grace period, replaying the old (rotated) refresh token is treated as theft: every session dies.
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import update
+
+    from app.database.session import session_scope
+    from app.models import UserSession
+    from app.security.crypto import sha256_hex
+
+    with session_scope(bypass_rls=True) as db:
+        db.execute(update(UserSession).where(UserSession.token_hash == sha256_hex(old_cookie))
+                   .values(revoked_at=datetime.now(UTC) - timedelta(minutes=5)))
+    r = client.post("/api/v1/auth/refresh")
+    assert r.status_code == 401 and r.json()["error"]["code"] == "refresh_reuse"
     assert client.get("/api/v1/auth/me", headers=auth(new_token)).status_code == 401
+    client.cookies.set("documind_refresh", new_cookie, path="/api/v1/auth")
+    assert client.post("/api/v1/auth/refresh").status_code == 401
 
 
 def test_logout_revokes_access_token(client: TestClient, two_tenants: dict) -> None:
