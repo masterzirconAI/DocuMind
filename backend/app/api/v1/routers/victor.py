@@ -64,3 +64,59 @@ def ask(body: AskIn, p: Principal = Depends(require("ai_assistant:read")), db: S
     db.commit()
     db.refresh(conv)
     return {"conversation": lina_service.conversation_out(conv), "message": lina_service.message_out(reply)}
+
+
+@router.post("/ask/stream", dependencies=[Depends(require_module("victor"))])
+def ask_stream(body: AskIn, p: Principal = Depends(require("ai_assistant:read")), db: Session = Depends(get_db)) -> Any:
+    """Victor's actions arrive as they happen (server-sent events: meta, thinking, step…, done | error)."""
+    from types import SimpleNamespace
+
+    from fastapi.responses import StreamingResponse
+
+    from app.api.v1.routers.lina import sse
+    from app.database.session import session_scope
+    from app.security import doc_access
+    from app.services import audit_service
+
+    if ai_service.active_provider(db, p.tenant_id) is None:
+        raise Conflict("Victor needs an AI provider: configure one in Administration → Intelligence IA",
+                       code="ai_not_configured")
+    if body.conversation_id:
+        conv_id = lina_service.get_conversation(db, p.tenant_id, p.user.id, body.conversation_id).id
+    else:
+        conv = LinaConversation(tenant_id=p.tenant_id, user_id=p.user.id, title="Nouvelle conversation", scope=VICTOR)
+        db.add(conv)
+        db.flush()
+        conv_id = conv.id
+    db.commit()
+    # the generator runs after the request session: carry only plain values (never ORM objects)
+    principal = SimpleNamespace(tenant_id=p.tenant_id, permissions=set(p.permissions),
+                                user=SimpleNamespace(id=p.user.id, full_name=p.user.full_name, email=p.user.email))
+    scope = doc_access.current(db)
+
+    def events():  # type: ignore[no-untyped-def]
+        yield sse("meta", {"conversation_id": str(conv_id)})
+        try:
+            with session_scope(tenant_id=principal.tenant_id) as s:
+                doc_access.set_scope(s, scope)
+                conversation = s.get(LinaConversation, conv_id)
+                reply = None
+                for kind, payload in victor_service.ask_iter(s, principal, conversation, body.message):
+                    if kind == "thinking":
+                        yield sse("thinking", {"step": payload})
+                    elif kind == "step":
+                        yield sse("step", payload)
+                    else:
+                        reply = payload
+                audit_service.record(s, action="victor.asked", tenant_id=principal.tenant_id, actor_user_id=principal.user.id,
+                                     actor_email=principal.user.email, resource_type="assistant_conversation",
+                                     resource_id=conv_id, details={"actions": [a["tool"] for a in reply.meta.get("actions", [])],
+                                                                   "streamed": True})
+                s.flush()
+                out = {"conversation": lina_service.conversation_out(conversation), "message": lina_service.message_out(reply)}
+            yield sse("done", out)
+        except AIProviderError as exc:
+            yield sse("error", {"message": f"The AI provider did not answer: {exc}"})
+
+    return StreamingResponse(events(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})

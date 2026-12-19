@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from collections.abc import Iterator
 from datetime import date, datetime
 from typing import Any
 
@@ -146,7 +147,8 @@ def _summary(result: dict[str, Any]) -> str:
     return ai_service.neutralise(json.dumps(result, ensure_ascii=False, default=str), 6000)
 
 
-def ask(db: Session, principal: Any, conv: LinaConversation, text: str) -> LinaMessage:
+def ask_iter(db: Session, principal: Any, conv: LinaConversation, text: str) -> Iterator[tuple[str, Any]]:
+    """Plan → act loop. Yields ("thinking", step), ("step", action) as they happen, then ("done", reply)."""
     tenant_id = principal.tenant_id
     db.add(LinaMessage(tenant_id=tenant_id, conversation_id=conv.id, role="user", content=text, citations=[], meta={}))
     db.flush()
@@ -159,11 +161,13 @@ def ask(db: Session, principal: Any, conv: LinaConversation, text: str) -> LinaM
     observations = ""
     message = ""
     credits = 0
+    n_messages = len(conv.messages)
     for step in range(MAX_STEPS):
+        yield "thinking", step
         user_block = (f"{context}\n<resultats>\n{observations or '(aucun)'}\n</resultats>\n\n"
                       f"Demande : {ai_service.neutralise(text, 2000)}")
         result = ai_service.run_prompt(db, tenant_id, prompt_code="victor_planner", feature="victor", user_id=principal.user.id,
-                                       idempotency_key=f"victor:{conv.id}:{len(conv.messages)}:{step}",
+                                       idempotency_key=f"victor:{conv.id}:{n_messages}:{step}",
                                        variables={"context": user_block})
         credits += result.credits or 0
         data = result.data or {}
@@ -173,12 +177,14 @@ def ask(db: Session, principal: Any, conv: LinaConversation, text: str) -> LinaM
             break
         try:
             output = run_tool(db, principal, str(tool), data.get("args") or {})
-            actions.append({"tool": tool, "args": data.get("args") or {}, "result": output})
+            action = {"tool": tool, "args": data.get("args") or {}, "result": output}
             observations += f"\n[{tool}] {_summary(output)}"
         except (ValidationFailed, Forbidden, ValueError) as exc:
             err = getattr(exc, "message", str(exc))
-            actions.append({"tool": tool, "args": data.get("args") or {}, "error": err})
+            action = {"tool": tool, "args": data.get("args") or {}, "error": err}
             observations += f"\n[{tool}] ERREUR : {err}"
+        actions.append(action)
+        yield "step", action
     reply = LinaMessage(tenant_id=tenant_id, conversation_id=conv.id, role="assistant",
                         content=message or "Je n'ai pas pu traiter la demande.", citations=[],
                         meta={"assistant": "victor", "actions": actions, "credits": credits})
@@ -186,6 +192,15 @@ def ask(db: Session, principal: Any, conv: LinaConversation, text: str) -> LinaM
     if conv.title == "Nouvelle conversation":
         conv.title = text[:120]
     db.flush()
+    yield "done", reply
+
+
+def ask(db: Session, principal: Any, conv: LinaConversation, text: str) -> LinaMessage:
+    reply = None
+    for kind, payload in ask_iter(db, principal, conv, text):
+        if kind == "done":
+            reply = payload
+    assert reply is not None
     return reply
 
 

@@ -44,7 +44,8 @@ def _history(conv: LinaConversation, turns: int = 4) -> str:
     return "\n".join(f"{'Utilisateur' if m.role == 'user' else 'Lina'} : {m.content[:600]}" for m in msgs)
 
 
-def ask(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, conv: LinaConversation, question: str) -> LinaMessage:
+def prepare(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, conv: LinaConversation, question: str) -> dict[str, Any]:
+    """Stores the question and retrieves the sources the user is allowed to see."""
     question = question.strip()
     history = _history(conv)
     user_msg = LinaMessage(tenant_id=tenant_id, conversation_id=conv.id, role="user", content=question,
@@ -68,30 +69,40 @@ def ask(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, conv: LinaConvers
     meta: dict[str, Any] = {"semantic": retrieval.semantic, "sources_found": len(sources)}
     if retrieval.detail:
         meta["semantic_detail"] = retrieval.detail[:300]
-    if not sources:
-        answer, citations = NOTHING_FOUND, []
-        meta["insufficient"] = True
-    else:
-        result = ai_service.run_prompt(
-            db, tenant_id, prompt_code="lina_answer", feature="lina", idempotency_key=key, user_id=user_id,
-            variables={"question": ai_service.neutralise(question, 2000), "history": ai_service.neutralise(history, 3000),
-                       "sources": ai_service.neutralise("\n\n".join(blocks), 30_000), "language": "français"})
-        data = result.data or {}
-        answer = str(data.get("answer") or result.text or "").strip()
-        answer = _MARK.sub(lambda m: m.group(0) if m.group(1) in sources else "", answer)
-        cited = [c for c in data.get("citations") or [] if isinstance(c, str) and c in sources]
-        cited += [m for m in _MARK.findall(answer) if m in sources and m not in cited]
-        citations = [sources[c] for c in dict.fromkeys(cited)]
-        meta.update(model=result.completion.model, credits=result.credits, insufficient=bool(data.get("insufficient")),
-                    parsed=result.data is not None)
+    variables = {"question": ai_service.neutralise(question, 2000), "history": ai_service.neutralise(history, 3000),
+                 "sources": ai_service.neutralise("\n\n".join(blocks), 30_000), "language": "français"}
+    return {"question": question, "key": key, "sources": sources, "meta": meta, "variables": variables}
+
+
+def finalize(db: Session, tenant_id: uuid.UUID, conv: LinaConversation, question: str, answer: str,
+             sources: dict[str, dict[str, Any]], meta: dict[str, Any], cited: list[str] | None = None) -> LinaMessage:
+    """Keeps only citations that point to real sources, stores the answer."""
+    answer = _MARK.sub(lambda m: m.group(0) if m.group(1) in sources else "", answer or "").strip()
+    refs = [c for c in (cited or []) if c in sources]
+    refs += [m for m in _MARK.findall(answer) if m in sources and m not in refs]
     reply = LinaMessage(tenant_id=tenant_id, conversation_id=conv.id, role="assistant", content=answer or NOTHING_FOUND,
-                        citations=citations, meta=meta)
+                        citations=[sources[c] for c in dict.fromkeys(refs)], meta=meta)
     db.add(reply)
     if conv.title == "Nouvelle conversation":
         conv.title = question[:120]
     conv.updated_at = datetime.now(UTC)
     db.flush()
     return reply
+
+
+def ask(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, conv: LinaConversation, question: str) -> LinaMessage:
+    ctx = prepare(db, tenant_id, user_id, conv, question)
+    sources, meta = ctx["sources"], ctx["meta"]
+    if not sources:
+        meta["insufficient"] = True
+        return finalize(db, tenant_id, conv, ctx["question"], NOTHING_FOUND, sources, meta)
+    result = ai_service.run_prompt(db, tenant_id, prompt_code="lina_answer", feature="lina", idempotency_key=ctx["key"],
+                                   user_id=user_id, variables=ctx["variables"])
+    data = result.data or {}
+    meta.update(model=result.completion.model, credits=result.credits, insufficient=bool(data.get("insufficient")),
+                parsed=result.data is not None)
+    cited = [c for c in data.get("citations") or [] if isinstance(c, str)]
+    return finalize(db, tenant_id, conv, ctx["question"], str(data.get("answer") or result.text or ""), sources, meta, cited)
 
 
 def message_out(m: LinaMessage) -> dict[str, Any]:

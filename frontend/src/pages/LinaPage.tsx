@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUp, Bot, FileText, MessageSquarePlus, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { api } from "@/api/client";
+import { api, streamEvents } from "@/api/client";
 import { useDocument, useFolders } from "@/hooks/queries";
 import { useCan } from "@/stores/session";
 import type { LinaCitation, LinaConversation, LinaMessage, LinaStatus } from "@/types/api";
@@ -65,17 +65,33 @@ export default function LinaPage() {
     setMessages((m) => [...m, optimistic]);
     try {
       const scope = activeId ? undefined : scopedDoc ? { document_ids: [scopedDoc] } : folderId ? { folder_id: folderId } : undefined;
-      const r = await api<{ conversation: LinaConversation; message: LinaMessage }>("/lina/ask", {
-        method: "POST", body: { question: q, conversation_id: activeId, scope },
+      // the answer is displayed progressively; sources are known before the first word
+      const liveId = `live-${Date.now()}`;
+      let sources: LinaCitation[] = [];
+      let final: { conversation: LinaConversation; message: LinaMessage } | null = null;
+      let failure: string | null = null;
+      await streamEvents("/lina/ask/stream", { question: q, conversation_id: activeId, scope }, (event, data) => {
+        if (event === "meta") {
+          sources = data.sources ?? [];
+          setMessages((m) => [...m, { id: liveId, role: "assistant", content: "", citations: sources, meta: { streaming: true, sources_found: sources.length }, created_at: new Date().toISOString() }]);
+        } else if (event === "delta") {
+          setMessages((m) => m.map((x) => (x.id === liveId ? { ...x, content: x.content + data.text } : x)));
+        } else if (event === "done") {
+          final = data;
+        } else if (event === "error") {
+          failure = data.message;
+        }
       });
-      setMessages((m) => [...m, r.message]);
+      if (failure) throw new Error(failure);
+      const r = final as unknown as { conversation: LinaConversation; message: LinaMessage };
+      setMessages((m) => [...m.filter((x) => x.id !== liveId), r.message]);
       if (!activeId) {
         setActiveId(r.conversation.id);
         setParams({ c: r.conversation.id }, { replace: true });
       }
       qc.invalidateQueries({ queryKey: ["lina-conversations"] });
     } catch (e) {
-      setMessages((m) => m.filter((x) => x.id !== optimistic.id));
+      setMessages((m) => m.filter((x) => x.id !== optimistic.id && !x.id.startsWith("live-")));
       setQuestion(q);
       toast.error((e as Error).message);
     } finally {
@@ -193,6 +209,20 @@ function MessageView({ m }: { m: LinaMessage }) {
     return <div className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-sm bg-primary px-4 py-2.5 text-sm text-primary-foreground">{m.content}</div>;
   const byRef = new Map(m.citations.map((c) => [c.ref, c]));
   const parts = m.content.split(/(\[S\d{1,2}\])/g);
+  if (m.meta.streaming) {
+    return (
+      <div className="text-sm leading-relaxed">
+        {parts.map((part, i) => {
+          const ref = part.match(/^\[(S\d{1,2})\]$/)?.[1];
+          return ref && byRef.has(ref)
+            ? <span key={i} className="mx-0.5 inline-flex -translate-y-0.5 rounded bg-primary/10 px-1 text-[10px] font-semibold text-primary">{ref.slice(1)}</span>
+            : <span key={i} className="whitespace-pre-wrap">{part}</span>;
+        })}
+        <span className="ml-0.5 inline-block h-4 w-1.5 animate-pulse rounded-sm bg-primary/60 align-middle" aria-label="Lina écrit…" />
+        {!m.content && <span className="ml-2 text-xs text-muted-foreground">Lina lit {m.meta.sources_found} passage(s)…</span>}
+      </div>
+    );
+  }
   return (
     <div className="space-y-3">
       <div className="text-sm leading-relaxed">

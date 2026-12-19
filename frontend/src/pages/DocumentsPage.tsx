@@ -44,7 +44,7 @@ export default function DocumentsPage() {
   const [mailIds, setMailIds] = useState<string[] | null>(null);
   const defaultApplied = useRef(false);
 
-  useEffect(() => setSearch(filters.q ?? ""), [filters.q]);
+  useEffect(() => { setSearch(filters.q ?? ""); }, [filters.q]);
 
   // Open the user's (or the organisation's) default view when arriving without explicit filters.
   useEffect(() => {

@@ -8,6 +8,7 @@ errors are surfaced immediately.
 from __future__ import annotations
 
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 import httpx
@@ -199,3 +200,100 @@ def embed(cfg: ProviderConfig, texts: list[str]) -> Embeddings:
     if len(vectors) != len(texts):
         raise AIProviderError("Embeddings response does not match the number of inputs")
     return Embeddings(vectors=vectors, input_tokens=tokens, latency_ms=latency, model=str(data.get("model") or cfg.model))
+
+
+# ------------------------------------------------------------------ streaming (server-sent events from the provider)
+def _stream_request(cfg: ProviderConfig, system: str, user: str) -> tuple[str, dict, dict]:
+    url, headers, body = _request(cfg, system, user, json_mode=False)
+    if cfg.kind in ("openai", "openai_compatible", "azure_openai"):
+        body["stream"] = True
+        body["stream_options"] = {"include_usage": True}
+    elif cfg.kind == "anthropic":
+        body["stream"] = True
+    elif cfg.kind == "gemini":
+        url = url.replace(":generateContent", ":streamGenerateContent") + ("&" if "?" in url else "?") + "alt=sse"
+    return url, headers, body
+
+
+def _stream_delta(cfg: ProviderConfig, event: dict, usage: dict) -> str:
+    """Extract the text delta of one SSE event and accumulate usage."""
+    if cfg.kind in ("openai", "openai_compatible", "azure_openai"):
+        if event.get("usage"):
+            usage["in"] = int(event["usage"].get("prompt_tokens", 0))
+            usage["out"] = int(event["usage"].get("completion_tokens", 0))
+        if event.get("model"):
+            usage["model"] = event["model"]
+        choices = event.get("choices") or []
+        return (choices[0].get("delta") or {}).get("content") or "" if choices else ""
+    if cfg.kind == "anthropic":
+        t = event.get("type")
+        if t == "message_start":
+            msg = event.get("message") or {}
+            usage["in"] = int((msg.get("usage") or {}).get("input_tokens", 0))
+            usage["model"] = msg.get("model", cfg.model)
+        elif t == "message_delta":
+            usage["out"] = int((event.get("usage") or {}).get("output_tokens", 0))
+        elif t == "content_block_delta" and (event.get("delta") or {}).get("type") == "text_delta":
+            return event["delta"].get("text", "")
+        elif t == "error":
+            raise AIProviderError(f"anthropic stream error: {(event.get('error') or {}).get('message', '')}")
+        return ""
+    if cfg.kind == "gemini":
+        meta = event.get("usageMetadata") or {}
+        if meta:
+            usage["in"] = int(meta.get("promptTokenCount", usage.get("in", 0)))
+            usage["out"] = int(meta.get("candidatesTokenCount", usage.get("out", 0)))
+        if event.get("modelVersion"):
+            usage["model"] = event["modelVersion"]
+        cands = event.get("candidates") or []
+        parts = ((cands[0].get("content") or {}).get("parts") or []) if cands else []
+        return "".join(p.get("text", "") for p in parts)
+    return ""
+
+
+def stream(cfg: ProviderConfig, system: str, user: str, holder: dict) -> Iterator[str]:
+    """Yield text deltas; ``holder['completion']`` receives the final Completion (text + usage).
+    Providers that answer with a plain JSON body instead of SSE are handled transparently (single delta)."""
+    import json as _json
+
+    url, headers, body = _stream_request(cfg, system, user)
+    usage: dict = {"in": 0, "out": 0, "model": cfg.model}
+    parts: list[str] = []
+    started = time.perf_counter()
+    try:
+        with httpx.Client(timeout=cfg.timeout_seconds, transport=transport) as client:
+            with client.stream("POST", url, headers={**headers, "content-type": "application/json",
+                                                     "accept": "text/event-stream"}, json=body) as resp:
+                if resp.status_code >= 400:
+                    resp.read()
+                    raise AIProviderError(f"{cfg.kind} HTTP {resp.status_code}: {resp.text[:300]}",
+                                          retryable=resp.status_code in (408, 409, 429) or resp.status_code >= 500,
+                                          status=resp.status_code)
+                if "text/event-stream" not in resp.headers.get("content-type", ""):
+                    resp.read()
+                    text, tin, tout, model = _parse(cfg, resp.json())
+                    holder["completion"] = Completion(text=text, input_tokens=tin, output_tokens=tout,
+                                                      latency_ms=int((time.perf_counter() - started) * 1000), model=model)
+                    if text:
+                        yield text
+                    return
+                for line in resp.iter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    data = line[5:].strip()
+                    if not data or data == "[DONE]":
+                        continue
+                    try:
+                        event = _json.loads(data)
+                    except ValueError:
+                        continue
+                    delta = _stream_delta(cfg, event, usage)
+                    if delta:
+                        parts.append(delta)
+                        yield delta
+    except httpx.TimeoutException as exc:
+        raise AIProviderError("Provider timeout", retryable=True) from exc
+    except httpx.HTTPError as exc:
+        raise AIProviderError(f"Network error: {exc}", retryable=True) from exc
+    holder["completion"] = Completion(text="".join(parts), input_tokens=usage["in"], output_tokens=usage["out"],
+                                      latency_ms=int((time.perf_counter() - started) * 1000), model=usage["model"])

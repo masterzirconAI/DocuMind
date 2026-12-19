@@ -108,25 +108,90 @@ def delete_conversation(conversation_id: uuid.UUID, p: Principal = Depends(requi
     return Message(message="Conversation deleted")
 
 
-@router.post("/lina/ask", dependencies=[Depends(require_module("lina"))])
-def ask(body: AskIn, p: Principal = Depends(require("ai_assistant:read", "document:read")),
-        db: Session = Depends(get_db)) -> dict[str, Any]:
+def _conversation(db: Session, p: Principal, body: Any) -> LinaConversation:
     if ai_service.active_provider(db, p.tenant_id) is None:
         raise Conflict("Lina needs an AI provider: configure one in Administration → Intelligence IA",
                        code="ai_not_configured")
     if body.conversation_id:
-        conv = lina_service.get_conversation(db, p.tenant_id, p.user.id, body.conversation_id)
-    else:
-        scope: dict[str, Any] = {}
-        if body.scope:
-            for doc_id in body.scope.document_ids:
-                get_owned(db, Document, p.tenant_id, doc_id, label="Document")
-            if body.scope.folder_id:
-                get_owned(db, Folder, p.tenant_id, body.scope.folder_id, label="Folder")
-            scope = {k: v for k, v in body.scope.model_dump(mode="json").items() if v}
-        conv = LinaConversation(tenant_id=p.tenant_id, user_id=p.user.id, title="Nouvelle conversation", scope=scope)
-        db.add(conv)
-        db.flush()
+        return lina_service.get_conversation(db, p.tenant_id, p.user.id, body.conversation_id)
+    scope: dict[str, Any] = {}
+    if body.scope:
+        for doc_id in body.scope.document_ids:
+            get_owned(db, Document, p.tenant_id, doc_id, label="Document")
+        if body.scope.folder_id:
+            get_owned(db, Folder, p.tenant_id, body.scope.folder_id, label="Folder")
+        scope = {k: v for k, v in body.scope.model_dump(mode="json").items() if v}
+    conv = LinaConversation(tenant_id=p.tenant_id, user_id=p.user.id, title="Nouvelle conversation", scope=scope)
+    db.add(conv)
+    db.flush()
+    return conv
+
+
+def sse(event: str, data: Any) -> str:
+    import json
+
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False, default=str)}\n\n"
+
+
+@router.post("/lina/ask/stream", dependencies=[Depends(require_module("lina"))])
+def ask_stream(body: AskIn, p: Principal = Depends(require("ai_assistant:read", "document:read")),
+               db: Session = Depends(get_db)) -> Any:
+    """Same as /lina/ask, but the answer arrives progressively (server-sent events: meta, delta…, done | error)."""
+    from fastapi.responses import StreamingResponse
+
+    from app.database.session import session_scope
+    from app.services.ai_service import AINotConfigured
+
+    conv = _conversation(db, p, body)
+    ctx = lina_service.prepare(db, p.tenant_id, p.user.id, conv, body.question)
+    prepared = None
+    if ctx["sources"]:
+        try:
+            prepared = ai_service.prepare_stream(db, p.tenant_id, prompt_code="lina_answer_stream", variables=ctx["variables"])
+        except AINotConfigured as exc:
+            raise Conflict(str(exc), code="ai_not_configured") from exc
+    db.commit()
+    tenant_id, user_id, conv_id = p.tenant_id, p.user.id, conv.id
+    public_sources = list(ctx["sources"].values())
+
+    def events():  # type: ignore[no-untyped-def]
+        yield sse("meta", {"conversation_id": str(conv_id), "sources": public_sources})
+        parts: list[str] = []
+        error = None
+        if prepared is not None:
+            try:
+                for delta in prepared.iter():
+                    parts.append(delta)
+                    yield sse("delta", {"text": delta})
+            except AIProviderError as exc:
+                error = str(exc)
+        with session_scope(tenant_id=tenant_id) as s:
+            conversation = s.get(LinaConversation, conv_id)
+            meta = dict(ctx["meta"])
+            if prepared is None:
+                meta["insufficient"] = True
+                answer = lina_service.NOTHING_FOUND
+            else:
+                meta["streamed"] = True
+                meta["credits"] = prepared.finish(s, tenant_id=tenant_id, key=ctx["key"], feature="lina", user_id=user_id)
+                if prepared.completion:
+                    meta["model"] = prepared.completion.model
+                answer = "".join(parts) if not error else ("".join(parts) + "\n\n[Réponse interrompue]" if parts else "")
+            if error and not parts:
+                yield sse("error", {"message": f"The AI provider did not answer: {error}"})
+                return
+            reply = lina_service.finalize(s, tenant_id, conversation, ctx["question"], answer, ctx["sources"], meta)
+            out = {"conversation": lina_service.conversation_out(conversation), "message": lina_service.message_out(reply)}
+        yield sse("done", out)
+
+    return StreamingResponse(events(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@router.post("/lina/ask", dependencies=[Depends(require_module("lina"))])
+def ask(body: AskIn, p: Principal = Depends(require("ai_assistant:read", "document:read")),
+        db: Session = Depends(get_db)) -> dict[str, Any]:
+    conv = _conversation(db, p, body)
     from app.core.errors import QuotaExceeded
     from app.services.ai_service import AINotConfigured
 

@@ -477,7 +477,7 @@ export interface SearchResponse { query: string; semantic: string; semantic_deta
 export interface LinaCitation { ref: string; document_id: UUID; title: string; page_from: number | null; page_to: number | null; excerpt: string; match: string }
 export interface LinaMessage {
   id: UUID; role: "user" | "assistant"; content: string; citations: LinaCitation[];
-  meta: { semantic?: string; sources_found?: number; insufficient?: boolean; model?: string; credits?: number; pending?: boolean };
+  meta: { semantic?: string; sources_found?: number; insufficient?: boolean; model?: string; credits?: number; pending?: boolean; streaming?: boolean; streamed?: boolean };
   created_at: string;
 }
 export interface LinaConversation { id: UUID; title: string; scope: { document_ids?: UUID[]; folder_id?: UUID }; created_at: string; updated_at: string; messages?: LinaMessage[] }

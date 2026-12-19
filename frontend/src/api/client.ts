@@ -99,3 +99,29 @@ export async function downloadFile(path: string, filename: string, query?: Recor
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+/** POST and read a server-sent event stream (auth, silent refresh and errors handled like `api`). */
+export async function streamEvents(path: string, body: unknown, onEvent: (event: string, data: any) => void, signal?: AbortSignal): Promise<void> {
+  const res = await api<Response>(path, { method: "POST", body, raw: true, signal, headers: { Accept: "text/event-stream" } });
+  if (!res.body) throw new ApiError(500, "no_stream", "Flux indisponible");
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let cut: number;
+    while ((cut = buffer.indexOf("\n\n")) >= 0) {
+      const block = buffer.slice(0, cut);
+      buffer = buffer.slice(cut + 2);
+      let event = "message";
+      const data: string[] = [];
+      for (const line of block.split("\n")) {
+        if (line.startsWith("event:")) event = line.slice(6).trim();
+        else if (line.startsWith("data:")) data.push(line.slice(5).trimStart());
+      }
+      if (data.length) onEvent(event, JSON.parse(data.join("\n")));
+    }
+  }
+}

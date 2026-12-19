@@ -10,6 +10,7 @@ import json
 import math
 import re
 import uuid
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -93,7 +94,7 @@ def ensure_default_prompts(db: Session) -> None:
         prompt.versions.append(AIPromptVersion(
             tenant_id=None, version=1, status=PromptStatus.published, system_prompt=spec["system_prompt"],
             user_template=spec["user_template"], variables=spec["variables"], published_at=datetime.now(UTC),
-            notes="Version plateforme initiale"))
+            output_format=spec.get("output_format", "json"), notes="Version plateforme initiale"))
         db.add(prompt)
     db.flush()
 
@@ -236,3 +237,66 @@ def validate_prompt_template(system: str, user: str) -> list[str]:
     if "sources" in names and "<documents>" not in user:
         raise ValidationFailed("{{sources}} must stay inside <documents>…</documents> delimiters")
     return names
+
+
+# ------------------------------------------------------------------ streaming
+class PreparedStream:
+    """Prompt rendered and provider settings resolved while the request's session is open.
+    Streaming touches no database; usage is recorded afterwards with ``finish`` in a fresh session."""
+
+    def __init__(self, chain: list[tuple[uuid.UUID, str, ProviderConfig]], system: str, user: str,
+                 version_id: uuid.UUID) -> None:
+        self.chain, self.system, self.user, self.version_id = chain, system, user, version_id
+        self.completion: Completion | None = None
+        self.used: tuple[uuid.UUID, str] | None = None
+        self.errors: list[tuple[uuid.UUID, str, str]] = []
+
+    def iter(self) -> Iterator[str]:
+        from app.ai.providers import stream
+
+        for provider_id, model, cfg in self.chain:
+            holder: dict[str, Any] = {}
+            started = False
+            try:
+                for delta in stream(cfg, self.system, self.user, holder):
+                    started = True
+                    yield delta
+                self.completion, self.used = holder["completion"], (provider_id, model)
+                return
+            except AIProviderError as exc:
+                self.errors.append((provider_id, model, str(exc)))
+                if started:  # never switch provider in the middle of an answer
+                    raise
+        raise AIProviderError(self.errors[-1][2] if self.errors else "No provider")
+
+    def finish(self, db: Session, *, tenant_id: uuid.UUID, key: str, feature: str, user_id: uuid.UUID | None) -> int:
+        version = db.get(AIPromptVersion, self.version_id)
+        for provider_id, model, error in self.errors:
+            prov = db.get(AIProvider, provider_id)
+            if prov is not None:
+                record_usage(db, tenant_id=tenant_id, key=f"{key}:{provider_id}:error", feature=feature, provider=prov,
+                             model=model, prompt=version, document_id=None, user_id=user_id, completion=None, error=error)
+        if self.completion is None or self.used is None:
+            return 0
+        prov = db.get(AIProvider, self.used[0])
+        if prov is None:
+            return 0
+        _, credits = record_usage(db, tenant_id=tenant_id, key=f"{key}:{prov.id}", feature=feature, provider=prov,
+                                  model=self.used[1], prompt=version, document_id=None, user_id=user_id,
+                                  completion=self.completion, error=None)
+        return credits
+
+
+def prepare_stream(db: Session, tenant_id: uuid.UUID, *, prompt_code: str, variables: dict[str, Any]) -> PreparedStream:
+    provider = active_provider(db, tenant_id)
+    if provider is None:
+        raise AINotConfigured("No active AI provider configured for this organisation")
+    check_quota(db, tenant_id)
+    version = resolve_prompt(db, tenant_id, prompt_code)
+    model = version.model or provider.default_model
+    chain = [(provider.id, model, provider_config(provider, model))]
+    if provider.fallback_provider_id:
+        fb = active_provider(db, tenant_id, provider.fallback_provider_id)
+        if fb is not None and fb.id != provider.id:
+            chain.append((fb.id, fb.default_model, provider_config(fb, fb.default_model)))
+    return PreparedStream(chain, render(version.system_prompt, variables), render(version.user_template, variables), version.id)

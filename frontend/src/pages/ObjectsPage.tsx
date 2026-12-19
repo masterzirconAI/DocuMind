@@ -33,7 +33,7 @@ export default function ObjectsPage() {
   const type = types.find((t) => t.id === typeId);
   const { data, isLoading } = useObjects({ object_type_id: typeId || undefined, q: q || undefined, status: status || undefined, page, page_size: 25 }, !!typeId);
 
-  useEffect(() => setSelected(null), [typeId]);
+  useEffect(() => { setSelected(null); }, [typeId]);
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["objects"] });
     qc.invalidateQueries({ queryKey: ["object-types"] });

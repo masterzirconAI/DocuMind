@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUp, BarChart3, Filter, MessageSquarePlus, Search, Sparkles } from "lucide-react";
 import { toast } from "sonner";
-import { api } from "@/api/client";
+import { api, streamEvents } from "@/api/client";
 import { cn, timeAgo } from "@/utils/format";
 import { Button, Card, Spinner } from "@/components/ui/primitives";
 
@@ -46,12 +46,13 @@ export default function VictorPage() {
   const [messages, setMessages] = useState<Msg[]>([]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [phase, setPhase] = useState<string | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!active) return setMessages([]);
     api<Conv>(`/victor/conversations/${active}`).then((c) => setMessages(c.messages ?? [])).catch(() => setActive(null));
   }, [active]);
-  useEffect(() => bottom.current?.scrollIntoView({ behavior: "smooth" }), [messages.length]);
+  useEffect(() => { bottom.current?.scrollIntoView({ behavior: "smooth" }); }, [messages.length]);
 
   const send = async (q = text) => {
     if (!q.trim() || busy) return;
@@ -59,17 +60,31 @@ export default function VictorPage() {
     setText("");
     const tmp: Msg = { id: `t${Date.now()}`, role: "user", content: q, meta: {}, created_at: new Date().toISOString() };
     setMessages((m) => [...m, tmp]);
+    const liveId = `live${Date.now()}`;
     try {
-      const r = await api<{ conversation: Conv; message: Msg }>("/victor/ask", { method: "POST", body: { message: q, conversation_id: active } });
-      setMessages((m) => [...m, r.message]);
+      let final: { conversation: Conv; message: Msg } | null = null;
+      let failure: string | null = null;
+      setMessages((m) => [...m, { id: liveId, role: "assistant", content: "", meta: { actions: [] }, created_at: new Date().toISOString() }]);
+      await streamEvents("/victor/ask/stream", { message: q, conversation_id: active }, (event, data) => {
+        if (event === "thinking") setPhase(data.step === 0 ? "Victor analyse votre demande…" : "Victor poursuit…");
+        else if (event === "step") {
+          setPhase(null);
+          setMessages((m) => m.map((x) => (x.id === liveId ? { ...x, meta: { actions: [...(x.meta.actions ?? []), data] } } : x)));
+        } else if (event === "done") final = data;
+        else if (event === "error") failure = data.message;
+      });
+      if (failure) throw new Error(failure);
+      const r = final as unknown as { conversation: Conv; message: Msg };
+      setMessages((m) => [...m.filter((x) => x.id !== liveId), r.message]);
       if (!active) setActive(r.conversation.id);
       qc.invalidateQueries({ queryKey: ["victor-convs"] });
     } catch (e) {
-      setMessages((m) => m.filter((x) => x.id !== tmp.id));
+      setMessages((m) => m.filter((x) => x.id !== tmp.id && x.id !== liveId));
       setText(q);
       toast.error((e as Error).message);
     } finally {
       setBusy(false);
+      setPhase(null);
     }
   };
 
@@ -99,11 +114,11 @@ export default function VictorPage() {
           {messages.map((m) => (
             <div key={m.id} className={cn("flex", m.role === "user" ? "justify-end" : "justify-start")}>
               <div className={cn("max-w-[85%] space-y-2 rounded-xl px-4 py-2.5 text-sm", m.role === "user" ? "bg-primary text-primary-foreground" : "bg-muted/60")}>
-                <div className="whitespace-pre-wrap">{m.content}</div>
+                {m.content && <div className="whitespace-pre-wrap">{m.content}</div>}
                 {(m.meta.actions ?? []).map((a, i) => <ActionCard key={i} a={a} />)}
               </div>
             </div>))}
-          {busy && <div className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Victor travaille…</div>}
+          {busy && <div className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> {phase ?? "Victor travaille…"}</div>}
           <div ref={bottom} />
         </div>
         <form className="flex gap-2 border-t p-3" onSubmit={(e) => { e.preventDefault(); send(); }}>
