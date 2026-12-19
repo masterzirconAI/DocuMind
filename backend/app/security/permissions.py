@@ -31,6 +31,8 @@ RESOURCES: dict[str, list[str]] = {
     "object_type": ["create", "read", "update", "delete"],
     "business_object": ["create", "read", "update", "delete"],
     "service": ["create", "read", "update", "delete", "manage_members"],
+    # Projects: read = the projects one is a member of; administer = every project of the organisation.
+    "project": ["create", "read", "update", "delete", "administer"],
 }
 
 ALL_PERMISSIONS: list[str] = [f"{r}:{a}" for r, actions in RESOURCES.items() for a in actions]
@@ -50,7 +52,7 @@ SYSTEM_ROLES: dict[str, dict[str, object]] = {
             set(_READ)
             | {"user:read", "user:create", "user:update", "group:read", "group:update", "role:read"}
             | {"document_view:administer", "business_object:create", "business_object:update", "service:read", "service:manage_members"}
-            | {"report:create", "report:share", "report:administer"}
+            | {"report:create", "report:share", "report:administer", "project:create", "project:update", "project:administer"}
             | {f"document:{a}" for a in RESOURCES["document"]}
             | {f"folder:{a}" for a in RESOURCES["folder"]}
             | {"metadata:update", "metadata:validate"}
@@ -81,7 +83,7 @@ SYSTEM_ROLES: dict[str, dict[str, object]] = {
         "permissions": sorted(
             set(_READ)
             | {"document:create", "document:update", "document:download", "folder:create", "metadata:update",
-               "business_object:create", "report:create", "report:share"}
+               "business_object:create", "report:create", "report:share", "project:create", "project:update"}
         ),
     },
     "read_only": {

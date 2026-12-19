@@ -118,6 +118,16 @@ DEFAULT_PROMPTS: list[dict] = [
         ),
     },
     {
+        "code": "agent_runtime",
+        "name": "Agents IA spécialisés — moteur",
+        "category": "Assistant",
+        "description": "Gabarit d'exécution des agents spécialisés : le prompt système vient de la fiche de l'agent.",
+        "variables": ["agent_system", "context"],
+        "system_prompt": "{{agent_system}}",
+        "user_template": "{{context}}",
+        "output_format": "json",
+    },
+    {
         "code": "victor_planner",
         "name": "Victor — orchestrateur",
         "category": "Assistant",

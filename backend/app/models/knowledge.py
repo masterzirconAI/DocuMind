@@ -49,6 +49,8 @@ class LinaConversation(UUIDPk, Timestamps, TenantScoped, Base):
                                                nullable=False)
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     scope: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)  # {document_ids, folder_id}
+    agent_id: Mapped[uuid.UUID | None] = mapped_column(  # set for conversations with a specialised agent
+        UUID(as_uuid=True), ForeignKey("ai_agents.id", ondelete="CASCADE"), index=True)
 
     messages: Mapped[list[LinaMessage]] = relationship(
         back_populates="conversation", cascade="all, delete-orphan", order_by="LinaMessage.created_at")

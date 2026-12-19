@@ -1,5 +1,6 @@
 """Import every model so Alembic and the mapper registry see the full schema."""
 
+from app.models.agents import AIAgent
 from app.models.ai import (
     AIModelPrice,
     AIPrompt,
@@ -50,6 +51,17 @@ from app.models.integrations import ApiKey, Connector, ConnectorItem, WebhookDel
 from app.models.knowledge import DocumentChunk, LinaConversation, LinaMessage
 from app.models.objects import BusinessObject, DocumentObjectLink, ObjectStatus, ObjectType
 from app.models.organization import ServiceResourceShare, TenantService, TenantServiceMember
+from app.models.projects import (
+    Project,
+    ProjectDailyNote,
+    ProjectMember,
+    ProjectMilestone,
+    ProjectRisk,
+    ProjectSprint,
+    ProjectTask,
+    ProjectTaskDependency,
+    ResourceAssignment,
+)
 from app.models.reporting import Report  # noqa: E402
 from app.models.sharing import ExternalShare, ExternalShareAccess
 from app.models.signature import SignatureRequest, SignatureSigner
@@ -75,6 +87,8 @@ from app.models.workflow import (
 )
 
 __all__ = [
+    "AIAgent", "Project", "ProjectDailyNote", "ProjectMember", "ProjectMilestone", "ProjectRisk", "ProjectSprint",
+    "ProjectTask", "ProjectTaskDependency", "ResourceAssignment",
     "SignatureRequest", "SignatureSigner", "TenantService", "TenantServiceMember", "ServiceResourceShare", "DocumentCertification",
     "InstallationStatus", "SocleInstallation", "SocleInstallationItem",
     "Invoice",
