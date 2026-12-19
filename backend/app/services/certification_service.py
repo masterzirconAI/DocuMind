@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.errors import Conflict, ValidationFailed
-from app.models import Document, DocumentCertification, DocumentVersion
+from app.models import Document, DocumentCertification, DocumentMetadataValue, DocumentVersion, MetadataDefinition
 from app.storage.providers import get_storage
 
 
@@ -42,6 +42,16 @@ def _key_vault_client():
     key = client.get_key(settings.certification_key_name, version=settings.certification_key_version)
     crypto = CryptographyClient(key, credential=credential)
     return crypto, key.id
+
+
+def _metadata_payload(db: Session, doc: Document) -> dict:
+    values = dict(db.execute(
+        select(MetadataDefinition.technical_name, DocumentMetadataValue.value)
+        .join(MetadataDefinition, MetadataDefinition.id == DocumentMetadataValue.definition_id)
+        .where(DocumentMetadataValue.document_id == doc.id)
+    ).all())
+    return {"title": doc.title, "document_type_id": str(doc.document_type_id) if doc.document_type_id else None,
+            "values": values}
 
 
 def _sign(payload: bytes) -> tuple[str, str, str]:
@@ -137,9 +147,9 @@ def certify_document(db: Session, doc: Document) -> DocumentCertification:
 
     issued_at = datetime.now(UTC)
     verification_id = secrets.token_urlsafe(32)
+    metadata_hash = hashlib.sha256(_canonical(_metadata_payload(db, doc))).hexdigest()
     visible = {"title": doc.title, "document_type": doc.document_type.name if doc.document_type else None,
                "version": doc.current_version, "issued_at": issued_at.isoformat()}
-    metadata_hash = hashlib.sha256(_canonical(visible)).hexdigest()
     signed = _canonical({"verification_id": verification_id, "tenant_id": str(doc.tenant_id),
                          "document_id": str(doc.id), "version": doc.current_version,
                          "document_sha256": document_hash, "metadata_sha256": metadata_hash,
@@ -199,6 +209,13 @@ def verify_certificate(db: Session, verification_id: str) -> dict:
         current_hash = hashlib.sha256(source.read()).hexdigest()
     if current_hash != row.document_sha256 or current_hash != version.sha256:
         return {"status": "document_modified", "authentic": False}
+    current_metadata_hash = hashlib.sha256(_canonical(_metadata_payload(db, doc))).hexdigest()
+    if current_metadata_hash != row.metadata_sha256:
+        return {"status": "metadata_modified", "authentic": False}
+    if row.certified_storage_path and row.certified_sha256:
+        with get_storage(doc.storage_provider).open(row.certified_storage_path) as certified_file:
+            if hashlib.sha256(certified_file.read()).hexdigest() != row.certified_sha256:
+                return {"status": "certified_pdf_modified", "authentic": False}
     payload = _canonical({"verification_id": row.verification_id, "tenant_id": str(row.tenant_id),
                           "document_id": str(row.document_id), "version": row.version_number,
                           "document_sha256": row.document_sha256, "metadata_sha256": row.metadata_sha256,
