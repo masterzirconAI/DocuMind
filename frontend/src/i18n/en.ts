@@ -444,4 +444,6 @@ export const en: Record<string, string> = {
   "Ouvrir le menu": "Open menu",
   "Fermer le menu": "Close menu",
   "extrait par": "checked out by",
+  "Agents IA": "AI agents",
+  "Projets": "Projects",
 };

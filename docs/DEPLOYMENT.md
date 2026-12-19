@@ -52,7 +52,7 @@ Alternative sans Supabase : PostgreSQL intégré (`--profile localdb`, `RUN_MIGR
 ### 3. Configuration
 ```bash
 cp deploy/.env.prod.example .env.prod
-./deploy/generate-secrets.sh .env.prod        # remplit les deux clés
+./deploy/generate-secrets.sh .env.prod        # remplit les clés et le mot de passe du premier compte Pilote (affiché une fois)
 nano .env.prod                                # DOMAIN, base, SMTP, administrateur initial
 chmod 600 .env.prod
 ```
@@ -65,8 +65,9 @@ Recommandé : SMTP (sinon les e-mails ne partent pas — l'application l'indique
 ```
 Le script télécharge les images, démarre `api`, `worker`, `beat`, `web`, `caddy`, `redis`, attend que
 `/api/v1/health/ready` réponde et affiche l'état (base, Redis, OCR, stockage, e-mail).
-Ouvrir `https://ged.votre-domaine.fr`, se connecter avec l'administrateur initial, puis **retirer**
-`DOCUMIND_BOOTSTRAP_ADMIN_*` de `.env.prod`.
+Ouvrir `https://ged.votre-domaine.fr`, se connecter avec le compte Pilote initial (`yassine.elhif@zirconai.fr` par défaut,
+mot de passe affiché par `generate-secrets.sh`), changer ce mot de passe, puis **retirer**
+`DOCUMIND_BOOTSTRAP_ADMIN_*` de `.env.prod`. Aucun mot de passe par défaut n'est livré dans le code.
 
 ### 5. Après le premier démarrage
 1. Console Pilote › créer les organisations, leurs packs et leurs administrateurs.

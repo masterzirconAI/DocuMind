@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  FolderKanban,
   Menu,
   X,
   Blocks,
@@ -84,6 +85,8 @@ const NAV: { section: string; items: NavItem[] }[] = [
     section: t("Intelligence"),
     items: [
       { to: "/victor", label: t("Victor"), icon: Sparkles, perm: "ai_assistant:read", module: "victor" },
+      { to: "/agents", label: t("Agents IA"), icon: Bot, perm: "ai_assistant:read", module: "ai" },
+      { to: "/projects", label: t("Projets"), icon: FolderKanban, perm: "project:read", module: "projects" },
       { to: "/lina", label: t("Assistant Lina"), icon: Bot, perm: "ai_assistant:read", module: "ai" },
       { to: "/tasks", label: t("Mes tâches"), icon: ListChecks, perm: "workflow:read", module: "workflows" },
       { to: "/reports", label: t("Reporting"), icon: BarChart3, perm: "report:read", module: "reporting" },

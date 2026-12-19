@@ -214,6 +214,17 @@ def my_tasks(p: Principal = Depends(require("project:read")), db: Session = Depe
     return [{**ps.task_out(t, codes[t.project_id]), "project_id": str(t.project_id)} for t in tasks if t.status != "done"]
 
 
+@router.get("/directory")
+def directory(p: Principal = Depends(require("project:update")), db: Session = Depends(get_db)) -> list[dict[str, str]]:
+    """Active members of the organisation (name + e-mail) to staff a project, without user-administration rights."""
+    from app.models import MembershipStatus, UserTenant
+
+    rows = db.scalars(select(User).join(UserTenant, UserTenant.user_id == User.id).where(
+        UserTenant.tenant_id == p.tenant_id, UserTenant.status == MembershipStatus.active, User.is_active.is_(True))
+        .order_by(User.full_name).limit(2000))
+    return [{"id": str(u.id), "full_name": u.full_name, "email": u.email} for u in rows]
+
+
 @router.get("/capacity")
 def org_capacity(weeks: int = 6, p: Principal = Depends(require("project:read")), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
     weeks = max(1, min(weeks, 26))
