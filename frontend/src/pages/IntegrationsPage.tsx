@@ -7,7 +7,7 @@ import { act } from "@/lib/act";
 import { useDocumentTypes, useFolders } from "@/hooks/queries";
 import { useCan } from "@/stores/session";
 import { formatDateTime, timeAgo } from "@/utils/format";
-import { Badge, Button, Card, CardHeader, Field, Input, PageHeader, Select, SwitchField } from "@/components/ui/primitives";
+import { Badge, Button, Card, CardHeader, Field, Input, PageHeader, Select, SwitchField, Textarea } from "@/components/ui/primitives";
 import { Dialog } from "@/components/ui/overlay";
 
 type Key = { id: string; name: string; prefix: string; scopes: string[]; status: string; expires_at: string | null; last_used_at: string | null; key?: string | null };
@@ -19,6 +19,22 @@ const LABELS: Record<string, string> = {
   host: "Serveur", port: "Port", username: "Identifiant", mailbox: "Dossier IMAP", use_ssl: "SSL", allowed_senders: "Expéditeurs / domaines autorisés (séparés par des virgules)",
   mark_seen: "Marquer comme lu", require_review: "Pré-classer et attendre la validation", password: "Mot de passe", azure_tenant_id: "Tenant Azure", client_id: "Client ID",
   drive_id: "Drive ID", folder_path: "Dossier", client_secret: "Secret client", path: "Chemin (sous la racine autorisée)",
+  bucket: "Bucket", region: "Région (ex. eu-west-3)", prefix: "Préfixe (dossier)", endpoint: "Endpoint compatible S3 (optionnel, https://…)",
+  access_key_id: "Access key ID", secret_access_key: "Secret access key", account: "Compte de stockage", container: "Conteneur",
+  sas_token: "Jeton SAS (lecture + liste)", folder_id: "ID du dossier Google Drive", service_account_json: "Clé JSON du compte de service",
+  move_to: "Déplacer après import vers (optionnel)", host_key_fingerprint: "Empreinte de la clé du serveur (SHA256:…)",
+  private_key: "Clé privée SSH (optionnel)", passphrase: "Phrase de passe de la clé (optionnel)",
+};
+const KIND_LABELS: Record<string, Record<string, string>> = {
+  sftp: { path: "Dossier distant (ex. /depot)", password: "Mot de passe (ou clé privée ci-contre)" },
+};
+const label = (kind: string | undefined, f: string) => (kind && KIND_LABELS[kind]?.[f]) ?? LABELS[f] ?? f;
+const MULTILINE = new Set(["service_account_json", "private_key"]);
+const HELP: Record<string, string> = {
+  s3: "Créez une clé d'accès en lecture seule limitée au bucket (s3:ListBucket, s3:GetObject). Chaque version d'un objet est importée une seule fois.",
+  azure_blob: "Générez un SAS de conteneur avec les seules permissions Lecture et Liste, et une date d'expiration.",
+  google_drive: "Créez un compte de service, téléchargez sa clé JSON, puis partagez le dossier Drive avec l'adresse du compte. Les Google Docs sont importés en PDF.",
+  sftp: "L'empreinte est obligatoire : obtenez-la avec « ssh-keyscan serveur | ssh-keygen -lf - ». Une clé serveur différente bloque l'import.",
 };
 const BOOL = new Set(["use_ssl", "mark_seen", "require_review"]);
 
@@ -106,14 +122,19 @@ export default function IntegrationsPage() {
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Nom"><Input value={conn.name ?? ""} onChange={(e) => setConn({ ...conn, name: e.target.value })} /></Field>
             <Field label="Type"><Select value={conn.kind} disabled={!!conn.id} onChange={(e) => setConn({ ...conn, kind: e.target.value, config: {} })}>{Object.entries(kinds).map(([k2, v]) => <option key={k2} value={k2}>{v.label}</option>)}</Select></Field>
+            {conn.kind && HELP[conn.kind] && <p className="rounded-md bg-muted/60 p-2 text-xs text-muted-foreground sm:col-span-2">{HELP[conn.kind]}</p>}
             {k?.config.map((f) => BOOL.has(f) ? (
-              <div key={f} className="flex items-end"><SwitchField checked={!!conn.config?.[f]} onChange={(v) => setConn({ ...conn, config: { ...conn.config, [f]: v } })} label={LABELS[f] ?? f} /></div>
+              <div key={f} className="flex items-end"><SwitchField checked={!!conn.config?.[f]} onChange={(v) => setConn({ ...conn, config: { ...conn.config, [f]: v } })} label={label(conn.kind, f)} /></div>
             ) : (
-              <Field key={f} label={LABELS[f] ?? f}><Input value={Array.isArray(conn.config?.[f]) ? (conn.config?.[f] as string[]).join(", ") : String(conn.config?.[f] ?? "")}
+              <Field key={f} label={label(conn.kind, f)}><Input value={Array.isArray(conn.config?.[f]) ? (conn.config?.[f] as string[]).join(", ") : String(conn.config?.[f] ?? "")}
                 onChange={(e) => setConn({ ...conn, config: { ...conn.config, [f]: f === "port" ? Number(e.target.value) : f === "allowed_senders" ? e.target.value.split(",").map((s) => s.trim()).filter(Boolean) : e.target.value } })} /></Field>))}
             {k?.secrets.map((f) => (
-              <Field key={f} label={LABELS[f] ?? f} hint={conn.secrets_set?.[f] ? "Déjà enregistré — laissez vide pour le conserver." : "Chiffré, jamais réaffiché."}>
-                <Input type="password" value={conn.secrets?.[f] ?? ""} onChange={(e) => setConn({ ...conn, secrets: { ...conn.secrets, [f]: e.target.value } })} autoComplete="new-password" /></Field>))}
+              <Field key={f} label={label(conn.kind, f)} hint={conn.secrets_set?.[f] ? "Déjà enregistré — laissez vide pour le conserver." : "Chiffré, jamais réaffiché."}>
+                {MULTILINE.has(f)
+                  ? <Textarea rows={4} className="font-mono text-xs sm:col-span-2" spellCheck={false} value={conn.secrets?.[f] ?? ""}
+                              onChange={(e) => setConn({ ...conn, secrets: { ...conn.secrets, [f]: e.target.value } })} />
+                  : <Input type="password" value={conn.secrets?.[f] ?? ""} onChange={(e) => setConn({ ...conn, secrets: { ...conn.secrets, [f]: e.target.value } })} autoComplete="new-password" />}
+              </Field>))}
             <Field label="Dossier de destination"><Select value={conn.target_folder_id ?? ""} onChange={(e) => setConn({ ...conn, target_folder_id: e.target.value || null })}><option value="">—</option>{folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</Select></Field>
             <Field label="Type de document par défaut"><Select value={conn.document_type_id ?? ""} onChange={(e) => setConn({ ...conn, document_type_id: e.target.value || null })}><option value="">Classification automatique</option>{types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select></Field>
             <Field label="Fréquence (minutes)"><Input type="number" min={5} value={conn.poll_minutes ?? 15} onChange={(e) => setConn({ ...conn, poll_minutes: Number(e.target.value) })} /></Field>

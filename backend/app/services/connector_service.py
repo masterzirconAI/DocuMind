@@ -48,9 +48,17 @@ KINDS: dict[str, dict[str, Any]] = {
     "sharepoint": {"label": "SharePoint / OneDrive (Microsoft Graph)",
                    "config": ["azure_tenant_id", "client_id", "drive_id", "folder_path"], "secrets": ["client_secret"]},
     "watched_folder": {"label": "Dossier surveillé (serveur)", "config": ["path"], "secrets": []},
+    "s3": {"label": "Amazon S3 / stockage compatible S3", "config": ["bucket", "region", "prefix", "endpoint"],
+           "secrets": ["access_key_id", "secret_access_key"]},
+    "azure_blob": {"label": "Azure Blob Storage", "config": ["account", "container", "prefix"], "secrets": ["sas_token"]},
+    "google_drive": {"label": "Google Drive (compte de service)", "config": ["folder_id"],
+                     "secrets": ["service_account_json"]},
+    "sftp": {"label": "Serveur SFTP", "config": ["host", "port", "username", "path", "move_to", "host_key_fingerprint"],
+             "secrets": ["password", "private_key", "passphrase"], "optional_secrets": ["password", "private_key", "passphrase"]},
 }
 REQUIRED = {"imap": ["host", "username"], "sharepoint": ["azure_tenant_id", "client_id", "drive_id"],
-            "watched_folder": ["path"]}
+            "watched_folder": ["path"], "s3": ["bucket"], "azure_blob": ["account", "container"],
+            "google_drive": ["folder_id"], "sftp": ["host", "username", "host_key_fingerprint"]}
 MAX_ITEMS_PER_RUN = 100
 
 # Test hooks
@@ -84,8 +92,9 @@ def validate(db: Session, tenant_id: uuid.UUID, kind: str, config: dict[str, Any
             raise ValidationFailed(f"'{k}' is required for this connector", code="invalid_connector")
     merged = {**(existing_secrets or {}), **{k: v for k, v in secrets.items() if k in spec["secrets"] and v}}
     for k in spec["secrets"]:
-        if not merged.get(k):
+        if k not in spec.get("optional_secrets", []) and not merged.get(k):
             raise ValidationFailed(f"'{k}' is required for this connector", code="invalid_connector")
+    _validate_cloud(kind, clean, merged)
     if kind == "watched_folder":
         root = get_settings().connector_folder_root
         if not root:
@@ -109,6 +118,41 @@ def validate(db: Session, tenant_id: uuid.UUID, kind: str, config: dict[str, Any
     if document_type_id:
         get_owned(db, DocumentType, tenant_id, document_type_id, label="Document type")
     return clean, merged
+
+
+def _validate_cloud(kind: str, clean: dict[str, Any], secrets: dict[str, Any]) -> None:
+    import re
+
+    def bad(msg: str) -> ValidationFailed:
+        return ValidationFailed(msg, code="invalid_connector")
+
+    if kind == "s3":
+        if not re.fullmatch(r"[a-z0-9][a-z0-9.\-]{1,61}[a-z0-9]", str(clean["bucket"])):
+            raise bad("Invalid bucket name")
+        endpoint = str(clean.get("endpoint") or "")
+        if endpoint and not (endpoint.startswith("https://") or get_settings().environment in ("dev", "test")):
+            raise bad("The S3 endpoint must use HTTPS")
+        clean["region"] = clean.get("region") or "us-east-1"
+    if kind == "azure_blob":
+        if not re.fullmatch(r"[a-z0-9]{3,24}", str(clean["account"])):
+            raise bad("Invalid storage account name")
+        if not re.fullmatch(r"[a-z0-9](?!.*--)[a-z0-9-]{1,61}[a-z0-9]", str(clean["container"])):
+            raise bad("Invalid container name")
+        sas = str(secrets.get("sas_token") or "")
+        if "sig=" not in sas or "sp=" not in sas:
+            raise bad("The SAS token must contain sp= (permissions) and sig= (signature)")
+    if kind == "google_drive":
+        try:
+            account = json.loads(str(secrets.get("service_account_json") or ""))
+            assert account.get("type") == "service_account" and account.get("private_key") and account.get("client_email")
+        except (ValueError, AssertionError) as exc:
+            raise bad("Paste the JSON key of a Google service account") from exc
+    if kind == "sftp":
+        clean["port"] = int(clean.get("port") or 22)
+        if not re.fullmatch(r"SHA256:[A-Za-z0-9+/]{43}", str(clean["host_key_fingerprint"]).strip()):
+            raise bad("Host key fingerprint expected as SHA256:… (ssh-keyscan host | ssh-keygen -lf -)")
+        if not (secrets.get("password") or secrets.get("private_key")):
+            raise bad("Provide a password or a private key")
 
 
 def seal(secrets: dict[str, Any]) -> str | None:
@@ -213,8 +257,12 @@ def fetch_folder(c: Connector) -> Iterator[IncomingFile]:
                            data=path.read_bytes(), finalize=move)
 
 
+from app.services import connector_sources as _cloud  # noqa: E402 — sources share the types above
+
 SOURCES: dict[str, Callable[[Connector], Iterator[IncomingFile]]] = {
-    "imap": fetch_imap, "sharepoint": fetch_sharepoint, "watched_folder": fetch_folder}
+    "imap": fetch_imap, "sharepoint": fetch_sharepoint, "watched_folder": fetch_folder,
+    "s3": _cloud.fetch_s3, "azure_blob": _cloud.fetch_azure_blob, "google_drive": _cloud.fetch_google_drive,
+    "sftp": _cloud.fetch_sftp}
 
 
 # ------------------------------------------------------------------ run

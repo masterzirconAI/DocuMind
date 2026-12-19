@@ -28,3 +28,7 @@ mammoth==1.11.0
 azure-identity==1.25.1
 azure-keyvault-keys==4.10.0
 qrcode[pil]==8.2
+
+# Import connectors (SFTP, safe XML parsing of S3 / Azure listings)
+paramiko==5.1.0
+defusedxml==0.7.1

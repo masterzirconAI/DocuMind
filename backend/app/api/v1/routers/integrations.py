@@ -171,7 +171,7 @@ def redeliver(delivery_id: uuid.UUID, p: Principal = Depends(require(ADMIN)), db
 # ------------------------------------------------------------------ connectors
 class ConnectorIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
-    kind: Literal["imap", "sharepoint", "watched_folder"]
+    kind: Literal["imap", "sharepoint", "watched_folder", "s3", "azure_blob", "google_drive", "sftp"]
     config: dict[str, Any] = Field(default_factory=dict)
     secrets: dict[str, str] = Field(default_factory=dict, description="Write-only. Omit a key to keep the stored value.")
     target_folder_id: uuid.UUID | None = None
