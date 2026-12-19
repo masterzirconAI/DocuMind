@@ -51,7 +51,7 @@ def _metadata_payload(db: Session, doc: Document) -> dict:
         .where(DocumentMetadataValue.document_id == doc.id)
     ).all())
     return {"title": doc.title, "document_type_id": str(doc.document_type_id) if doc.document_type_id else None,
-            "values": values}
+            "document_type_name": doc.document_type.name if doc.document_type else None, "values": values}
 
 
 def _sign(payload: bytes) -> tuple[str, str, str]:
@@ -69,7 +69,7 @@ def _verify(payload: bytes, signature: str, key_id: str, algorithm: str) -> bool
     from azure.keyvault.keys.crypto import CryptographyClient, SignatureAlgorithm
 
     settings = get_settings()
-    if algorithm != "ES256" or not settings.certification_key_vault_url:
+    if algorithm != "ES256" or not settings.certification_key_vault_url or not settings.certification_key_name:
         return False
     credential = DefaultAzureCredential()
     key = KeyClient(vault_url=settings.certification_key_vault_url, credential=credential).get_key(
@@ -221,6 +221,9 @@ def verify_certificate(db: Session, verification_id: str) -> dict:
                           "document_id": str(row.document_id), "version": row.version_number,
                           "document_sha256": row.document_sha256, "metadata_sha256": row.metadata_sha256,
                           "issued_at": row.issued_at.isoformat()})
-    valid = _verify(payload, row.signature, row.key_reference, row.signature_algorithm)
+    try:
+        valid = _verify(payload, row.signature, row.key_reference, row.signature_algorithm)
+    except Exception:
+        return {"status": "verification_unavailable", "authentic": False}
     return {"status": "authentic" if valid else "invalid_signature", "authentic": valid,
             "issued_at": row.issued_at.isoformat(), "metadata": row.visible_metadata if valid else {}}
