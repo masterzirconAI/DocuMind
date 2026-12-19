@@ -5,18 +5,23 @@ import { api } from "@/api/client";
 import { act, euros } from "@/lib/act";
 import { useSessionStore } from "@/stores/session";
 import { timeAgo } from "@/utils/format";
-import { Badge, Button, Card, CardHeader, Field, Input, PageHeader, Select, SwitchField } from "@/components/ui/primitives";
+import { Badge, Button, Card, CardHeader, Field, Input, PageHeader, Select, SwitchField, Textarea } from "@/components/ui/primitives";
+import { InvoiceList, type InvoiceT } from "@/features/billing/InvoiceList";
 import { Dialog } from "@/components/ui/overlay";
 import { BillingTable, REQ_STATUS, type BillingT, type LicenceRequestT } from "@/pages/LicencesPage";
 
 type Price = { module: string; label: string; billing_mode: "per_user" | "per_tenant"; unit_price_cents: number; currency: string; is_active: boolean; configured: boolean; description: string | null };
 type Tenant = { id: string; name: string };
+type Seller = { name: string; address: string; vat_number: string; registration: string; email: string; iban: string; vat_rate: number; payment_days: number; prefix: string; legal_mentions: string };
 type Kinds = Record<string, { label: string; config: string[]; secrets: string[] }>;
 
 export default function PilotCommercePage() {
   const qc = useQueryClient();
   const admin = (useSessionStore((s) => s.session?.platform_capabilities) ?? []).includes("platform:administer");
-  const [tab, setTab] = useState<"requests" | "prices" | "billing" | "connectors">("requests");
+  const [tab, setTab] = useState<"requests" | "invoices" | "prices" | "billing" | "connectors">("requests");
+  const { data: inv } = useQuery({ queryKey: ["pilot-invoices"], enabled: tab === "invoices", queryFn: () => api<{ invoices: InvoiceT[]; to_invoice: { tenant_id: string; tenant: string; lines: number; amount_cents: number }[] }>("/platform/invoices") });
+  const { data: sellerData } = useQuery({ queryKey: ["pilot-seller"], enabled: tab === "invoices", queryFn: () => api<Seller>("/platform/billing/seller") });
+  const [seller, setSeller] = useState<Seller | null>(null);
   const { data: prices = [] } = useQuery({ queryKey: ["pilot-prices"], queryFn: () => api<Price[]>("/platform/prices") });
   const { data: requests = [] } = useQuery({ queryKey: ["pilot-requests"], queryFn: () => api<LicenceRequestT[]>("/platform/licence-requests") });
   const { data: billing } = useQuery({ queryKey: ["pilot-billing"], enabled: tab === "billing", queryFn: () => api<BillingT>("/platform/billing") });
@@ -42,7 +47,7 @@ export default function PilotCommercePage() {
     <div className="space-y-5">
       <PageHeader title="Licences & facturation" description="Demandes de licences validées par les administrateurs, grille de prix, facturation et connecteurs par organisation." />
       <div className="flex gap-1 border-b">
-        {([["requests", `Demandes (${requests.filter((r) => r.status === "pending_pilot").length})`], ["prices", "Prix des modules"], ["billing", "Facturation"], ["connectors", "Connecteurs"]] as const).map(([key, l]) => (
+        {([["requests", `Demandes (${requests.filter((r) => r.status === "pending_pilot").length})`], ["invoices", "Factures"], ["prices", "Prix des modules"], ["billing", "Facturation"], ["connectors", "Connecteurs"]] as const).map(([key, l]) => (
           <button key={key} onClick={() => setTab(key)} className={`-mb-px border-b-2 px-3 py-2 text-sm ${tab === key ? "border-primary font-medium" : "border-transparent text-muted-foreground"}`}>{l}</button>))}
       </div>
       {tab === "requests" && (
@@ -65,6 +70,40 @@ export default function PilotCommercePage() {
               <td className="px-4 py-2 text-right">{admin && <Button size="sm" variant="ghost" onClick={() => setEdit(p)}>Modifier</Button>}</td></tr>))}</tbody>
         </table></Card>)}
       {tab === "billing" && billing && <BillingTable billing={billing} showTenant />}
+      {tab === "invoices" && (
+        <div className="space-y-5">
+          <Card>
+            <CardHeader title="À facturer" description={sellerData?.name ? `Émetteur : ${sellerData.name} · TVA ${sellerData.vat_rate} % · paiement ${sellerData.payment_days} j` : "Renseignez d'abord les coordonnées de l'émetteur."}
+                        actions={admin && sellerData && <Button size="sm" variant="outline" onClick={() => setSeller(sellerData)}>Coordonnées de l'émetteur</Button>} />
+            <ul className="divide-y">{(inv?.to_invoice ?? []).map((t) => (
+              <li key={t.tenant_id} className="flex items-center gap-3 px-5 py-3 text-sm">
+                <span className="flex-1"><span className="font-medium">{t.tenant}</span> <span className="text-muted-foreground">· {t.lines} ligne(s) · {euros(t.amount_cents)} HT</span></span>
+                {admin && <Button size="sm" disabled={!sellerData?.name} onClick={() => act(() => api("/platform/invoices", { method: "POST", body: { tenant_id: t.tenant_id } }), { ok: "Facture émise", qc, keys: [["pilot-invoices"]] })}>Émettre la facture</Button>}
+              </li>))}
+              {!inv?.to_invoice.length && <li className="px-5 py-4 text-sm text-muted-foreground">Toutes les lignes de facturation sont facturées.</li>}</ul>
+          </Card>
+          <Card>
+            <CardHeader title="Factures émises" />
+            <InvoiceList invoices={inv?.invoices ?? []} pdfBase="/platform/invoices" showTenant actions={(i) => admin && i.status === "issued" ? <>
+              <Button size="sm" variant="ghost" onClick={() => act(() => api(`/platform/invoices/${i.id}/status`, { method: "POST", body: { status: "paid" } }), { ok: "Marquée payée", qc, keys: [["pilot-invoices"]] })}>Payée</Button>
+              <Button size="sm" variant="ghost" onClick={() => window.confirm(`Annuler la facture ${i.number} ? Ses lignes redeviendront facturables.`) && act(() => api(`/platform/invoices/${i.id}/status`, { method: "POST", body: { status: "cancelled" } }), { ok: "Facture annulée", qc, keys: [["pilot-invoices"]] })}>Annuler</Button></> : null} />
+          </Card>
+        </div>)}
+      <Dialog open={!!seller} onOpenChange={(o) => !o && setSeller(null)} title="Coordonnées de l'émetteur des factures" size="lg"
+              footer={<Button onClick={() => seller && act(() => api("/platform/billing/seller", { method: "PUT", body: seller }), { ok: "Coordonnées enregistrées", qc, keys: [["pilot-seller"]] }).then(() => setSeller(null))}>Enregistrer</Button>}>
+        {seller && <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Raison sociale"><Input value={seller.name} onChange={(e) => setSeller({ ...seller, name: e.target.value })} /></Field>
+          <Field label="E-mail"><Input value={seller.email} onChange={(e) => setSeller({ ...seller, email: e.target.value })} /></Field>
+          <div className="sm:col-span-2"><Field label="Adresse"><Textarea rows={3} value={seller.address} onChange={(e) => setSeller({ ...seller, address: e.target.value })} /></Field></div>
+          <Field label="N° TVA"><Input value={seller.vat_number} onChange={(e) => setSeller({ ...seller, vat_number: e.target.value })} /></Field>
+          <Field label="SIRET / RCS / capital"><Input value={seller.registration} onChange={(e) => setSeller({ ...seller, registration: e.target.value })} /></Field>
+          <Field label="IBAN"><Input value={seller.iban} onChange={(e) => setSeller({ ...seller, iban: e.target.value })} /></Field>
+          <Field label="Préfixe de numérotation"><Input value={seller.prefix} onChange={(e) => setSeller({ ...seller, prefix: e.target.value.toUpperCase() })} /></Field>
+          <Field label="Taux de TVA (%)"><Input type="number" min={0} max={50} step="0.1" value={seller.vat_rate} onChange={(e) => setSeller({ ...seller, vat_rate: Number(e.target.value) })} /></Field>
+          <Field label="Délai de paiement (jours)"><Input type="number" min={0} max={120} value={seller.payment_days} onChange={(e) => setSeller({ ...seller, payment_days: Number(e.target.value) })} /></Field>
+          <div className="sm:col-span-2"><Field label="Mentions légales (pénalités de retard, indemnité forfaitaire…)"><Textarea rows={2} value={seller.legal_mentions} onChange={(e) => setSeller({ ...seller, legal_mentions: e.target.value })} /></Field></div>
+        </div>}
+      </Dialog>
       {tab === "connectors" && (
         <Card>
           <CardHeader title="Configurer un connecteur pour une, plusieurs ou toutes les organisations" />

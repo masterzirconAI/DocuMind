@@ -66,6 +66,7 @@ def update_type(type_id: uuid.UUID, body: DocumentTypeIn, p: Principal = Depends
     if body.code != dt.code and db.scalar(select(DocumentType.id).where(
             DocumentType.tenant_id == p.tenant_id, DocumentType.code == body.code)):
         raise Conflict("A document type with this code already exists")
+    retention_changed = (dt.retention_rule or None) != (body.retention_rule or None)
     for key, value in body.model_dump(exclude={"fields"}).items():
         setattr(dt, key, value)
 
@@ -79,8 +80,17 @@ def update_type(type_id: uuid.UUID, body: DocumentTypeIn, p: Principal = Depends
             db.flush()
     except IntegrityError as exc:
         raise Conflict("Field definitions conflict (duplicate technical name?)") from exc
+    if retention_changed:  # recompute the term of the type's documents (extended ones keep their decision)
+        from app.models import Document
+        from app.services.retention_service import compute
+
+        for doc in db.scalars(select(Document).where(Document.document_type_id == dt.id, Document.deleted_at.is_(None),
+                                                     Document.retention_status.is_(None)).limit(5000)):
+            compute(db, doc)
+        db.flush()
     p.audit(db, "document_type.updated", resource_type="document_type", resource_id=dt.id,
-            details={"schema_version": dt.schema_version, "fields": [f.technical_name for f in body.fields]})
+            details={"schema_version": dt.schema_version, "fields": [f.technical_name for f in body.fields],
+                     "retention_rule": dt.retention_rule if retention_changed else None})
     return _out(db, dt)
 
 

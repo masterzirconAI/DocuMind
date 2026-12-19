@@ -7,6 +7,7 @@ import { useCan } from "@/stores/session";
 import { formatDate, timeAgo } from "@/utils/format";
 import { Badge, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader, Select, Textarea } from "@/components/ui/primitives";
 import { Dialog } from "@/components/ui/overlay";
+import { InvoiceList, type InvoiceT } from "@/features/billing/InvoiceList";
 
 export interface LicenceRequestT {
   id: string; tenant: string | null; tenant_id: string; module: string; module_label: string; quantity: number; billing_mode: string;
@@ -18,6 +19,7 @@ export interface BillingT {
   entries: { id: string; tenant: string | null; module: string; description: string; quantity: number; unit_price_cents: number; amount_cents: number;
              currency: string; period_start: string; period_end: string; active: boolean }[];
 }
+type Buyer = { name: string; address: string; vat_number: string; email: string };
 type CatalogueItem = { module: string; label: string; billing_mode: "per_user" | "per_tenant"; unit_price_cents: number; currency: string; enabled: boolean; description: string | null };
 
 export const REQ_STATUS: Record<string, { label: string; tone: "amber" | "blue" | "green" | "red" }> = {
@@ -56,6 +58,9 @@ export default function LicencesPage() {
   const { data: catalogue = [] } = useQuery({ queryKey: ["licence-catalogue"], queryFn: () => api<CatalogueItem[]>("/licences/catalogue") });
   const { data: requests = [] } = useQuery({ queryKey: ["licence-requests"], queryFn: () => api<LicenceRequestT[]>("/licences/requests") });
   const { data: billing } = useQuery({ queryKey: ["licence-billing"], enabled: admin, queryFn: () => api<BillingT>("/licences/billing") });
+  const { data: invoices = [] } = useQuery({ queryKey: ["tenant-invoices"], enabled: admin, queryFn: () => api<InvoiceT[]>("/licences/invoices") });
+  const { data: profile } = useQuery({ queryKey: ["billing-profile"], enabled: admin, queryFn: () => api<Buyer>("/licences/billing-profile") });
+  const [editProfile, setEditProfile] = useState<Buyer | null>(null);
   const [open, setOpen] = useState(false);
   const [module, setModule] = useState("");
   const [quantity, setQuantity] = useState(1);
@@ -95,6 +100,25 @@ export default function LicencesPage() {
             </li>))}</ul>)}
       </Card>
       {admin && billing && <BillingTable billing={billing} />}
+      {admin && (
+        <Card>
+          <CardHeader title="Factures" description={profile ? `Facturé à : ${profile.name}${profile.vat_number ? ` · TVA ${profile.vat_number}` : ""}` : undefined}
+                      actions={<Button size="sm" variant="outline" onClick={() => profile && setEditProfile(profile)}>Coordonnées de facturation</Button>} />
+          <InvoiceList invoices={invoices} pdfBase="/licences/invoices" />
+        </Card>
+      )}
+      <Dialog open={!!editProfile} onOpenChange={(o) => !o && setEditProfile(null)} title="Coordonnées de facturation"
+              description="Imprimées sur les prochaines factures (les factures déjà émises ne changent pas)."
+              footer={<Button onClick={() => editProfile && act(() => api("/licences/billing-profile", { method: "PUT", body: editProfile }), { ok: "Coordonnées enregistrées", qc, keys: [["billing-profile"]] }).then(() => setEditProfile(null))}>Enregistrer</Button>}>
+        {editProfile && <div className="space-y-3">
+          <Field label="Raison sociale"><Input value={editProfile.name} onChange={(e) => setEditProfile({ ...editProfile, name: e.target.value })} /></Field>
+          <Field label="Adresse"><Textarea rows={3} value={editProfile.address} onChange={(e) => setEditProfile({ ...editProfile, address: e.target.value })} /></Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="N° TVA intracommunautaire"><Input value={editProfile.vat_number} onChange={(e) => setEditProfile({ ...editProfile, vat_number: e.target.value })} /></Field>
+            <Field label="E-mail de facturation"><Input value={editProfile.email} onChange={(e) => setEditProfile({ ...editProfile, email: e.target.value })} /></Field>
+          </div>
+        </div>}
+      </Dialog>
       <Dialog open={open} onOpenChange={setOpen} title="Demander une licence"
               footer={<><Button variant="outline" onClick={() => setOpen(false)}>Annuler</Button><Button onClick={submit} disabled={!item}>Envoyer la demande</Button></>}>
         <div className="space-y-4">

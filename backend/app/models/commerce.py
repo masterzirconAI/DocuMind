@@ -5,8 +5,21 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import BigInteger, Boolean, Date, DateTime, ForeignKey, Index, Integer, String, Text, func
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    Date,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.base import Base, TenantScoped, Timestamps, UUIDPk
@@ -55,7 +68,7 @@ class LicenceRequest(UUIDPk, Timestamps, TenantScoped, Base):
 
 class BillingEntry(UUIDPk, TenantScoped, Base):
     __tablename__ = "billing_entries"
-    __table_args__ = (Index("ix_billing_entries_request_id_fk", "request_id"),)
+    __table_args__ = (Index("ix_billing_entries_request_id_fk", "request_id"), Index("ix_billing_entries_invoice_id_fk", "invoice_id"))
 
     request_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("licence_requests.id", ondelete="SET NULL"))
@@ -67,4 +80,27 @@ class BillingEntry(UUIDPk, TenantScoped, Base):
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
     period_start: Mapped[date] = mapped_column(Date, nullable=False)
     period_end: Mapped[date] = mapped_column(Date, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    invoice_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("invoices.id", ondelete="SET NULL"))
+
+
+class Invoice(UUIDPk, TenantScoped, Base):
+    """Invoice issued by the platform to a tenant. Seller, buyer and lines are snapshots (an issued invoice never changes)."""
+
+    __tablename__ = "invoices"
+    __table_args__ = (UniqueConstraint("number", name="uq_invoices_number"), Index("ix_invoices_tenant_issued", "tenant_id", "issued_on"))
+
+    number: Mapped[str] = mapped_column(String(30), nullable=False)
+    issued_on: Mapped[date] = mapped_column(Date, nullable=False)
+    due_on: Mapped[date] = mapped_column(Date, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="issued")  # issued | paid | cancelled
+    currency: Mapped[str] = mapped_column(String(3), nullable=False, default="EUR")
+    subtotal_cents: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    vat_rate: Mapped[float] = mapped_column(Float, nullable=False, default=20.0)
+    vat_cents: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    total_cents: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    lines: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    seller: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    buyer: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    paid_on: Mapped[date | None] = mapped_column(Date)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)

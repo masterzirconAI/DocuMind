@@ -102,6 +102,7 @@ export interface DocumentType {
   ocr_enabled?: boolean;
   title_template?: string | null;
   binder_rule?: { key_field?: string; name_template?: string } | null;
+  retention_rule?: { years: number; months?: number; from: string; action: "review" | "archive" | "destroy" } | null;
 }
 
 export interface DocumentSummary {
@@ -112,6 +113,11 @@ export interface DocumentSummary {
   status_reason_by_name?: string | null;
   follow_up_at?: string | null;
   follow_up_count?: number;
+  retention_until?: string | null;
+  retention_status?: string | null;
+  legal_hold?: boolean;
+  legal_hold_reason?: string | null;
+  legal_hold_at?: string | null;
   title: string;
   file_name: string;
   original_file_name: string;

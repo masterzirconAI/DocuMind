@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import enum
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
     Computed,
+    Date,
     DateTime,
     Enum,
     Float,
@@ -100,6 +101,8 @@ class DocumentType(UUIDPk, Timestamps, TenantScoped, Base):
     binder_rule: Mapped[dict | None] = mapped_column(JSONB)
     # Auto-generated title, e.g. "Facture {invoice_number} — {supplier_name}" (until the user renames the document)
     title_template: Mapped[str | None] = mapped_column(String(300))
+    # Records management: {"years": 10, "months": 0, "from": "created" | "metadata:<technical_name>", "action": "review"|"archive"|"destroy"}
+    retention_rule: Mapped[dict | None] = mapped_column(JSONB)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
     fields: Mapped[list[MetadataDefinition]] = relationship(
@@ -154,6 +157,8 @@ class Document(UUIDPk, Timestamps, TenantScoped, SoftDelete, Base):
         Index("ix_documents_tenant_folder", "tenant_id", "folder_id"),
         Index("ix_documents_follow_up", "follow_up_at", postgresql_where=text("follow_up_at IS NOT NULL")),
         Index("ix_documents_status_reason_by_fk", "status_reason_by"),
+        Index("ix_documents_legal_hold_by_fk", "legal_hold_by"),
+        Index("ix_documents_retention", "tenant_id", "retention_until", postgresql_where=text("retention_until IS NOT NULL")),
         Index("ix_documents_tenant_binder", "tenant_id", "binder"),
     )
 
@@ -217,6 +222,13 @@ class Document(UUIDPk, Timestamps, TenantScoped, SoftDelete, Base):
     status_reason_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     follow_up_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     follow_up_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    # Retention & legal hold
+    retention_until: Mapped[date | None] = mapped_column(Date)
+    retention_status: Mapped[str | None] = mapped_column(String(30))  # due | pending_destruction | archived | extended
+    legal_hold: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    legal_hold_reason: Mapped[str | None] = mapped_column(Text)
+    legal_hold_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
+    legal_hold_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     search_vector: Mapped[str | None] = mapped_column(
         TSVECTOR,

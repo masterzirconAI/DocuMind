@@ -14,6 +14,7 @@ import {
   ListChecks,
   Share2,
   Activity,
+  Archive,
   FolderArchive,
   BadgeEuro,
   BarChart3,
@@ -96,6 +97,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
       { to: "/admin/users", label: "Utilisateurs & rôles", icon: Users, perm: "user:read" },
       { to: "/admin/audit", label: "Journal d'audit", icon: ScrollText, perm: "audit:read" },
       { to: "/admin/logs", label: "Événements & logs", icon: Activity, perm: "audit:read" },
+      { to: "/admin/retention", label: "Conservation", icon: Archive, perm: "tenant_settings:administer" },
     ],
   },
 ];

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Bot, Flame, ChevronDown, ChevronUp, GripHorizontal, Maximize2, PanelRight, PictureInPicture2, Download, Share2, Lock, Mail, MessageCircleQuestion, MoreHorizontal, PauseCircle, Pencil, PlayCircle, RotateCcw, Scissors, Trash2, Unlock, XCircle } from "lucide-react";
+import { ArrowLeft, Bot, Flame, Scale, ChevronDown, ChevronUp, GripHorizontal, Maximize2, PanelRight, PictureInPicture2, Download, Share2, Lock, Mail, MessageCircleQuestion, MoreHorizontal, PauseCircle, Pencil, PlayCircle, RotateCcw, Scissors, Trash2, Unlock, XCircle } from "lucide-react";
 import { MailDialog, ReasonDialog, RequestDialog } from "@/features/documents/DocumentActionDialogs";
 import { CommentsPanel, HistoryPanel, RequestsPanel } from "@/features/viewer/CollabPanels";
 import { toast } from "sonner";
@@ -50,6 +50,8 @@ export default function DocumentViewerPage() {
   const [confirmTrash, setConfirmTrash] = useState(false);
   const [mailing, setMailing] = useState(false);
   const [confirmDestroy, setConfirmDestroy] = useState(false);
+  const [holding, setHolding] = useState(false);
+  const [holdReason, setHoldReason] = useState("");
   const { data: members = [] } = useMembers();
   const [requesting, setRequesting] = useState(false);
   const [reasonKind, setReasonKind] = useState<"reject" | "hold" | null>(null);
@@ -198,10 +200,16 @@ export default function DocumentViewerPage() {
                     {can("document:delete") && (
                       <>
                         <DropdownSeparator />
-                        <DropdownItem destructive disabled={lockedByOther} onSelect={() => setConfirmTrash(true)}>
+                        <DropdownItem destructive disabled={lockedByOther || !!doc.legal_hold} onSelect={() => setConfirmTrash(true)}>
                           <Trash2 /> Mettre à la corbeille
                         </DropdownItem>
                         {can("tenant_settings:administer") && (
+                          doc.legal_hold ? (
+                            <DropdownItem onSelect={() => run(() => api(`/documents/${doc.id}/legal-hold`, { method: "DELETE" }), "Blocage juridique levé")}><Scale /> Lever le blocage juridique</DropdownItem>
+                          ) : (
+                            <DropdownItem onSelect={() => setHolding(true)}><Scale /> Blocage juridique…</DropdownItem>
+                          ))}
+                        {can("tenant_settings:administer") && !doc.legal_hold && (
                           <DropdownItem destructive disabled={lockedByOther} onSelect={() => setConfirmDestroy(true)}>
                             <Flame /> Détruire définitivement
                           </DropdownItem>)}
@@ -216,6 +224,17 @@ export default function DocumentViewerPage() {
       </div>
 
       {!doc.deleted_at && <SplitBanner doc={doc} />}
+      {doc.legal_hold && (
+        <div className="mb-4 flex items-start gap-2 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3 text-sm">
+          <Scale className="mt-0.5 size-4 shrink-0 text-primary" />
+          <div><strong>Blocage juridique</strong> — {doc.legal_hold_reason}. Le document ne peut être ni supprimé ni détruit tant que le blocage est actif.</div>
+        </div>
+      )}
+      {doc.retention_status && ["due", "pending_destruction"].includes(doc.retention_status) && (
+        <div className="mb-4 rounded-lg border border-warning/30 bg-warning/5 px-4 py-3 text-sm">
+          <strong>Fin de conservation</strong> atteinte le {doc.retention_until && new Date(doc.retention_until).toLocaleDateString("fr-FR")} — {doc.retention_status === "pending_destruction" ? "destruction proposée" : "revue demandée"} (Administration › Conservation).
+        </div>
+      )}
       {doc.status_reason && (
         <div className={cn("mb-4 rounded-lg border px-4 py-3 text-sm", doc.status_reason_kind === "rejected" ? "border-destructive/30 bg-destructive/5" : "border-warning/30 bg-warning/5")}>
           <strong>{doc.status_reason_kind === "rejected" ? "Refusé" : "En attente"}</strong>
@@ -317,6 +336,12 @@ export default function DocumentViewerPage() {
             </Field>)}
           <p className="text-xs text-muted-foreground">Identifiant technique (GUID) : <code className="select-all">{doc.id}</code> · version {doc.current_version}</p>
         </div>
+      </Dialog>
+      <Dialog open={holding} onOpenChange={setHolding} title="Placer sous blocage juridique"
+              description="Le document est figé : ni corbeille, ni destruction, ni purge, ni décision de fin de conservation tant que le blocage n'est pas levé."
+              footer={<><Button variant="outline" onClick={() => setHolding(false)}>Annuler</Button>
+                <Button disabled={holdReason.trim().length < 3} onClick={() => run(async () => { await api(`/documents/${doc.id}/legal-hold`, { method: "POST", body: { reason: holdReason } }); setHolding(false); setHoldReason(""); }, "Document placé sous blocage juridique")}>Bloquer</Button></>}>
+        <Field label="Motif (litige, contrôle, enquête…)"><Input value={holdReason} onChange={(e) => setHoldReason(e.target.value)} autoFocus /></Field>
       </Dialog>
       <ConfirmDialog open={confirmDestroy} onOpenChange={setConfirmDestroy} title="Détruire définitivement ?" destructive loading={busy}
                      description="Le document, toutes ses versions et son fichier seront supprimés sans retour possible. L'opération est inscrite au journal d'audit."

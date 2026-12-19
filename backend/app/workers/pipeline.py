@@ -230,9 +230,10 @@ def step_metadata_extraction(db: Session, doc: Document, path: Path) -> dict:
 
 
 def step_naming(db: Session, doc: Document) -> None:
-    from app.services import naming_service
+    from app.services import naming_service, retention_service
 
     naming_service.apply(db, doc)
+    retention_service.compute(db, doc)
 
 
 def step_indexing(db: Session, doc: Document, path: Path) -> dict:

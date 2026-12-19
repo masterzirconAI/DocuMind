@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from pydantic import BaseModel, Field, field_validator
@@ -68,6 +68,14 @@ class DocumentTypeIn(BaseModel):
     ocr_enabled: bool = True
     binder_rule: dict | None = Field(default=None, description='{"key_field": "...", "name_template": "{...} — {year}"}')
     title_template: str | None = Field(default=None, max_length=300)
+    retention_rule: dict | None = Field(default=None, description='{"years": 10, "months": 0, "from": "created"|"metadata:<field>", "action": "review"|"archive"|"destroy"}')
+
+    @field_validator("retention_rule")
+    @classmethod
+    def _retention(cls, v: dict | None) -> dict | None:
+        from app.services.retention_service import validate_rule
+
+        return validate_rule(v)
     is_active: bool = True
     fields: list[MetadataDefinitionIn] = Field(default_factory=list)
 
@@ -84,6 +92,7 @@ class DocumentTypeOut(ORM):
     classification_hints: str | None
     ocr_enabled: bool = True
     binder_rule: dict | None = None
+    retention_rule: dict | None = None
     title_template: str | None = None
     is_active: bool
     fields: list[MetadataDefinitionOut]
@@ -127,6 +136,11 @@ class DocumentOut(ORM):
     checked_out_at: datetime | None
     binder: str | None = None
     on_hold: bool = False
+    retention_until: date | None = None
+    retention_status: str | None = None
+    legal_hold: bool = False
+    legal_hold_reason: str | None = None
+    legal_hold_at: datetime | None = None
     status_reason: str | None = None
     status_reason_kind: str | None = None
     status_reason_at: datetime | None = None

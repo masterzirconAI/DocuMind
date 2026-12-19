@@ -183,6 +183,9 @@ export function InfoPanel({ doc }: { doc: DocumentDetail }) {
     ["Antivirus", <StepBadge key="av" status={doc.scan_status} />],
     ["OCR", <StepBadge key="ocr" status={doc.ocr_status} />],
     ["IA", <StepBadge key="ai" status={doc.ai_status} />],
+    ["Conserver jusqu'au", doc.retention_until ? new Date(doc.retention_until).toLocaleDateString("fr-FR") + (doc.retention_status === "extended" ? " (prolongé)" : "") : doc.retention_status === "extended" ? "Conservation illimitée" : "Pas de règle"],
+    ["Blocage juridique", doc.legal_hold ? `Oui — ${doc.legal_hold_reason ?? ""}` : "Non"],
+    ["Identifiant (GUID)", <span key="id" className="select-all break-all font-mono text-[11px]">{doc.id}</span>],
     ["Empreinte SHA-256", <span key="sha" className="break-all font-mono text-[11px]">{doc.sha256}</span>],
   ];
   return (

@@ -115,6 +115,11 @@ def upload_document(
     db.flush()
     if document_type_id:
         _apply_defaults(db, doc)
+        from app.services.retention_service import compute
+
+        db.refresh(doc, ["document_type"])
+        compute(db, doc)
+        db.flush()
     return UploadOutcome(document=doc, duplicate_of=duplicate)
 
 
@@ -319,6 +324,11 @@ def update_document(db: Session, tenant_id: uuid.UUID, document_id: uuid.UUID, *
             if tag not in have:
                 doc.tags.append(DocumentTag(tenant_id=tenant_id, tag=tag))
     db.flush()
+    from app.services.retention_service import compute
+
+    db.refresh(doc, ["document_type"])
+    compute(db, doc)
+    db.flush()
     return doc
 
 
@@ -438,6 +448,9 @@ def set_metadata(db: Session, tenant_id: uuid.UUID, document_id: uuid.UUID, user
     from app.services import naming_service
 
     naming_service.apply(db, doc)
+    from app.services.retention_service import compute
+
+    compute(db, doc)  # the retention may start from a date metadata
     _refresh_validation_state(db, doc, existing)
     return doc
 
@@ -604,7 +617,10 @@ def checkin(db: Session, tenant_id: uuid.UUID, document_id: uuid.UUID, user_id: 
 
 
 def trash(db: Session, tenant_id: uuid.UUID, document_id: uuid.UUID, user_id: uuid.UUID) -> Document:
+    from app.services.retention_service import assert_not_held
+
     doc = get_owned(db, Document, tenant_id, document_id, label="Document")
+    assert_not_held(doc, "delete")
     if doc.checked_out_by and doc.checked_out_by != user_id:
         raise Conflict("Document is checked out by another user", code="checked_out")
     doc.deleted_at = datetime.now(UTC)
@@ -627,7 +643,10 @@ def restore(db: Session, tenant_id: uuid.UUID, document_id: uuid.UUID) -> Docume
 
 def purge(db: Session, tenant_id: uuid.UUID, document_id: uuid.UUID) -> list[str]:
     """Permanently delete a trashed document. Returns storage keys to delete after commit."""
+    from app.services.retention_service import assert_not_held
+
     doc = get_owned(db, Document, tenant_id, document_id, include_deleted=True, label="Document")
+    assert_not_held(doc, "destroy")
     if doc.deleted_at is None:
         raise ValidationFailed("Only documents in the trash can be purged", code="not_in_trash")
     keys = list(db.scalars(select(DocumentVersion.storage_path).where(DocumentVersion.document_id == doc.id)))
@@ -741,7 +760,7 @@ def purge_expired_trash(now: datetime | None = None) -> dict[str, int]:
                 continue
             limit = now - timedelta(days=days)
             docs = db.scalars(select(Document).where(Document.tenant_id == tenant.id, Document.deleted_at.is_not(None),
-                                                     Document.deleted_at < limit).limit(500)).all()
+                                                     Document.deleted_at < limit, Document.legal_hold.is_(False)).limit(500)).all()
             for doc in docs:
                 provider = doc.storage_provider
                 keys = purge(db, tenant.id, doc.id)

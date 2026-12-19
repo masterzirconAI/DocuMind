@@ -30,6 +30,7 @@ const ObjectTypesPage = lazy(() => import("@/pages/ObjectTypesPage"));
 const ComparePage = lazy(() => import("@/pages/ComparePage"));
 const SetPasswordPage = lazy(() => import("@/pages/SetPasswordPage"));
 const PlatformStaffPage = lazy(() => import("@/pages/PlatformStaffPage"));
+const RetentionPage = lazy(() => import("@/pages/RetentionPage"));
 const BindersPage = lazy(() => import("@/pages/BindersPage"));
 const ReportsPage = lazy(() => import("@/pages/ReportsPage"));
 const VictorPage = lazy(() => import("@/pages/VictorPage"));
@@ -117,6 +118,7 @@ export const router = createBrowserRouter([
           { path: "/platform/staff", element: s(<RequirePlatform><PlatformStaffPage /></RequirePlatform>) },
           { path: "/platform/logs", element: s(<RequirePlatform><LogsPage platform /></RequirePlatform>) },
           { path: "/compare", element: s(<RequirePerm perm="document:read"><ComparePage /></RequirePerm>) },
+          { path: "/admin/retention", element: s(<RequirePerm perm="tenant_settings:administer"><RetentionPage /></RequirePerm>) },
           { path: "/binders", element: s(<RequirePerm perm="document:read"><BindersPage /></RequirePerm>) },
           { path: "/reports", element: s(<RequirePerm perm="report:read"><ReportsPage /></RequirePerm>) },
           { path: "/victor", element: s(<RequirePerm perm="ai_assistant:read"><VictorPage /></RequirePerm>) },

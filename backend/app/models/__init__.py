@@ -12,7 +12,7 @@ from app.models.ai import (
 )
 from app.models.audit import AuditLog, Notification
 from app.models.automation import EventRule, EventRuleRun
-from app.models.commerce import BillingEntry, LicenceRequest, ModulePrice
+from app.models.commerce import BillingEntry, Invoice, LicenceRequest, ModulePrice
 from app.models.ged import (
     Document,
     DocumentComment,
@@ -71,6 +71,7 @@ from app.models.workflow import (
 )
 
 __all__ = [
+    "Invoice",
     "ActionToken",
     "DocumentRequest",
     "Report",

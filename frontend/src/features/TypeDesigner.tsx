@@ -177,6 +177,32 @@ export function TypeDesigner({ kind }: { kind: Kind }) {
             </Card>
             {kind === "document" && (
               <Card className="p-5">
+                <h3 className="mb-1 text-sm font-semibold">Conservation</h3>
+                <p className="mb-4 text-xs text-muted-foreground">Durée légale de conservation des documents de ce type. À l'échéance, rien n'est détruit sans décision d'un administrateur (Administration › Conservation). Un document sous blocage juridique est figé.</p>
+                <div className="grid gap-4 md:grid-cols-4">
+                  <Field label="Durée (années)"><Input type="number" min={0} max={200} disabled={!editable} value={draft.retention_rule?.years ?? ""}
+                    onChange={(e) => { const y = e.target.value === "" ? null : Number(e.target.value); setDraft({ ...draft, retention_rule: y == null && !draft.retention_rule?.months ? null : { from: "created", action: "review", ...draft.retention_rule, years: y ?? 0 } }); }} /></Field>
+                  <Field label="+ mois"><Input type="number" min={0} max={11} disabled={!editable || !draft.retention_rule} value={draft.retention_rule?.months ?? 0}
+                    onChange={(e) => draft.retention_rule && setDraft({ ...draft, retention_rule: { ...draft.retention_rule, months: Number(e.target.value) } })} /></Field>
+                  <Field label="À compter de">
+                    <Select disabled={!editable || !draft.retention_rule} value={draft.retention_rule?.from ?? "created"}
+                            onChange={(e) => draft.retention_rule && setDraft({ ...draft, retention_rule: { ...draft.retention_rule, from: e.target.value } })}>
+                      <option value="created">Date d'entrée dans la GED</option>
+                      {draft.fields.filter((f) => f.data_type === "date").map((f) => <option key={f.technical_name} value={`metadata:${f.technical_name || slugify(f.display_name)}`}>{f.display_name}</option>)}
+                    </Select>
+                  </Field>
+                  <Field label="À l'échéance">
+                    <Select disabled={!editable || !draft.retention_rule} value={draft.retention_rule?.action ?? "review"}
+                            onChange={(e) => draft.retention_rule && setDraft({ ...draft, retention_rule: { ...draft.retention_rule, action: e.target.value as "review" | "archive" | "destroy" } })}>
+                      <option value="review">Revue par un administrateur</option><option value="archive">Archivage automatique</option><option value="destroy">Proposer la destruction</option>
+                    </Select>
+                  </Field>
+                </div>
+                {draft.retention_rule && <button className="mt-2 text-xs text-primary hover:underline" disabled={!editable} onClick={() => setDraft({ ...draft, retention_rule: null })}>Supprimer la règle de conservation</button>}
+              </Card>
+            )}
+            {kind === "document" && (
+              <Card className="p-5">
                 <h3 className="mb-1 text-sm font-semibold">Nommage et classeur</h3>
                 <p className="mb-4 text-xs text-muted-foreground">
                   Variables : {"{nom_technique}"} d'une métadonnée, {"{type}"}, {"{year}"}, {"{month}"}, {"{date}"}. Le titre n'est plus recalculé dès qu'un utilisateur le renomme.

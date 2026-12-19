@@ -251,3 +251,152 @@ def pilot_billing(tenant_id: uuid.UUID | None = None, _: Principal = Depends(PIL
     out["pending_requests"] = db.scalar(select(func.count()).select_from(LicenceRequest)
                                         .where(LicenceRequest.status == "pending_pilot")) or 0
     return out
+
+
+# ------------------------------------------------------------------ invoices
+class SellerIn(BaseModel):
+    name: str = Field(default="", max_length=200)
+    address: str = Field(default="", max_length=1000)
+    vat_number: str = Field(default="", max_length=40)
+    registration: str = Field(default="", max_length=200, description="SIRET / RCS / capital…")
+    email: str = Field(default="", max_length=320)
+    iban: str = Field(default="", max_length=60)
+    vat_rate: float = Field(default=20.0, ge=0, le=50)
+    payment_days: int = Field(default=30, ge=0, le=120)
+    prefix: str = Field(default="DM", pattern=r"^[A-Z]{1,6}$")
+    legal_mentions: str = Field(default="", max_length=2000)
+
+
+class BuyerIn(BaseModel):
+    name: str = Field(default="", max_length=200)
+    address: str = Field(default="", max_length=1000)
+    vat_number: str = Field(default="", max_length=40)
+    email: str = Field(default="", max_length=320)
+
+
+class IssueIn(BaseModel):
+    tenant_id: uuid.UUID
+    entry_ids: list[uuid.UUID] | None = None
+
+
+class InvoiceStatusIn(BaseModel):
+    status: Literal["paid", "cancelled"]
+
+
+def _pdf_response(inv: Any) -> Any:
+    from fastapi.responses import Response
+
+    from app.services.invoice_service import render_pdf
+
+    return Response(render_pdf(inv), media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="facture-{inv.number}.pdf"'})
+
+
+@router.get("/licences/billing-profile")
+def get_buyer(p: Principal = Depends(require(TENANT_ADMIN)), db: Session = Depends(get_db)) -> dict[str, Any]:
+    from app.services.invoice_service import buyer
+
+    return buyer(db, p.tenant_id)
+
+
+@router.put("/licences/billing-profile")
+def put_buyer(body: BuyerIn, p: Principal = Depends(require(TENANT_ADMIN)), db: Session = Depends(get_db)) -> dict[str, Any]:
+    from app.services.invoice_service import set_buyer
+
+    out = set_buyer(db, p.tenant_id, body.model_dump())
+    p.audit(db, "billing.profile_updated", resource_type="settings", resource_id="billing.profile")
+    db.commit()
+    return out
+
+
+@router.get("/licences/invoices")
+def tenant_invoices(p: Principal = Depends(require(TENANT_ADMIN)), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+    from app.models import Invoice
+    from app.services.invoice_service import out
+
+    return [out(i) for i in db.scalars(select(Invoice).where(Invoice.tenant_id == p.tenant_id).order_by(Invoice.issued_on.desc(), Invoice.number.desc()))]
+
+
+@router.get("/licences/invoices/{invoice_id}/pdf")
+def tenant_invoice_pdf(invoice_id: uuid.UUID, p: Principal = Depends(require(TENANT_ADMIN)), db: Session = Depends(get_db)) -> Any:
+    from app.models import Invoice
+
+    return _pdf_response(get_owned(db, Invoice, p.tenant_id, invoice_id, label="Invoice"))
+
+
+@router.get("/platform/billing/seller")
+def get_seller(_: Principal = Depends(PILOT_READ), db: Session = Depends(get_db)) -> dict[str, Any]:
+    from app.services.invoice_service import seller
+
+    set_session_tenant(db, None, bypass_rls=True)
+    return seller(db)
+
+
+@router.put("/platform/billing/seller")
+def put_seller(body: SellerIn, p: Principal = Depends(PILOT_ADMIN), db: Session = Depends(get_db)) -> dict[str, Any]:
+    from app.services.invoice_service import set_seller
+
+    set_session_tenant(db, None, bypass_rls=True)
+    out = set_seller(db, body.model_dump())
+    p.audit(db, "platform.seller_updated", tenant_id=None, resource_type="settings", resource_id="billing.seller")
+    return out
+
+
+@router.get("/platform/invoices")
+def pilot_invoices(tenant_id: uuid.UUID | None = None, _: Principal = Depends(PILOT_READ), db: Session = Depends(get_db)) -> dict[str, Any]:
+    from app.models import BillingEntry, Invoice
+    from app.services.invoice_service import out
+
+    set_session_tenant(db, None, bypass_rls=True)
+    stmt = select(Invoice).order_by(Invoice.issued_on.desc(), Invoice.number.desc())
+    if tenant_id:
+        stmt = stmt.where(Invoice.tenant_id == tenant_id)
+    names = dict(db.execute(select(Tenant.id, Tenant.name)).all())
+    pending = db.execute(select(BillingEntry.tenant_id, func.count(), func.sum(BillingEntry.amount_cents))
+                         .where(BillingEntry.invoice_id.is_(None)).group_by(BillingEntry.tenant_id)).all()
+    return {"invoices": [out(i, names.get(i.tenant_id)) for i in db.scalars(stmt.limit(1000))],
+            "to_invoice": [{"tenant_id": str(t), "tenant": names.get(t), "lines": n, "amount_cents": int(a or 0)} for t, n, a in pending]}
+
+
+@router.post("/platform/invoices", status_code=201)
+def pilot_issue(body: IssueIn, p: Principal = Depends(PILOT_ADMIN), db: Session = Depends(get_db)) -> dict[str, Any]:
+    from app.services.invoice_service import issue, out
+
+    set_session_tenant(db, None, bypass_rls=True)
+    if db.get(Tenant, body.tenant_id) is None:
+        raise NotFound("Tenant not found")
+    inv = issue(db, body.tenant_id, body.entry_ids)
+    p.audit(db, "platform.invoice_issued", tenant_id=None, resource_type="invoice", resource_id=inv.id,
+            details={"number": inv.number, "tenant_id": str(inv.tenant_id), "total_cents": inv.total_cents})
+    admins = _tenant_admins(db, inv.tenant_id)
+    if admins:
+        notify(db, inv.tenant_id, admins, kind="invoice", title=f"Nouvelle facture {inv.number}",
+               body=f"Montant TTC : {inv.total_cents / 100:.2f} {inv.currency}", link="/licences")
+    return out(inv)
+
+
+@router.post("/platform/invoices/{invoice_id}/status")
+def pilot_invoice_status(invoice_id: uuid.UUID, body: InvoiceStatusIn, p: Principal = Depends(PILOT_ADMIN),
+                         db: Session = Depends(get_db)) -> dict[str, Any]:
+    from app.models import Invoice
+    from app.services.invoice_service import out, set_status
+
+    set_session_tenant(db, None, bypass_rls=True)
+    inv = db.get(Invoice, invoice_id)
+    if inv is None:
+        raise NotFound("Invoice not found")
+    set_status(db, inv, body.status)
+    p.audit(db, f"platform.invoice_{body.status}", tenant_id=None, resource_type="invoice", resource_id=inv.id,
+            details={"number": inv.number})
+    return out(inv)
+
+
+@router.get("/platform/invoices/{invoice_id}/pdf")
+def pilot_invoice_pdf(invoice_id: uuid.UUID, _: Principal = Depends(PILOT_READ), db: Session = Depends(get_db)) -> Any:
+    from app.models import Invoice
+
+    set_session_tenant(db, None, bypass_rls=True)
+    inv = db.get(Invoice, invoice_id)
+    if inv is None:
+        raise NotFound("Invoice not found")
+    return _pdf_response(inv)

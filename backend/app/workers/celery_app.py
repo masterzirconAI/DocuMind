@@ -33,6 +33,7 @@ celery_app.conf.update(
         "licences-refresh": {"task": "documind.refresh_licences", "schedule": 3600.0},
         "documents-follow-up": {"task": "documind.follow_up_sweep", "schedule": 3600.0},
         "trash-purge": {"task": "documind.purge_expired_trash", "schedule": 86400.0},
+        "retention-sweep": {"task": "documind.retention_sweep", "schedule": 86400.0},
     },
 )
 
@@ -116,6 +117,13 @@ def send_documents_mail_task(self, tenant_id: str, document_ids: list[str], to: 
             cc = []  # copies only once
     except Exception as exc:
         raise self.retry(exc=exc, countdown=60 * (self.request.retries + 1)) from exc
+
+
+@celery_app.task(name="documind.retention_sweep")
+def retention_sweep_task() -> dict:
+    from app.services.retention_service import sweep
+
+    return sweep()
 
 
 @celery_app.task(name="documind.purge_expired_trash")
