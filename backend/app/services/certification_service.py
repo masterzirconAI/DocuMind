@@ -76,11 +76,8 @@ def _verify(payload: bytes, signature: str, key_id: str, algorithm: str) -> bool
         settings.certification_key_name, version=key_id.rsplit("/", 1)[-1] if "/" in key_id else None
     )
     crypto = CryptographyClient(key, credential=credential)
-    try:
-        return bool(crypto.verify(SignatureAlgorithm.es256, hashlib.sha256(payload).digest(),
-                                  base64.b64decode(signature, validate=True)).is_valid)
-    except Exception:
-        return False
+    return bool(crypto.verify(SignatureAlgorithm.es256, hashlib.sha256(payload).digest(),
+                              base64.b64decode(signature, validate=True)).is_valid)
 
 
 def _certified_pdf(source: bytes, verification_url: str) -> bytes:
@@ -222,8 +219,11 @@ def verify_certificate(db: Session, verification_id: str) -> dict:
                           "document_sha256": row.document_sha256, "metadata_sha256": row.metadata_sha256,
                           "issued_at": row.issued_at.isoformat()})
     try:
+        from azure.core.exceptions import AzureError
+        from azure.identity import CredentialUnavailableError
+
         valid = _verify(payload, row.signature, row.key_reference, row.signature_algorithm)
-    except Exception:
+    except (AzureError, CredentialUnavailableError, ValueError):
         return {"status": "verification_unavailable", "authentic": False}
     return {"status": "authentic" if valid else "invalid_signature", "authentic": valid,
             "issued_at": row.issued_at.isoformat(), "metadata": row.visible_metadata if valid else {}}
