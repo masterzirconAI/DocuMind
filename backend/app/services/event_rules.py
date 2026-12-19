@@ -10,7 +10,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import DomainError, ValidationFailed
@@ -174,8 +174,11 @@ def dispatch(db: Session, tenant_id: uuid.UUID, event: str, doc: Document | None
     """Run the active rules of ``event`` for ``doc``. Re-entrant calls (from an action) are ignored."""
     if doc is None or db.info.get(_GUARD):
         return 0
+    service_scope = (EventRule.service_id.is_(None) if doc.service_id is None else
+                     or_(EventRule.service_id.is_(None), EventRule.service_id == doc.service_id))
     rules = db.scalars(select(EventRule).where(EventRule.tenant_id == tenant_id, EventRule.event == event,
-                                               EventRule.is_active.is_(True)).order_by(EventRule.position)).all()
+                                               EventRule.is_active.is_(True), service_scope)
+                       .order_by(EventRule.position)).all()
     if not rules:
         return 0
     db.info[_GUARD] = True
@@ -212,8 +215,12 @@ def dispatch_object(db: Session, tenant_id: uuid.UUID, event: str, obj: Any) -> 
 
     if obj is None or db.info.get(_GUARD):
         return 0
+    service_id = getattr(obj, "service_id", None)
+    service_scope = (EventRule.service_id.is_(None) if service_id is None else
+                     or_(EventRule.service_id.is_(None), EventRule.service_id == service_id))
     rules = db.scalars(select(EventRule).where(EventRule.tenant_id == tenant_id, EventRule.event == event,
-                                               EventRule.is_active.is_(True)).order_by(EventRule.position)).all()
+                                               EventRule.is_active.is_(True), service_scope)
+                       .order_by(EventRule.position)).all()
     if not rules:
         return 0
     db.info[_GUARD] = True
