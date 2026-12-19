@@ -92,8 +92,12 @@ def update_type(type_id: uuid.UUID, body: DocumentTypeIn, p: Principal = Depends
         from app.models import Document
         from app.services.retention_service import compute
 
+        service_id = db.info.get("service_id")
+        doc_scope = Document.service_id.is_(None) if service_id is None else (
+            Document.service_id.is_(None) | (Document.service_id == service_id)
+        )
         for doc in db.scalars(select(Document).where(Document.document_type_id == dt.id, Document.deleted_at.is_(None),
-                                                     Document.retention_status.is_(None)).limit(5000)):
+                                                     Document.retention_status.is_(None), doc_scope).limit(5000)):
             compute(db, doc)
         db.flush()
     p.audit(db, "document_type.updated", resource_type="document_type", resource_id=dt.id,
@@ -106,7 +110,12 @@ def update_type(type_id: uuid.UUID, body: DocumentTypeIn, p: Principal = Depends
 def delete_type(type_id: uuid.UUID, p: Principal = Depends(require("document_type:delete")),
                 db: Session = Depends(get_db)) -> Message:
     dt = get_owned(db, DocumentType, p.tenant_id, type_id, label="Document type")
-    in_use = db.scalar(select(func.count()).select_from(Document).where(Document.document_type_id == dt.id)) or 0
+    service_id = db.info.get("service_id")
+    doc_scope = Document.service_id.is_(None) if service_id is None else (
+        Document.service_id.is_(None) | (Document.service_id == service_id)
+    )
+    in_use = db.scalar(select(func.count()).select_from(Document).where(
+        Document.document_type_id == dt.id, doc_scope)) or 0
     if in_use:
         dt.is_active = False
         p.audit(db, "document_type.deactivated", resource_type="document_type", resource_id=dt.id)
