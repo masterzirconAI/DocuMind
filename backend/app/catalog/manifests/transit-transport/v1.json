@@ -1,0 +1,500 @@
+{
+  "id": "transit-transport",
+  "version": "1.0.0",
+  "name": "Transit et Transport",
+  "description": "Gestion documentaire des opérations de transit, transport et douane.",
+  "dependencies": [
+    "ged-generique@^1.0.0"
+  ],
+  "roles": [
+    {
+      "code": "transit_manager",
+      "label": "Responsable transit"
+    },
+    {
+      "code": "operations_agent",
+      "label": "Agent d'exploitation"
+    },
+    {
+      "code": "customs_agent",
+      "label": "Déclarant douane"
+    },
+    {
+      "code": "billing_agent",
+      "label": "Facturation"
+    },
+    {
+      "code": "operations_reader",
+      "label": "Consultation opérations"
+    }
+  ],
+  "groups": [
+    "operations",
+    "customs",
+    "billing",
+    "claims"
+  ],
+  "document_types": [
+    {
+      "code": "transport_order",
+      "label": "Ordre de transport",
+      "properties": [
+        "shipment_ref",
+        "shipper_ref",
+        "consignee_ref",
+        "origin",
+        "destination",
+        "planned_date"
+      ],
+      "field_definitions": {
+        "shipment_ref": {
+          "data_type": "text",
+          "display_name": "Shipment Ref",
+          "required": false
+        },
+        "shipper_ref": {
+          "data_type": "text",
+          "display_name": "Shipper Ref",
+          "required": false
+        },
+        "consignee_ref": {
+          "data_type": "text",
+          "display_name": "Consignee Ref",
+          "required": false
+        },
+        "origin": {
+          "data_type": "text",
+          "display_name": "Origin",
+          "required": false
+        },
+        "destination": {
+          "data_type": "text",
+          "display_name": "Destination",
+          "required": false
+        },
+        "planned_date": {
+          "data_type": "date",
+          "display_name": "Planned Date",
+          "required": false
+        }
+      }
+    },
+    {
+      "code": "bill_of_lading",
+      "label": "Connaissement",
+      "properties": [
+        "shipment_ref",
+        "bl_number",
+        "vessel",
+        "voyage",
+        "port_of_loading",
+        "port_of_discharge"
+      ],
+      "field_definitions": {
+        "shipment_ref": {
+          "data_type": "text",
+          "display_name": "Shipment Ref",
+          "required": false
+        },
+        "bl_number": {
+          "data_type": "text",
+          "display_name": "Bl Number",
+          "required": false
+        },
+        "vessel": {
+          "data_type": "text",
+          "display_name": "Vessel",
+          "required": false
+        },
+        "voyage": {
+          "data_type": "text",
+          "display_name": "Voyage",
+          "required": false
+        },
+        "port_of_loading": {
+          "data_type": "text",
+          "display_name": "Port Of Loading",
+          "required": false
+        },
+        "port_of_discharge": {
+          "data_type": "text",
+          "display_name": "Port Of Discharge",
+          "required": false
+        }
+      }
+    },
+    {
+      "code": "customs_declaration",
+      "label": "Déclaration douanière",
+      "properties": [
+        "shipment_ref",
+        "declaration_number",
+        "customs_office",
+        "declaration_date",
+        "customs_status"
+      ],
+      "field_definitions": {
+        "shipment_ref": {
+          "data_type": "text",
+          "display_name": "Shipment Ref",
+          "required": false
+        },
+        "declaration_number": {
+          "data_type": "text",
+          "display_name": "Declaration Number",
+          "required": false
+        },
+        "customs_office": {
+          "data_type": "text",
+          "display_name": "Customs Office",
+          "required": false
+        },
+        "declaration_date": {
+          "data_type": "date",
+          "display_name": "Declaration Date",
+          "required": false
+        },
+        "customs_status": {
+          "data_type": "dropdown",
+          "display_name": "Customs Status",
+          "required": false,
+          "allowed_values": [
+            "not_started",
+            "in_preparation",
+            "submitted",
+            "under_review",
+            "cleared",
+            "blocked",
+            "rejected"
+          ]
+        }
+      }
+    },
+    {
+      "code": "delivery_note",
+      "label": "Bon de livraison",
+      "properties": [
+        "shipment_ref",
+        "delivery_date",
+        "recipient_ref",
+        "proof_of_delivery_status"
+      ],
+      "field_definitions": {
+        "shipment_ref": {
+          "data_type": "text",
+          "display_name": "Shipment Ref",
+          "required": false
+        },
+        "delivery_date": {
+          "data_type": "date",
+          "display_name": "Delivery Date",
+          "required": false
+        },
+        "recipient_ref": {
+          "data_type": "text",
+          "display_name": "Recipient Ref",
+          "required": false
+        },
+        "proof_of_delivery_status": {
+          "data_type": "dropdown",
+          "display_name": "Proof Of Delivery Status",
+          "required": false,
+          "allowed_values": [
+            "not_received",
+            "received",
+            "validated",
+            "disputed"
+          ]
+        }
+      }
+    },
+    {
+      "code": "freight_invoice",
+      "label": "Facture transport",
+      "properties": [
+        "shipment_ref",
+        "carrier_ref",
+        "invoice_number",
+        "currency",
+        "gross_amount"
+      ],
+      "field_definitions": {
+        "shipment_ref": {
+          "data_type": "text",
+          "display_name": "Shipment Ref",
+          "required": false
+        },
+        "carrier_ref": {
+          "data_type": "text",
+          "display_name": "Carrier Ref",
+          "required": false
+        },
+        "invoice_number": {
+          "data_type": "text",
+          "display_name": "Invoice Number",
+          "required": false
+        },
+        "currency": {
+          "data_type": "dropdown",
+          "display_name": "Currency",
+          "required": false,
+          "allowed_values": [
+            "EUR",
+            "USD",
+            "GBP",
+            "CHF",
+            "XOF",
+            "XAF",
+            "MAD",
+            "TND"
+          ]
+        },
+        "gross_amount": {
+          "data_type": "currency",
+          "display_name": "Gross Amount",
+          "required": false
+        }
+      }
+    },
+    {
+      "code": "claim_file",
+      "label": "Dossier litige",
+      "properties": [
+        "shipment_ref",
+        "claim_type",
+        "opened_at",
+        "claim_status"
+      ],
+      "field_definitions": {
+        "shipment_ref": {
+          "data_type": "text",
+          "display_name": "Shipment Ref",
+          "required": false
+        },
+        "claim_type": {
+          "data_type": "dropdown",
+          "display_name": "Claim Type",
+          "required": false,
+          "allowed_values": [
+            "loss",
+            "damage",
+            "delay",
+            "shortage",
+            "customs",
+            "billing",
+            "other"
+          ]
+        },
+        "opened_at": {
+          "data_type": "datetime",
+          "display_name": "Opened At",
+          "required": false
+        },
+        "claim_status": {
+          "data_type": "dropdown",
+          "display_name": "Claim Status",
+          "required": false,
+          "allowed_values": [
+            "open",
+            "under_review",
+            "awaiting_evidence",
+            "accepted",
+            "rejected",
+            "resolved",
+            "closed"
+          ]
+        }
+      }
+    }
+  ],
+  "object_types": [
+    {
+      "code": "shipment",
+      "label": "Expédition",
+      "properties": [
+        "shipment_ref",
+        "mode",
+        "origin",
+        "destination",
+        "status"
+      ],
+      "field_definitions": {
+        "shipment_ref": {
+          "data_type": "text",
+          "display_name": "Shipment Ref",
+          "required": false
+        },
+        "mode": {
+          "data_type": "text",
+          "display_name": "Mode",
+          "required": false
+        },
+        "origin": {
+          "data_type": "text",
+          "display_name": "Origin",
+          "required": false
+        },
+        "destination": {
+          "data_type": "text",
+          "display_name": "Destination",
+          "required": false
+        },
+        "status": {
+          "data_type": "text",
+          "display_name": "Status",
+          "required": false
+        }
+      }
+    },
+    {
+      "code": "carrier",
+      "label": "Transporteur",
+      "properties": [
+        "carrier_code",
+        "legal_name",
+        "country"
+      ],
+      "field_definitions": {
+        "carrier_code": {
+          "data_type": "text",
+          "display_name": "Carrier Code",
+          "required": false
+        },
+        "legal_name": {
+          "data_type": "text",
+          "display_name": "Legal Name",
+          "required": false
+        },
+        "country": {
+          "data_type": "text",
+          "display_name": "Country",
+          "required": false
+        }
+      }
+    },
+    {
+      "code": "port",
+      "label": "Port",
+      "properties": [
+        "unlocode",
+        "name",
+        "country"
+      ],
+      "field_definitions": {
+        "unlocode": {
+          "data_type": "text",
+          "display_name": "Unlocode",
+          "required": false
+        },
+        "name": {
+          "data_type": "text",
+          "display_name": "Name",
+          "required": false
+        },
+        "country": {
+          "data_type": "text",
+          "display_name": "Country",
+          "required": false
+        }
+      }
+    },
+    {
+      "code": "customs_office",
+      "label": "Bureau de douane",
+      "properties": [
+        "office_code",
+        "name",
+        "country"
+      ],
+      "field_definitions": {
+        "office_code": {
+          "data_type": "text",
+          "display_name": "Office Code",
+          "required": false
+        },
+        "name": {
+          "data_type": "text",
+          "display_name": "Name",
+          "required": false
+        },
+        "country": {
+          "data_type": "text",
+          "display_name": "Country",
+          "required": false
+        }
+      }
+    },
+    {
+      "code": "customer",
+      "label": "Donneur d'ordre",
+      "properties": [
+        "customer_code",
+        "legal_name",
+        "country"
+      ],
+      "field_definitions": {
+        "customer_code": {
+          "data_type": "text",
+          "display_name": "Customer Code",
+          "required": false
+        },
+        "legal_name": {
+          "data_type": "text",
+          "display_name": "Legal Name",
+          "required": false
+        },
+        "country": {
+          "data_type": "text",
+          "display_name": "Country",
+          "required": false
+        }
+      }
+    }
+  ],
+  "value_lists": [
+    "transport_mode",
+    "shipment_status",
+    "customs_status",
+    "incoterm",
+    "claim_type",
+    "claim_status",
+    "document_origin"
+  ],
+  "relations": [
+    "document_shipment",
+    "shipment_carrier",
+    "shipment_customer",
+    "shipment_port_origin",
+    "shipment_port_destination"
+  ],
+  "workflows": [
+    {
+      "code": "shipment_file_validation",
+      "trigger": "document.created",
+      "steps": [
+        "operations_check",
+        "customs_check",
+        "release"
+      ]
+    },
+    {
+      "code": "claim_processing",
+      "trigger": "manual",
+      "steps": [
+        "claim_registration",
+        "evidence_review",
+        "resolution_approval"
+      ]
+    }
+  ],
+  "dashboards": [
+    "shipment_tracking",
+    "customs_pending",
+    "delivery_exceptions",
+    "freight_billing"
+  ],
+  "security_notes": [
+    "Les documents douaniers peuvent contenir des informations commerciales confidentielles.",
+    "Aucune expédition ni partie prenante n'est créée."
+  ]
+}

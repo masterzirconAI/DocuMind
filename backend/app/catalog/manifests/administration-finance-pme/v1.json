@@ -1,0 +1,588 @@
+{
+  "id": "administration-finance-pme",
+  "version": "1.0.0",
+  "name": "Administration et Finance PME",
+  "description": "Socle transversal pour la gestion administrative et financière d'une PME.",
+  "dependencies": [
+    "ged-generique@^1.0.0"
+  ],
+  "roles": [
+    {
+      "code": "finance_admin",
+      "label": "Administrateur finance"
+    },
+    {
+      "code": "accountant",
+      "label": "Comptable"
+    },
+    {
+      "code": "approver",
+      "label": "Approbateur"
+    },
+    {
+      "code": "finance_reader",
+      "label": "Consultation finance"
+    }
+  ],
+  "groups": [
+    "finance",
+    "management",
+    "administration"
+  ],
+  "document_types": [
+    {
+      "code": "supplier_invoice",
+      "label": "Facture fournisseur",
+      "properties": [
+        "invoice_number",
+        "supplier_ref",
+        "invoice_date",
+        "due_date",
+        "currency",
+        "net_amount",
+        "tax_amount",
+        "gross_amount",
+        "cost_center",
+        "payment_status"
+      ],
+      "field_definitions": {
+        "invoice_number": {
+          "data_type": "text",
+          "display_name": "Invoice Number",
+          "required": false
+        },
+        "supplier_ref": {
+          "data_type": "text",
+          "display_name": "Supplier Ref",
+          "required": false
+        },
+        "invoice_date": {
+          "data_type": "date",
+          "display_name": "Invoice Date",
+          "required": false
+        },
+        "due_date": {
+          "data_type": "date",
+          "display_name": "Due Date",
+          "required": false
+        },
+        "currency": {
+          "data_type": "dropdown",
+          "display_name": "Currency",
+          "required": false,
+          "allowed_values": [
+            "EUR",
+            "USD",
+            "GBP",
+            "CHF",
+            "XOF",
+            "XAF",
+            "MAD",
+            "TND"
+          ]
+        },
+        "net_amount": {
+          "data_type": "currency",
+          "display_name": "Net Amount",
+          "required": false
+        },
+        "tax_amount": {
+          "data_type": "currency",
+          "display_name": "Tax Amount",
+          "required": false
+        },
+        "gross_amount": {
+          "data_type": "currency",
+          "display_name": "Gross Amount",
+          "required": false
+        },
+        "cost_center": {
+          "data_type": "text",
+          "display_name": "Cost Center",
+          "required": false
+        },
+        "payment_status": {
+          "data_type": "dropdown",
+          "display_name": "Payment Status",
+          "required": false,
+          "allowed_values": [
+            "draft",
+            "pending",
+            "partially_paid",
+            "paid",
+            "overdue",
+            "cancelled"
+          ]
+        }
+      }
+    },
+    {
+      "code": "customer_invoice",
+      "label": "Facture client",
+      "properties": [
+        "invoice_number",
+        "customer_ref",
+        "invoice_date",
+        "due_date",
+        "currency",
+        "gross_amount",
+        "payment_status"
+      ],
+      "field_definitions": {
+        "invoice_number": {
+          "data_type": "text",
+          "display_name": "Invoice Number",
+          "required": false
+        },
+        "customer_ref": {
+          "data_type": "text",
+          "display_name": "Customer Ref",
+          "required": false
+        },
+        "invoice_date": {
+          "data_type": "date",
+          "display_name": "Invoice Date",
+          "required": false
+        },
+        "due_date": {
+          "data_type": "date",
+          "display_name": "Due Date",
+          "required": false
+        },
+        "currency": {
+          "data_type": "dropdown",
+          "display_name": "Currency",
+          "required": false,
+          "allowed_values": [
+            "EUR",
+            "USD",
+            "GBP",
+            "CHF",
+            "XOF",
+            "XAF",
+            "MAD",
+            "TND"
+          ]
+        },
+        "gross_amount": {
+          "data_type": "currency",
+          "display_name": "Gross Amount",
+          "required": false
+        },
+        "payment_status": {
+          "data_type": "dropdown",
+          "display_name": "Payment Status",
+          "required": false,
+          "allowed_values": [
+            "draft",
+            "pending",
+            "partially_paid",
+            "paid",
+            "overdue",
+            "cancelled"
+          ]
+        }
+      }
+    },
+    {
+      "code": "purchase_order",
+      "label": "Bon de commande",
+      "properties": [
+        "order_number",
+        "supplier_ref",
+        "order_date",
+        "gross_amount",
+        "approval_status"
+      ],
+      "field_definitions": {
+        "order_number": {
+          "data_type": "text",
+          "display_name": "Order Number",
+          "required": false
+        },
+        "supplier_ref": {
+          "data_type": "text",
+          "display_name": "Supplier Ref",
+          "required": false
+        },
+        "order_date": {
+          "data_type": "date",
+          "display_name": "Order Date",
+          "required": false
+        },
+        "gross_amount": {
+          "data_type": "currency",
+          "display_name": "Gross Amount",
+          "required": false
+        },
+        "approval_status": {
+          "data_type": "dropdown",
+          "display_name": "Approval Status",
+          "required": false,
+          "allowed_values": [
+            "draft",
+            "pending",
+            "approved",
+            "rejected",
+            "cancelled"
+          ]
+        }
+      }
+    },
+    {
+      "code": "expense_report",
+      "label": "Note de frais",
+      "properties": [
+        "employee_ref",
+        "expense_date",
+        "currency",
+        "gross_amount",
+        "cost_center",
+        "approval_status"
+      ],
+      "field_definitions": {
+        "employee_ref": {
+          "data_type": "text",
+          "display_name": "Employee Ref",
+          "required": false,
+          "sensitive": true
+        },
+        "expense_date": {
+          "data_type": "date",
+          "display_name": "Expense Date",
+          "required": false
+        },
+        "currency": {
+          "data_type": "dropdown",
+          "display_name": "Currency",
+          "required": false,
+          "allowed_values": [
+            "EUR",
+            "USD",
+            "GBP",
+            "CHF",
+            "XOF",
+            "XAF",
+            "MAD",
+            "TND"
+          ]
+        },
+        "gross_amount": {
+          "data_type": "currency",
+          "display_name": "Gross Amount",
+          "required": false
+        },
+        "cost_center": {
+          "data_type": "text",
+          "display_name": "Cost Center",
+          "required": false
+        },
+        "approval_status": {
+          "data_type": "dropdown",
+          "display_name": "Approval Status",
+          "required": false,
+          "allowed_values": [
+            "draft",
+            "pending",
+            "approved",
+            "rejected",
+            "cancelled"
+          ]
+        }
+      }
+    },
+    {
+      "code": "bank_statement",
+      "label": "Relevé bancaire",
+      "properties": [
+        "account_ref",
+        "period_start",
+        "period_end",
+        "currency"
+      ],
+      "field_definitions": {
+        "account_ref": {
+          "data_type": "text",
+          "display_name": "Account Ref",
+          "required": false
+        },
+        "period_start": {
+          "data_type": "date",
+          "display_name": "Period Start",
+          "required": false
+        },
+        "period_end": {
+          "data_type": "date",
+          "display_name": "Period End",
+          "required": false
+        },
+        "currency": {
+          "data_type": "dropdown",
+          "display_name": "Currency",
+          "required": false,
+          "allowed_values": [
+            "EUR",
+            "USD",
+            "GBP",
+            "CHF",
+            "XOF",
+            "XAF",
+            "MAD",
+            "TND"
+          ]
+        }
+      }
+    },
+    {
+      "code": "contract",
+      "label": "Contrat",
+      "properties": [
+        "counterparty_ref",
+        "contract_type",
+        "start_date",
+        "end_date",
+        "renewal_date"
+      ],
+      "field_definitions": {
+        "counterparty_ref": {
+          "data_type": "text",
+          "display_name": "Counterparty Ref",
+          "required": false
+        },
+        "contract_type": {
+          "data_type": "dropdown",
+          "display_name": "Contract Type",
+          "required": false,
+          "allowed_values": [
+            "permanent",
+            "fixed_term",
+            "temporary",
+            "internship",
+            "service",
+            "other"
+          ]
+        },
+        "start_date": {
+          "data_type": "date",
+          "display_name": "Start Date",
+          "required": false
+        },
+        "end_date": {
+          "data_type": "date",
+          "display_name": "End Date",
+          "required": false
+        },
+        "renewal_date": {
+          "data_type": "date",
+          "display_name": "Renewal Date",
+          "required": false
+        }
+      }
+    }
+  ],
+  "object_types": [
+    {
+      "code": "supplier",
+      "label": "Fournisseur",
+      "properties": [
+        "external_code",
+        "legal_name",
+        "vat_number",
+        "country",
+        "payment_terms"
+      ],
+      "field_definitions": {
+        "external_code": {
+          "data_type": "text",
+          "display_name": "External Code",
+          "required": false
+        },
+        "legal_name": {
+          "data_type": "text",
+          "display_name": "Legal Name",
+          "required": false
+        },
+        "vat_number": {
+          "data_type": "text",
+          "display_name": "Vat Number",
+          "required": false
+        },
+        "country": {
+          "data_type": "text",
+          "display_name": "Country",
+          "required": false
+        },
+        "payment_terms": {
+          "data_type": "integer",
+          "display_name": "Payment Terms",
+          "required": false
+        }
+      }
+    },
+    {
+      "code": "customer",
+      "label": "Client",
+      "properties": [
+        "external_code",
+        "legal_name",
+        "vat_number",
+        "country"
+      ],
+      "field_definitions": {
+        "external_code": {
+          "data_type": "text",
+          "display_name": "External Code",
+          "required": false
+        },
+        "legal_name": {
+          "data_type": "text",
+          "display_name": "Legal Name",
+          "required": false
+        },
+        "vat_number": {
+          "data_type": "text",
+          "display_name": "Vat Number",
+          "required": false
+        },
+        "country": {
+          "data_type": "text",
+          "display_name": "Country",
+          "required": false
+        }
+      }
+    },
+    {
+      "code": "cost_center",
+      "label": "Centre de coûts",
+      "properties": [
+        "code",
+        "label",
+        "manager_ref"
+      ],
+      "field_definitions": {
+        "code": {
+          "data_type": "text",
+          "display_name": "Code",
+          "required": false
+        },
+        "label": {
+          "data_type": "text",
+          "display_name": "Label",
+          "required": false
+        },
+        "manager_ref": {
+          "data_type": "text",
+          "display_name": "Manager Ref",
+          "required": false
+        }
+      }
+    },
+    {
+      "code": "bank_account",
+      "label": "Compte bancaire",
+      "properties": [
+        "iban_masked",
+        "currency",
+        "bank_name"
+      ],
+      "field_definitions": {
+        "iban_masked": {
+          "data_type": "text",
+          "display_name": "Iban Masked",
+          "required": false,
+          "sensitive": true
+        },
+        "currency": {
+          "data_type": "dropdown",
+          "display_name": "Currency",
+          "required": false,
+          "allowed_values": [
+            "EUR",
+            "USD",
+            "GBP",
+            "CHF",
+            "XOF",
+            "XAF",
+            "MAD",
+            "TND"
+          ]
+        },
+        "bank_name": {
+          "data_type": "text",
+          "display_name": "Bank Name",
+          "required": false
+        }
+      }
+    },
+    {
+      "code": "employee",
+      "label": "Collaborateur",
+      "properties": [
+        "employee_code",
+        "display_name",
+        "department"
+      ],
+      "field_definitions": {
+        "employee_code": {
+          "data_type": "text",
+          "display_name": "Employee Code",
+          "required": false
+        },
+        "display_name": {
+          "data_type": "text",
+          "display_name": "Display Name",
+          "required": false
+        },
+        "department": {
+          "data_type": "text",
+          "display_name": "Department",
+          "required": false
+        }
+      }
+    }
+  ],
+  "value_lists": [
+    "currency",
+    "invoice_status",
+    "payment_status",
+    "approval_status",
+    "expense_category",
+    "contract_type"
+  ],
+  "relations": [
+    "invoice_supplier",
+    "invoice_purchase_order",
+    "expense_employee",
+    "document_cost_center",
+    "contract_counterparty"
+  ],
+  "workflows": [
+    {
+      "code": "supplier_invoice_approval",
+      "trigger": "document.created",
+      "steps": [
+        "completeness_check",
+        "budget_owner_approval",
+        "finance_validation"
+      ]
+    },
+    {
+      "code": "purchase_order_approval",
+      "trigger": "manual",
+      "steps": [
+        "manager_approval",
+        "finance_approval"
+      ]
+    }
+  ],
+  "dashboards": [
+    "finance_overview",
+    "invoice_due_dates",
+    "approval_backlog",
+    "monthly_expenses"
+  ],
+  "security_notes": [
+    "Aucun fournisseur, client, salarié ou document n'est créé.",
+    "Les coordonnées bancaires complètes ne doivent pas être exposées dans les vues par défaut."
+  ]
+}

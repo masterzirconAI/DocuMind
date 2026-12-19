@@ -61,7 +61,13 @@ class PipelinePause(Exception):
         self.reason = reason
 
 
+def _bind_document_service(db: Session, doc: Document) -> None:
+    """Restore the document's service context in each worker-owned DB session."""
+    db.info["service_id"] = doc.service_id
+
+
 def _job(db: Session, doc: Document, step: str) -> ProcessingJob:
+    _bind_document_service(db, doc)
     job = db.scalar(select(ProcessingJob).where(
         ProcessingJob.document_id == doc.id, ProcessingJob.version_number == doc.current_version,
         ProcessingJob.step == step))
@@ -311,6 +317,7 @@ def _run_pipeline(tenant_id: uuid.UUID, document_id: uuid.UUID, *, force: bool =
         if doc is None:
             log.warning("pipeline_document_missing", extra={"document_id": str(document_id)})
             return {"error": "document_not_found"}
+        _bind_document_service(db, doc)
         if doc.status == DocumentStatus.archived:
             return {"skipped": "archived"}  # e.g. a parent that was split into child documents
         doc.status = DocumentStatus.processing
@@ -322,6 +329,7 @@ def _run_pipeline(tenant_id: uuid.UUID, document_id: uuid.UUID, *, force: bool =
         with session_scope(tenant_id=tenant_id) as db:
             doc = db.get(Document, document_id)
             assert doc is not None
+            _bind_document_service(db, doc)
             path = _materialise(doc, workdir)
 
         for step in STEPS:
@@ -330,6 +338,7 @@ def _run_pipeline(tenant_id: uuid.UUID, document_id: uuid.UUID, *, force: bool =
             with session_scope(tenant_id=tenant_id) as db:
                 doc = db.get(Document, document_id)
                 assert doc is not None
+                _bind_document_service(db, doc)
                 job = _job(db, doc, step)
                 if job.status in (StepStatus.completed, StepStatus.skipped, StepStatus.not_configured) and not force:
                     summary[step] = f"{job.status.value} (cached)"
@@ -389,6 +398,7 @@ def _record_failure(tenant_id: uuid.UUID, document_id: uuid.UUID, step: str, exc
         doc = db.get(Document, document_id)
         if doc is None:
             return
+        _bind_document_service(db, doc)
         job = _job(db, doc, step)
         job.status = StepStatus.failed
         job.error = f"{type(exc).__name__}: {exc}\n{traceback.format_exc(limit=5)}"[:8000]

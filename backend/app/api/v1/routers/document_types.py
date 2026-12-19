@@ -25,15 +25,25 @@ from app.services import schema_designer
 router = APIRouter(prefix="/document-types", tags=["Document types & metadata"])
 
 def _out(db: Session, dt: DocumentType) -> DocumentTypeOut:
+    service_id = db.info.get("service_id")
+    scope = Document.service_id.is_(None) if service_id is None else (
+        Document.service_id.is_(None) | (Document.service_id == service_id)
+    )
+    from app.security.doc_access import condition
+
     count = db.scalar(select(func.count()).select_from(Document).where(
-        Document.document_type_id == dt.id, Document.deleted_at.is_(None))) or 0
+        Document.document_type_id == dt.id, Document.deleted_at.is_(None), scope, condition(db))) or 0
     return DocumentTypeOut.model_validate(dt).model_copy(update={"document_count": int(count)})
 
 
 @router.get("", response_model=list[DocumentTypeOut])
 def list_types(p: Principal = Depends(require("document_type:read")), db: Session = Depends(get_db)) -> list:
-    return [_out(db, t) for t in db.scalars(select(DocumentType).where(DocumentType.tenant_id == p.tenant_id)
-                                            .order_by(DocumentType.name))]
+    from app.security.service_scope import visible_in_service
+
+    return [_out(db, t) for t in db.scalars(
+        select(DocumentType).where(DocumentType.tenant_id == p.tenant_id, visible_in_service(db, DocumentType))
+        .order_by(DocumentType.name)
+    )]
 
 
 @router.get("/{type_id}", response_model=DocumentTypeOut)
@@ -48,7 +58,7 @@ def create_type(body: DocumentTypeIn, p: Principal = Depends(require("document_t
     schema_designer.validate_fields(db, p.tenant_id, body.fields)
     if db.scalar(select(DocumentType.id).where(DocumentType.tenant_id == p.tenant_id, DocumentType.code == body.code)):
         raise Conflict("A document type with this code already exists")
-    dt = DocumentType(tenant_id=p.tenant_id, **body.model_dump(exclude={"fields"}))
+    dt = DocumentType(tenant_id=p.tenant_id, service_id=p.service_id, **body.model_dump(exclude={"fields"}))
     for pos, f in enumerate(body.fields):
         dt.fields.append(MetadataDefinition(tenant_id=p.tenant_id, position=pos, **f.model_dump(exclude={"id"})))
     db.add(dt)
@@ -84,8 +94,12 @@ def update_type(type_id: uuid.UUID, body: DocumentTypeIn, p: Principal = Depends
         from app.models import Document
         from app.services.retention_service import compute
 
+        service_id = db.info.get("service_id")
+        doc_scope = Document.service_id.is_(None) if service_id is None else (
+            Document.service_id.is_(None) | (Document.service_id == service_id)
+        )
         for doc in db.scalars(select(Document).where(Document.document_type_id == dt.id, Document.deleted_at.is_(None),
-                                                     Document.retention_status.is_(None)).limit(5000)):
+                                                     Document.retention_status.is_(None), doc_scope).limit(5000)):
             compute(db, doc)
         db.flush()
     p.audit(db, "document_type.updated", resource_type="document_type", resource_id=dt.id,
@@ -98,7 +112,12 @@ def update_type(type_id: uuid.UUID, body: DocumentTypeIn, p: Principal = Depends
 def delete_type(type_id: uuid.UUID, p: Principal = Depends(require("document_type:delete")),
                 db: Session = Depends(get_db)) -> Message:
     dt = get_owned(db, DocumentType, p.tenant_id, type_id, label="Document type")
-    in_use = db.scalar(select(func.count()).select_from(Document).where(Document.document_type_id == dt.id)) or 0
+    service_id = db.info.get("service_id")
+    doc_scope = Document.service_id.is_(None) if service_id is None else (
+        Document.service_id.is_(None) | (Document.service_id == service_id)
+    )
+    in_use = db.scalar(select(func.count()).select_from(Document).where(
+        Document.document_type_id == dt.id, doc_scope)) or 0
     if in_use:
         dt.is_active = False
         p.audit(db, "document_type.deactivated", resource_type="document_type", resource_id=dt.id)

@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from sqlalchemy import and_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import Conflict, Forbidden, ValidationFailed
@@ -25,6 +25,7 @@ from app.models import (
     MetadataDefinition,
     Role,
     TaskStatus,
+    TenantServiceMember,
     User,
     UserRole,
     UserTenant,
@@ -51,8 +52,16 @@ def _check_assignee(db: Session, tenant_id: uuid.UUID, a: Any, label: str) -> di
     except ValueError as exc:
         raise ValidationFailed(f"{label}: invalid id", code="invalid_workflow") from exc
     if a["kind"] == "user":
-        if not db.scalar(select(UserTenant.id).where(UserTenant.tenant_id == tenant_id, UserTenant.user_id == obj_id)):
-            raise ValidationFailed(f"{label}: user is not a member of this organisation", code="invalid_workflow")
+        if not db.scalar(select(UserTenant.id).where(UserTenant.tenant_id == tenant_id,
+                                                     UserTenant.user_id == obj_id,
+                                                     UserTenant.status == MembershipStatus.active)):
+            raise ValidationFailed(f"{label}: user is not an active member of this organisation", code="invalid_workflow")
+        service_id = db.info.get("service_id")
+        if service_id is not None and not db.scalar(select(TenantServiceMember.id).where(
+            TenantServiceMember.tenant_id == tenant_id, TenantServiceMember.service_id == service_id,
+            TenantServiceMember.user_id == obj_id,
+        )):
+            raise ValidationFailed(f"{label}: user is not assigned to the active service", code="invalid_workflow")
     else:
         get_owned(db, Role if a["kind"] == "role" else Group, tenant_id, obj_id, label=label)
     return {"kind": a["kind"], "id": str(obj_id)}
@@ -115,6 +124,10 @@ def resolve_assignees(db: Session, tenant_id: uuid.UUID, a: dict[str, Any]) -> l
     obj_id = uuid.UUID(str(a["id"]))
     active = select(UserTenant.user_id).where(UserTenant.tenant_id == tenant_id,
                                               UserTenant.status == MembershipStatus.active)
+    service_id = db.info.get("service_id")
+    if service_id is not None:
+        active = active.where(UserTenant.user_id.in_(select(TenantServiceMember.user_id).where(
+            TenantServiceMember.tenant_id == tenant_id, TenantServiceMember.service_id == service_id)))
     if a["kind"] == "user":
         stmt = select(User.id).where(User.id == obj_id)
     elif a["kind"] == "role":
@@ -307,8 +320,12 @@ def cancel(db: Session, inst: WorkflowInstance, *, user_id: uuid.UUID) -> None:
 def auto_start(db: Session, doc: Document) -> list[WorkflowInstance]:
     """Start every active ``on_publish`` workflow whose trigger matches the document."""
     started = []
-    for d in db.scalars(select(WorkflowDefinition).where(WorkflowDefinition.tenant_id == doc.tenant_id,
-                                                         WorkflowDefinition.is_active.is_(True))):
+    for d in db.scalars(select(WorkflowDefinition).where(
+        WorkflowDefinition.tenant_id == doc.tenant_id,
+        WorkflowDefinition.is_active.is_(True),
+        WorkflowDefinition.service_id.is_(None) if doc.service_id is None else
+        or_(WorkflowDefinition.service_id.is_(None), WorkflowDefinition.service_id == doc.service_id),
+    )):
         if (d.trigger or {}).get("mode") != "on_publish" or not matches(db, doc, d.trigger):
             continue
         try:
@@ -330,6 +347,7 @@ def sweep(now: datetime | None = None) -> dict[str, int]:
                           .where(WorkflowTask.status == TaskStatus.pending, WorkflowTask.due_at.is_not(None),
                                  WorkflowInstance.status == InstanceStatus.running)).all()
         for task, inst, doc in rows:
+            db.info["service_id"] = doc.service_id
             step = inst.steps[task.step_index]
             before = step.get("remind_before_hours")
             if before and task.reminded_at is None and now >= task.due_at - timedelta(hours=before) and now < task.due_at:
@@ -393,12 +411,21 @@ def _history_out(db: Session, history: list[dict[str, Any]]) -> list[dict[str, A
 
 def open_tasks_for(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, *, status: str = "pending") -> list[WorkflowTask]:
     cond = [WorkflowTask.tenant_id == tenant_id, WorkflowTask.assignee_id == user_id]
+    service_id = db.info.get("service_id")
+    service_scope = (Document.service_id.is_(None) if service_id is None else
+                     or_(Document.service_id.is_(None), Document.service_id == service_id))
     if status == "pending":
         cond.append(WorkflowTask.status == TaskStatus.pending)
     else:
         cond.append(WorkflowTask.status != TaskStatus.pending)
-    return list(db.scalars(select(WorkflowTask).where(and_(*cond))
-                           .order_by(WorkflowTask.due_at.asc().nulls_last(), WorkflowTask.created_at.desc()).limit(200)))
+    from app.security.doc_access import condition
+
+    return list(db.scalars(select(WorkflowTask)
+                           .join(WorkflowInstance, WorkflowInstance.id == WorkflowTask.instance_id)
+                           .join(Document, Document.id == WorkflowInstance.document_id)
+                           .where(and_(*cond), service_scope, condition(db))
+                           .order_by(WorkflowTask.due_at.asc().nulls_last(), WorkflowTask.created_at.desc())
+                           .limit(200)))
 
 
 # ================================================================== state machines (designer)

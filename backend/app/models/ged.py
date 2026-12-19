@@ -16,6 +16,7 @@ from sqlalchemy import (
     Enum,
     Float,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Integer,
     String,
@@ -66,6 +67,7 @@ class MetadataDataType(str, enum.Enum):
 class Folder(UUIDPk, Timestamps, TenantScoped, SoftDelete, Base):
     __tablename__ = "folders"
     __table_args__ = (
+        ForeignKeyConstraint(["tenant_id", "service_id"], ["tenant_services.tenant_id", "tenant_services.id"], ondelete="RESTRICT"),
         Index(
             "uq_folders_tenant_parent_name_live",
             "tenant_id",
@@ -76,6 +78,7 @@ class Folder(UUIDPk, Timestamps, TenantScoped, SoftDelete, Base):
         ),
     )
 
+    service_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True, index=True)
     parent_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("folders.id", ondelete="CASCADE"), index=True
     )
@@ -86,8 +89,12 @@ class Folder(UUIDPk, Timestamps, TenantScoped, SoftDelete, Base):
 
 class DocumentType(UUIDPk, Timestamps, TenantScoped, Base):
     __tablename__ = "document_types"
-    __table_args__ = (UniqueConstraint("tenant_id", "code"),)
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "code"),
+        ForeignKeyConstraint(["tenant_id", "service_id"], ["tenant_services.tenant_id", "tenant_services.id"], ondelete="RESTRICT"),
+    )
 
+    service_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True, index=True)
     code: Mapped[str] = mapped_column(String(60), nullable=False)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     description: Mapped[str | None] = mapped_column(String(1000))
@@ -152,6 +159,8 @@ class MetadataDefinition(UUIDPk, Timestamps, TenantScoped, Base):
 class Document(UUIDPk, Timestamps, TenantScoped, SoftDelete, Base):
     __tablename__ = "documents"
     __table_args__ = (
+        UniqueConstraint("tenant_id", "id", name="uq_documents_tenant_id_id"),
+        ForeignKeyConstraint(["tenant_id", "service_id"], ["tenant_services.tenant_id", "tenant_services.id"], ondelete="RESTRICT"),
         Index("ix_documents_tenant_sha256", "tenant_id", "sha256"),
         Index("ix_documents_search", "search_vector", postgresql_using="gin"),
         Index("ix_documents_tenant_folder", "tenant_id", "folder_id"),
@@ -162,6 +171,7 @@ class Document(UUIDPk, Timestamps, TenantScoped, SoftDelete, Base):
         Index("ix_documents_tenant_binder", "tenant_id", "binder"),
     )
 
+    service_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True, index=True)
     folder_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("folders.id", ondelete="SET NULL")
     )

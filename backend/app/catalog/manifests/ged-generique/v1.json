@@ -1,0 +1,362 @@
+{
+  "id": "ged-generique",
+  "version": "1.0.0",
+  "name": "GED générique",
+  "description": "Socle minimal de gestion documentaire transversale.",
+  "dependencies": [],
+  "roles": [
+    {
+      "code": "ged_admin",
+      "label": "Administrateur GED"
+    },
+    {
+      "code": "document_manager",
+      "label": "Document Manager"
+    },
+    {
+      "code": "document_contributor",
+      "label": "Contributeur"
+    },
+    {
+      "code": "document_reader",
+      "label": "Lecteur"
+    }
+  ],
+  "groups": [
+    "ged_administrators",
+    "document_managers",
+    "contributors",
+    "readers"
+  ],
+  "document_types": [
+    {
+      "code": "correspondence",
+      "label": "Courrier",
+      "properties": [
+        "reference",
+        "direction",
+        "sender",
+        "recipient",
+        "document_date",
+        "confidentiality"
+      ],
+      "field_definitions": {
+        "reference": {
+          "data_type": "text",
+          "display_name": "Reference",
+          "required": false
+        },
+        "direction": {
+          "data_type": "dropdown",
+          "display_name": "Direction",
+          "required": false,
+          "allowed_values": [
+            "inbound",
+            "outbound",
+            "internal"
+          ]
+        },
+        "sender": {
+          "data_type": "text",
+          "display_name": "Sender",
+          "required": false
+        },
+        "recipient": {
+          "data_type": "text",
+          "display_name": "Recipient",
+          "required": false
+        },
+        "document_date": {
+          "data_type": "date",
+          "display_name": "Document Date",
+          "required": false
+        },
+        "confidentiality": {
+          "data_type": "dropdown",
+          "display_name": "Confidentiality",
+          "required": false,
+          "allowed_values": [
+            "public",
+            "internal",
+            "confidential",
+            "restricted"
+          ]
+        }
+      }
+    },
+    {
+      "code": "general_document",
+      "label": "Document général",
+      "properties": [
+        "reference",
+        "category",
+        "document_date",
+        "owner_ref",
+        "confidentiality"
+      ],
+      "field_definitions": {
+        "reference": {
+          "data_type": "text",
+          "display_name": "Reference",
+          "required": false
+        },
+        "category": {
+          "data_type": "dropdown",
+          "display_name": "Category",
+          "required": false,
+          "allowed_values": [
+            "administrative",
+            "finance",
+            "hr",
+            "legal",
+            "operations",
+            "other"
+          ]
+        },
+        "document_date": {
+          "data_type": "date",
+          "display_name": "Document Date",
+          "required": false
+        },
+        "owner_ref": {
+          "data_type": "text",
+          "display_name": "Owner Ref",
+          "required": false
+        },
+        "confidentiality": {
+          "data_type": "dropdown",
+          "display_name": "Confidentiality",
+          "required": false,
+          "allowed_values": [
+            "public",
+            "internal",
+            "confidential",
+            "restricted"
+          ]
+        }
+      }
+    },
+    {
+      "code": "contract",
+      "label": "Contrat",
+      "properties": [
+        "reference",
+        "counterparty_ref",
+        "start_date",
+        "end_date",
+        "renewal_date"
+      ],
+      "field_definitions": {
+        "reference": {
+          "data_type": "text",
+          "display_name": "Reference",
+          "required": false
+        },
+        "counterparty_ref": {
+          "data_type": "text",
+          "display_name": "Counterparty Ref",
+          "required": false
+        },
+        "start_date": {
+          "data_type": "date",
+          "display_name": "Start Date",
+          "required": false
+        },
+        "end_date": {
+          "data_type": "date",
+          "display_name": "End Date",
+          "required": false
+        },
+        "renewal_date": {
+          "data_type": "date",
+          "display_name": "Renewal Date",
+          "required": false
+        }
+      }
+    },
+    {
+      "code": "meeting_minutes",
+      "label": "Compte rendu",
+      "properties": [
+        "meeting_date",
+        "participants",
+        "subject",
+        "action_status"
+      ],
+      "field_definitions": {
+        "meeting_date": {
+          "data_type": "date",
+          "display_name": "Meeting Date",
+          "required": false
+        },
+        "participants": {
+          "data_type": "long_text",
+          "display_name": "Participants",
+          "required": false
+        },
+        "subject": {
+          "data_type": "text",
+          "display_name": "Subject",
+          "required": false
+        },
+        "action_status": {
+          "data_type": "dropdown",
+          "display_name": "Action Status",
+          "required": false,
+          "allowed_values": [
+            "pending",
+            "in_progress",
+            "completed"
+          ]
+        }
+      }
+    }
+  ],
+  "object_types": [
+    {
+      "code": "party",
+      "label": "Tiers",
+      "properties": [
+        "party_code",
+        "display_name",
+        "party_type",
+        "country"
+      ],
+      "field_definitions": {
+        "party_code": {
+          "data_type": "text",
+          "display_name": "Party Code",
+          "required": false
+        },
+        "display_name": {
+          "data_type": "text",
+          "display_name": "Display Name",
+          "required": false
+        },
+        "party_type": {
+          "data_type": "dropdown",
+          "display_name": "Party Type",
+          "required": false,
+          "allowed_values": [
+            "customer",
+            "supplier",
+            "partner",
+            "authority",
+            "other"
+          ]
+        },
+        "country": {
+          "data_type": "text",
+          "display_name": "Country",
+          "required": false
+        }
+      }
+    },
+    {
+      "code": "project",
+      "label": "Projet",
+      "properties": [
+        "project_code",
+        "name",
+        "manager_ref",
+        "status"
+      ],
+      "field_definitions": {
+        "project_code": {
+          "data_type": "text",
+          "display_name": "Project Code",
+          "required": false
+        },
+        "name": {
+          "data_type": "text",
+          "display_name": "Name",
+          "required": false
+        },
+        "manager_ref": {
+          "data_type": "text",
+          "display_name": "Manager Ref",
+          "required": false
+        },
+        "status": {
+          "data_type": "dropdown",
+          "display_name": "Status",
+          "required": false,
+          "allowed_values": [
+            "planned",
+            "active",
+            "on_hold",
+            "completed",
+            "cancelled"
+          ]
+        }
+      }
+    },
+    {
+      "code": "department",
+      "label": "Département",
+      "properties": [
+        "department_code",
+        "label",
+        "manager_ref"
+      ],
+      "field_definitions": {
+        "department_code": {
+          "data_type": "text",
+          "display_name": "Department Code",
+          "required": false
+        },
+        "label": {
+          "data_type": "text",
+          "display_name": "Label",
+          "required": false
+        },
+        "manager_ref": {
+          "data_type": "text",
+          "display_name": "Manager Ref",
+          "required": false
+        }
+      }
+    }
+  ],
+  "value_lists": [
+    "document_category",
+    "confidentiality",
+    "correspondence_direction",
+    "document_status",
+    "party_type"
+  ],
+  "relations": [
+    "document_party",
+    "document_project",
+    "document_department",
+    "document_parent"
+  ],
+  "workflows": [
+    {
+      "code": "document_validation",
+      "trigger": "manual",
+      "steps": [
+        "owner_review",
+        "manager_approval"
+      ]
+    },
+    {
+      "code": "contract_review",
+      "trigger": "manual",
+      "steps": [
+        "legal_review",
+        "business_approval"
+      ]
+    }
+  ],
+  "dashboards": [
+    "document_activity",
+    "documents_to_validate",
+    "contracts_expiring",
+    "records_by_category"
+  ],
+  "security_notes": [
+    "Les permissions par défaut doivent suivre le moindre privilège.",
+    "Aucune donnée métier n'est créée à l'installation."
+  ]
+}

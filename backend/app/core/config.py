@@ -91,6 +91,12 @@ class Settings(BaseSettings):
     smtp_from: str = "DocuMind AI <no-reply@documind.local>"
     public_app_url: str = "http://localhost:5173"
 
+    # --- System document certification (Azure Key Vault; no local private-key fallback) ---
+    certification_key_vault_url: str | None = None
+    certification_key_name: str | None = None
+    certification_key_version: str | None = None
+    certification_public_base_url: str | None = None
+
     # --- Connectors: root under which "watched folder" connectors may read (unset = disabled) ---
     connector_folder_root: str | None = None
 

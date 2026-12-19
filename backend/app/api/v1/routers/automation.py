@@ -31,7 +31,7 @@ class RuleIn(BaseModel):
 
 
 def _out(r: EventRule) -> dict[str, Any]:
-    return {"id": str(r.id), "name": r.name, "event": r.event, "conditions": r.conditions, "actions": r.actions,
+    return {"id": str(r.id), "service_id": str(r.service_id) if r.service_id else None, "name": r.name, "event": r.event, "conditions": r.conditions, "actions": r.actions,
             "position": r.position, "is_active": r.is_active, "run_count": r.run_count, "last_run_at": r.last_run_at}
 
 
@@ -42,14 +42,18 @@ def catalogue(p: Principal = Depends(require(ADMIN))) -> dict[str, Any]:
 
 @router.get("/rules")
 def list_rules(p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
-    rows = db.scalars(select(EventRule).where(EventRule.tenant_id == p.tenant_id).order_by(EventRule.event, EventRule.position))
+    rows = db.scalars(select(EventRule).where(
+        EventRule.tenant_id == p.tenant_id,
+        EventRule.service_id.is_(None) if p.service_id is None else
+        (EventRule.service_id.is_(None) | (EventRule.service_id == p.service_id)),
+    ).order_by(EventRule.event, EventRule.position))
     return [_out(r) for r in rows]
 
 
 @router.post("/rules", status_code=201)
 def create_rule(body: RuleIn, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db)) -> dict[str, Any]:
     cond, actions = event_rules.validate(db, p.tenant_id, body.event, body.conditions, body.actions)
-    r = EventRule(tenant_id=p.tenant_id, name=body.name.strip(), event=body.event, conditions=cond, actions=actions,
+    r = EventRule(tenant_id=p.tenant_id, service_id=p.service_id, name=body.name.strip(), event=body.event, conditions=cond, actions=actions,
                   position=body.position, is_active=body.is_active, created_by=p.user.id)
     db.add(r)
     db.flush()

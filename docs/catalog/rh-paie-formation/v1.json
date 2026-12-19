@@ -1,0 +1,482 @@
+{
+  "id": "rh-paie-formation",
+  "version": "1.0.0",
+  "name": "RH, Paie et Formation",
+  "description": "Socle RH couvrant les dossiers collaborateurs, la paie et la formation.",
+  "dependencies": [
+    "ged-generique@^1.0.0"
+  ],
+  "roles": [
+    {
+      "code": "hr_admin",
+      "label": "Administrateur RH"
+    },
+    {
+      "code": "hr_manager",
+      "label": "Responsable RH"
+    },
+    {
+      "code": "payroll_manager",
+      "label": "Responsable paie"
+    },
+    {
+      "code": "training_manager",
+      "label": "Responsable formation"
+    },
+    {
+      "code": "employee_self_service",
+      "label": "Collaborateur - accès personnel"
+    }
+  ],
+  "groups": [
+    "hr_confidential",
+    "payroll_restricted",
+    "training",
+    "employee_self_service"
+  ],
+  "document_types": [
+    {
+      "code": "employee_file",
+      "label": "Dossier salarié",
+      "properties": [
+        "employee_ref",
+        "document_category",
+        "effective_date",
+        "confidentiality_level"
+      ],
+      "field_definitions": {
+        "employee_ref": {
+          "data_type": "text",
+          "display_name": "Employee Ref",
+          "required": false,
+          "sensitive": true
+        },
+        "document_category": {
+          "data_type": "dropdown",
+          "display_name": "Document Category",
+          "required": false,
+          "allowed_values": [
+            "identity",
+            "contract",
+            "payroll",
+            "absence",
+            "training",
+            "performance",
+            "disciplinary",
+            "other"
+          ]
+        },
+        "effective_date": {
+          "data_type": "date",
+          "display_name": "Effective Date",
+          "required": false
+        },
+        "confidentiality_level": {
+          "data_type": "dropdown",
+          "display_name": "Confidentiality Level",
+          "required": false,
+          "allowed_values": [
+            "public",
+            "internal",
+            "confidential",
+            "restricted"
+          ],
+          "sensitive": true
+        }
+      }
+    },
+    {
+      "code": "employment_contract",
+      "label": "Contrat de travail",
+      "properties": [
+        "employee_ref",
+        "contract_type",
+        "start_date",
+        "end_date",
+        "work_time"
+      ],
+      "field_definitions": {
+        "employee_ref": {
+          "data_type": "text",
+          "display_name": "Employee Ref",
+          "required": false,
+          "sensitive": true
+        },
+        "contract_type": {
+          "data_type": "dropdown",
+          "display_name": "Contract Type",
+          "required": false,
+          "allowed_values": [
+            "permanent",
+            "fixed_term",
+            "temporary",
+            "internship",
+            "service",
+            "other"
+          ]
+        },
+        "start_date": {
+          "data_type": "date",
+          "display_name": "Start Date",
+          "required": false
+        },
+        "end_date": {
+          "data_type": "date",
+          "display_name": "End Date",
+          "required": false
+        },
+        "work_time": {
+          "data_type": "dropdown",
+          "display_name": "Work Time",
+          "required": false,
+          "allowed_values": [
+            "full_time",
+            "part_time",
+            "alternating",
+            "other"
+          ]
+        }
+      }
+    },
+    {
+      "code": "payroll_slip",
+      "label": "Bulletin de paie",
+      "properties": [
+        "employee_ref",
+        "pay_period",
+        "pay_date",
+        "confidentiality_level"
+      ],
+      "field_definitions": {
+        "employee_ref": {
+          "data_type": "text",
+          "display_name": "Employee Ref",
+          "required": false,
+          "sensitive": true
+        },
+        "pay_period": {
+          "data_type": "text",
+          "display_name": "Pay Period",
+          "required": false
+        },
+        "pay_date": {
+          "data_type": "date",
+          "display_name": "Pay Date",
+          "required": false
+        },
+        "confidentiality_level": {
+          "data_type": "dropdown",
+          "display_name": "Confidentiality Level",
+          "required": false,
+          "allowed_values": [
+            "public",
+            "internal",
+            "confidential",
+            "restricted"
+          ],
+          "sensitive": true
+        }
+      }
+    },
+    {
+      "code": "leave_request",
+      "label": "Demande de congé",
+      "properties": [
+        "employee_ref",
+        "leave_type",
+        "start_date",
+        "end_date",
+        "approval_status"
+      ],
+      "field_definitions": {
+        "employee_ref": {
+          "data_type": "text",
+          "display_name": "Employee Ref",
+          "required": false,
+          "sensitive": true
+        },
+        "leave_type": {
+          "data_type": "dropdown",
+          "display_name": "Leave Type",
+          "required": false,
+          "allowed_values": [
+            "annual",
+            "sick",
+            "parental",
+            "unpaid",
+            "exceptional",
+            "other"
+          ]
+        },
+        "start_date": {
+          "data_type": "date",
+          "display_name": "Start Date",
+          "required": false
+        },
+        "end_date": {
+          "data_type": "date",
+          "display_name": "End Date",
+          "required": false
+        },
+        "approval_status": {
+          "data_type": "dropdown",
+          "display_name": "Approval Status",
+          "required": false,
+          "allowed_values": [
+            "draft",
+            "pending",
+            "approved",
+            "rejected",
+            "cancelled"
+          ]
+        }
+      }
+    },
+    {
+      "code": "training_certificate",
+      "label": "Attestation de formation",
+      "properties": [
+        "employee_ref",
+        "training_ref",
+        "completion_date",
+        "valid_until"
+      ],
+      "field_definitions": {
+        "employee_ref": {
+          "data_type": "text",
+          "display_name": "Employee Ref",
+          "required": false,
+          "sensitive": true
+        },
+        "training_ref": {
+          "data_type": "text",
+          "display_name": "Training Ref",
+          "required": false
+        },
+        "completion_date": {
+          "data_type": "date",
+          "display_name": "Completion Date",
+          "required": false
+        },
+        "valid_until": {
+          "data_type": "date",
+          "display_name": "Valid Until",
+          "required": false
+        }
+      }
+    },
+    {
+      "code": "training_plan",
+      "label": "Plan de formation",
+      "properties": [
+        "training_ref",
+        "fiscal_year",
+        "budget",
+        "approval_status"
+      ],
+      "field_definitions": {
+        "training_ref": {
+          "data_type": "text",
+          "display_name": "Training Ref",
+          "required": false
+        },
+        "fiscal_year": {
+          "data_type": "integer",
+          "display_name": "Fiscal Year",
+          "required": false
+        },
+        "budget": {
+          "data_type": "currency",
+          "display_name": "Budget",
+          "required": false
+        },
+        "approval_status": {
+          "data_type": "dropdown",
+          "display_name": "Approval Status",
+          "required": false,
+          "allowed_values": [
+            "draft",
+            "pending",
+            "approved",
+            "rejected",
+            "cancelled"
+          ]
+        }
+      }
+    }
+  ],
+  "object_types": [
+    {
+      "code": "employee",
+      "label": "Collaborateur",
+      "properties": [
+        "employee_code",
+        "display_name",
+        "department",
+        "manager_ref",
+        "employment_status"
+      ],
+      "field_definitions": {
+        "employee_code": {
+          "data_type": "text",
+          "display_name": "Employee Code",
+          "required": false
+        },
+        "display_name": {
+          "data_type": "text",
+          "display_name": "Display Name",
+          "required": false
+        },
+        "department": {
+          "data_type": "text",
+          "display_name": "Department",
+          "required": false
+        },
+        "manager_ref": {
+          "data_type": "text",
+          "display_name": "Manager Ref",
+          "required": false
+        },
+        "employment_status": {
+          "data_type": "dropdown",
+          "display_name": "Employment Status",
+          "required": false,
+          "allowed_values": [
+            "active",
+            "on_leave",
+            "suspended",
+            "terminated",
+            "retired"
+          ]
+        }
+      }
+    },
+    {
+      "code": "department",
+      "label": "Service RH",
+      "properties": [
+        "department_code",
+        "label",
+        "manager_ref"
+      ],
+      "field_definitions": {
+        "department_code": {
+          "data_type": "text",
+          "display_name": "Department Code",
+          "required": false
+        },
+        "label": {
+          "data_type": "text",
+          "display_name": "Label",
+          "required": false
+        },
+        "manager_ref": {
+          "data_type": "text",
+          "display_name": "Manager Ref",
+          "required": false
+        }
+      }
+    },
+    {
+      "code": "training_course",
+      "label": "Formation",
+      "properties": [
+        "course_code",
+        "title",
+        "provider_ref",
+        "duration_hours"
+      ],
+      "field_definitions": {
+        "course_code": {
+          "data_type": "text",
+          "display_name": "Course Code",
+          "required": false
+        },
+        "title": {
+          "data_type": "text",
+          "display_name": "Title",
+          "required": false
+        },
+        "provider_ref": {
+          "data_type": "text",
+          "display_name": "Provider Ref",
+          "required": false
+        },
+        "duration_hours": {
+          "data_type": "integer",
+          "display_name": "Duration Hours",
+          "required": false
+        }
+      }
+    },
+    {
+      "code": "training_provider",
+      "label": "Organisme de formation",
+      "properties": [
+        "provider_code",
+        "legal_name",
+        "certification"
+      ],
+      "field_definitions": {
+        "provider_code": {
+          "data_type": "text",
+          "display_name": "Provider Code",
+          "required": false
+        },
+        "legal_name": {
+          "data_type": "text",
+          "display_name": "Legal Name",
+          "required": false
+        },
+        "certification": {
+          "data_type": "text",
+          "display_name": "Certification",
+          "required": false
+        }
+      }
+    }
+  ],
+  "value_lists": [
+    "contract_type",
+    "employment_status",
+    "leave_type",
+    "approval_status",
+    "training_status",
+    "confidentiality_level"
+  ],
+  "relations": [
+    "document_employee",
+    "employee_department",
+    "document_training_course",
+    "training_provider"
+  ],
+  "workflows": [
+    {
+      "code": "leave_approval",
+      "trigger": "document.created",
+      "steps": [
+        "manager_approval",
+        "hr_validation"
+      ]
+    },
+    {
+      "code": "training_request",
+      "trigger": "manual",
+      "steps": [
+        "manager_review",
+        "budget_approval",
+        "hr_registration"
+      ]
+    }
+  ],
+  "dashboards": [
+    "hr_documents_expiry",
+    "leave_requests",
+    "training_plan_progress",
+    "payroll_readiness"
+  ],
+  "security_notes": [
+    "Le cloisonnement RH/paie doit être strict et testé par RLS et autorisations objet.",
+    "Aucun salarié, bulletin ou dossier individuel n'est créé."
+  ]
+}

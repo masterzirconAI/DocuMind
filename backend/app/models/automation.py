@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, ForeignKeyConstraint, Index, Integer, String, func
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -14,9 +14,14 @@ from app.database.base import Base, TenantScoped, Timestamps, UUIDPk
 
 class EventRule(UUIDPk, Timestamps, TenantScoped, Base):
     __tablename__ = "event_rules"
-    __table_args__ = (Index("ix_event_rules_event", "tenant_id", "event", "is_active"),
-                      Index("ix_event_rules_created_by_fk", "created_by"))
+    __table_args__ = (
+        Index("ix_event_rules_event", "tenant_id", "event", "is_active"),
+        Index("ix_event_rules_created_by_fk", "created_by"),
+        ForeignKeyConstraint(["tenant_id", "service_id"], ["tenant_services.tenant_id", "tenant_services.id"],
+                             ondelete="RESTRICT"),
+    )
 
+    service_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True, index=True)
     name: Mapped[str] = mapped_column(String(160), nullable=False)
     event: Mapped[str] = mapped_column(String(60), nullable=False)  # document.created | document.updated | ...
     # {"document_type_id", "folder_id", "tag", "conditions": [{field, op, value}]}

@@ -37,14 +37,22 @@ router = APIRouter(tags=["Business objects"])
 
 # ------------------------------------------------------------ object types
 def _type_out(db: Session, t: ObjectType) -> ObjectTypeOut:
-    count = db.scalar(select(func.count()).select_from(BusinessObject).where(BusinessObject.object_type_id == t.id)) or 0
+    from app.security.service_scope import visible_in_service
+
+    count = db.scalar(select(func.count()).select_from(BusinessObject).where(
+        BusinessObject.object_type_id == t.id, visible_in_service(db, BusinessObject)
+    )) or 0
     return ObjectTypeOut.model_validate(t).model_copy(update={"object_count": int(count)})
 
 
 @router.get("/object-types", response_model=list[ObjectTypeOut])
 def list_types(p: Principal = Depends(require("object_type:read")), db: Session = Depends(get_db)) -> list:
-    return [_type_out(db, t) for t in db.scalars(select(ObjectType).where(ObjectType.tenant_id == p.tenant_id)
-                                                 .order_by(ObjectType.name))]
+    from app.security.service_scope import visible_in_service
+
+    return [_type_out(db, t) for t in db.scalars(
+        select(ObjectType).where(ObjectType.tenant_id == p.tenant_id, visible_in_service(db, ObjectType))
+        .order_by(ObjectType.name)
+    )]
 
 
 @router.post("/object-types", response_model=ObjectTypeOut, status_code=201)
@@ -53,7 +61,7 @@ def create_type(body: ObjectTypeIn, p: Principal = Depends(require("object_type:
     schema_designer.validate_fields(db, p.tenant_id, body.fields)
     if object_service.object_type_by_code(db, p.tenant_id, body.code):
         raise Conflict("An object type with this code already exists")
-    t = ObjectType(tenant_id=p.tenant_id, **body.model_dump(exclude={"fields"}))
+    t = ObjectType(tenant_id=p.tenant_id, service_id=p.service_id, **body.model_dump(exclude={"fields"}))
     db.add(t)
     db.flush()
     for pos, f in enumerate(body.fields):

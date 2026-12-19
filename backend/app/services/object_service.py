@@ -56,12 +56,18 @@ def coerce_attributes(obj_type: ObjectType, raw: dict[str, Any]) -> dict[str, An
 
 
 def object_type_by_code(db: Session, tenant_id: uuid.UUID, code: str) -> ObjectType | None:
-    return db.scalar(select(ObjectType).where(ObjectType.tenant_id == tenant_id, ObjectType.code == code))
+    from app.security.service_scope import visible_in_service
+
+    scope = visible_in_service(db, ObjectType)
+    return db.scalar(select(ObjectType).where(ObjectType.tenant_id == tenant_id, ObjectType.code == code, scope))
 
 
 def search_objects(db: Session, tenant_id: uuid.UUID, *, object_type_id: uuid.UUID | None, q: str | None,
                    status: ObjectStatus | None, page: int, page_size: int) -> tuple[list[BusinessObject], int]:
-    stmt = select(BusinessObject).where(BusinessObject.tenant_id == tenant_id)
+    from app.security.service_scope import visible_in_service
+
+    scope = visible_in_service(db, BusinessObject)
+    stmt = select(BusinessObject).where(BusinessObject.tenant_id == tenant_id, scope)
     if object_type_id:
         stmt = stmt.where(BusinessObject.object_type_id == object_type_id)
     if status:
@@ -79,10 +85,16 @@ def search_objects(db: Session, tenant_id: uuid.UUID, *, object_type_id: uuid.UU
 def document_counts(db: Session, object_ids: list[uuid.UUID]) -> dict[uuid.UUID, int]:
     if not object_ids:
         return {}
+    service_id = db.info.get("service_id")
+    scope = Document.service_id.is_(None) if service_id is None else or_(
+        Document.service_id.is_(None), Document.service_id == service_id
+    )
+    from app.security.doc_access import condition
+
     rows = db.execute(
         select(DocumentObjectLink.object_id, func.count(func.distinct(DocumentObjectLink.document_id)))
         .join(Document, Document.id == DocumentObjectLink.document_id)
-        .where(DocumentObjectLink.object_id.in_(object_ids), Document.deleted_at.is_(None))
+        .where(DocumentObjectLink.object_id.in_(object_ids), Document.deleted_at.is_(None), scope, condition(db))
         .group_by(DocumentObjectLink.object_id)
     ).all()
     return {oid: int(c) for oid, c in rows}
@@ -106,7 +118,7 @@ def save_object(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, *, object
     else:
         if not obj_type.is_active:
             raise ValidationFailed("This object type is deactivated")
-        obj = BusinessObject(tenant_id=tenant_id, object_type_id=object_type_id, created_by=user_id)
+        obj = BusinessObject(tenant_id=tenant_id, service_id=db.info.get("service_id"), object_type_id=object_type_id, created_by=user_id)
         db.add(obj)
     obj.code, obj.name, obj.description, obj.status, obj.attributes = code, name.strip(), description, status, clean
     db.flush()
@@ -144,6 +156,7 @@ def link(db: Session, tenant_id: uuid.UUID, document_id: uuid.UUID, object_id: u
 
 
 def unlink(db: Session, tenant_id: uuid.UUID, document_id: uuid.UUID, link_id: uuid.UUID) -> None:
+    get_owned(db, Document, tenant_id, document_id, label="Document")
     row = db.scalar(select(DocumentObjectLink).where(DocumentObjectLink.id == link_id,
                                                      DocumentObjectLink.document_id == document_id,
                                                      DocumentObjectLink.tenant_id == tenant_id))

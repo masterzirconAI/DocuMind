@@ -1,0 +1,434 @@
+{
+  "id": "cabinet-comptable",
+  "version": "1.0.0",
+  "name": "Cabinet comptable",
+  "description": "Organisation documentaire et référentiels de production d'un cabinet comptable.",
+  "dependencies": [
+    "ged-generique@^1.0.0",
+    "administration-finance-pme@^1.0.0"
+  ],
+  "roles": [
+    {
+      "code": "practice_admin",
+      "label": "Administrateur cabinet"
+    },
+    {
+      "code": "engagement_manager",
+      "label": "Responsable de dossier"
+    },
+    {
+      "code": "accountant",
+      "label": "Collaborateur comptable"
+    },
+    {
+      "code": "reviewer",
+      "label": "Réviseur"
+    },
+    {
+      "code": "client_portal_user",
+      "label": "Utilisateur portail client"
+    }
+  ],
+  "groups": [
+    "production",
+    "review",
+    "tax",
+    "payroll",
+    "client_access"
+  ],
+  "document_types": [
+    {
+      "code": "accounting_document",
+      "label": "Pièce comptable",
+      "properties": [
+        "client_ref",
+        "fiscal_year",
+        "period",
+        "journal_code",
+        "account_number",
+        "entry_date"
+      ],
+      "field_definitions": {
+        "client_ref": {
+          "data_type": "text",
+          "display_name": "Client Ref",
+          "required": false
+        },
+        "fiscal_year": {
+          "data_type": "integer",
+          "display_name": "Fiscal Year",
+          "required": false
+        },
+        "period": {
+          "data_type": "text",
+          "display_name": "Period",
+          "required": false
+        },
+        "journal_code": {
+          "data_type": "text",
+          "display_name": "Journal Code",
+          "required": false
+        },
+        "account_number": {
+          "data_type": "text",
+          "display_name": "Account Number",
+          "required": false
+        },
+        "entry_date": {
+          "data_type": "date",
+          "display_name": "Entry Date",
+          "required": false
+        }
+      }
+    },
+    {
+      "code": "tax_return",
+      "label": "Déclaration fiscale",
+      "properties": [
+        "client_ref",
+        "fiscal_year",
+        "tax_type",
+        "filing_deadline",
+        "filing_status"
+      ],
+      "field_definitions": {
+        "client_ref": {
+          "data_type": "text",
+          "display_name": "Client Ref",
+          "required": false
+        },
+        "fiscal_year": {
+          "data_type": "integer",
+          "display_name": "Fiscal Year",
+          "required": false
+        },
+        "tax_type": {
+          "data_type": "dropdown",
+          "display_name": "Tax Type",
+          "required": false,
+          "allowed_values": [
+            "vat",
+            "corporate_tax",
+            "income_tax",
+            "payroll_tax",
+            "local_tax",
+            "other"
+          ]
+        },
+        "filing_deadline": {
+          "data_type": "date",
+          "display_name": "Filing Deadline",
+          "required": false
+        },
+        "filing_status": {
+          "data_type": "dropdown",
+          "display_name": "Filing Status",
+          "required": false,
+          "allowed_values": [
+            "draft",
+            "to_review",
+            "ready",
+            "filed",
+            "accepted",
+            "rejected",
+            "late"
+          ]
+        }
+      }
+    },
+    {
+      "code": "payroll_file",
+      "label": "Fichier de paie",
+      "properties": [
+        "client_ref",
+        "period",
+        "employee_count",
+        "confidentiality_level"
+      ],
+      "field_definitions": {
+        "client_ref": {
+          "data_type": "text",
+          "display_name": "Client Ref",
+          "required": false
+        },
+        "period": {
+          "data_type": "text",
+          "display_name": "Period",
+          "required": false
+        },
+        "employee_count": {
+          "data_type": "integer",
+          "display_name": "Employee Count",
+          "required": false
+        },
+        "confidentiality_level": {
+          "data_type": "dropdown",
+          "display_name": "Confidentiality Level",
+          "required": false,
+          "allowed_values": [
+            "public",
+            "internal",
+            "confidential",
+            "restricted"
+          ],
+          "sensitive": true
+        }
+      }
+    },
+    {
+      "code": "engagement_letter",
+      "label": "Lettre de mission",
+      "properties": [
+        "client_ref",
+        "engagement_type",
+        "start_date",
+        "end_date",
+        "signing_status"
+      ],
+      "field_definitions": {
+        "client_ref": {
+          "data_type": "text",
+          "display_name": "Client Ref",
+          "required": false
+        },
+        "engagement_type": {
+          "data_type": "dropdown",
+          "display_name": "Engagement Type",
+          "required": false,
+          "allowed_values": [
+            "accounting",
+            "tax",
+            "payroll",
+            "legal",
+            "advisory",
+            "other"
+          ]
+        },
+        "start_date": {
+          "data_type": "date",
+          "display_name": "Start Date",
+          "required": false
+        },
+        "end_date": {
+          "data_type": "date",
+          "display_name": "End Date",
+          "required": false
+        },
+        "signing_status": {
+          "data_type": "dropdown",
+          "display_name": "Signing Status",
+          "required": false,
+          "allowed_values": [
+            "draft",
+            "pending_signature",
+            "partially_signed",
+            "signed",
+            "rejected",
+            "expired"
+          ]
+        }
+      }
+    },
+    {
+      "code": "closing_package",
+      "label": "Dossier de clôture",
+      "properties": [
+        "client_ref",
+        "fiscal_year",
+        "closing_date",
+        "review_status"
+      ],
+      "field_definitions": {
+        "client_ref": {
+          "data_type": "text",
+          "display_name": "Client Ref",
+          "required": false
+        },
+        "fiscal_year": {
+          "data_type": "integer",
+          "display_name": "Fiscal Year",
+          "required": false
+        },
+        "closing_date": {
+          "data_type": "date",
+          "display_name": "Closing Date",
+          "required": false
+        },
+        "review_status": {
+          "data_type": "dropdown",
+          "display_name": "Review Status",
+          "required": false,
+          "allowed_values": [
+            "not_started",
+            "in_progress",
+            "needs_changes",
+            "approved",
+            "closed"
+          ]
+        }
+      }
+    }
+  ],
+  "object_types": [
+    {
+      "code": "accounting_client",
+      "label": "Client du cabinet",
+      "properties": [
+        "client_code",
+        "legal_name",
+        "vat_number",
+        "fiscal_year_end",
+        "engagement_manager_ref"
+      ],
+      "field_definitions": {
+        "client_code": {
+          "data_type": "text",
+          "display_name": "Client Code",
+          "required": false
+        },
+        "legal_name": {
+          "data_type": "text",
+          "display_name": "Legal Name",
+          "required": false
+        },
+        "vat_number": {
+          "data_type": "text",
+          "display_name": "Vat Number",
+          "required": false
+        },
+        "fiscal_year_end": {
+          "data_type": "date",
+          "display_name": "Fiscal Year End",
+          "required": false
+        },
+        "engagement_manager_ref": {
+          "data_type": "text",
+          "display_name": "Engagement Manager Ref",
+          "required": false
+        }
+      }
+    },
+    {
+      "code": "accounting_period",
+      "label": "Période comptable",
+      "properties": [
+        "client_ref",
+        "period_code",
+        "start_date",
+        "end_date",
+        "status"
+      ],
+      "field_definitions": {
+        "client_ref": {
+          "data_type": "text",
+          "display_name": "Client Ref",
+          "required": false
+        },
+        "period_code": {
+          "data_type": "text",
+          "display_name": "Period Code",
+          "required": false
+        },
+        "start_date": {
+          "data_type": "date",
+          "display_name": "Start Date",
+          "required": false
+        },
+        "end_date": {
+          "data_type": "date",
+          "display_name": "End Date",
+          "required": false
+        },
+        "status": {
+          "data_type": "text",
+          "display_name": "Status",
+          "required": false
+        }
+      }
+    },
+    {
+      "code": "engagement",
+      "label": "Mission",
+      "properties": [
+        "client_ref",
+        "engagement_type",
+        "manager_ref",
+        "status"
+      ],
+      "field_definitions": {
+        "client_ref": {
+          "data_type": "text",
+          "display_name": "Client Ref",
+          "required": false
+        },
+        "engagement_type": {
+          "data_type": "dropdown",
+          "display_name": "Engagement Type",
+          "required": false,
+          "allowed_values": [
+            "accounting",
+            "tax",
+            "payroll",
+            "legal",
+            "advisory",
+            "other"
+          ]
+        },
+        "manager_ref": {
+          "data_type": "text",
+          "display_name": "Manager Ref",
+          "required": false
+        },
+        "status": {
+          "data_type": "text",
+          "display_name": "Status",
+          "required": false
+        }
+      }
+    }
+  ],
+  "value_lists": [
+    "fiscal_year",
+    "accounting_period",
+    "journal_code",
+    "tax_type",
+    "filing_status",
+    "review_status",
+    "engagement_type"
+  ],
+  "relations": [
+    "document_client",
+    "document_period",
+    "document_engagement"
+  ],
+  "workflows": [
+    {
+      "code": "accounting_review",
+      "trigger": "manual",
+      "steps": [
+        "preparation",
+        "review",
+        "partner_approval"
+      ]
+    },
+    {
+      "code": "tax_filing",
+      "trigger": "manual",
+      "steps": [
+        "pre_filing_check",
+        "manager_validation",
+        "filing_confirmation"
+      ]
+    }
+  ],
+  "dashboards": [
+    "client_portfolio",
+    "production_progress",
+    "filing_deadlines",
+    "review_queue"
+  ],
+  "security_notes": [
+    "Les données de paie et fiscales sont sensibles.",
+    "Aucun client réel ni document n'est créé."
+  ]
+}
