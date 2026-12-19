@@ -8,7 +8,7 @@ provisioned (and to keep the catalogue in sync on startup).
 from __future__ import annotations
 
 RESOURCES: dict[str, list[str]] = {
-    "document": ["create", "read", "update", "delete", "download", "share", "validate", "approve"],
+    "document": ["create", "read", "update", "delete", "download", "share", "validate", "approve", "certify"],
     "folder": ["create", "read", "update", "delete"],
     "document_type": ["create", "read", "update", "delete"],
     "metadata": ["read", "update", "validate"],
