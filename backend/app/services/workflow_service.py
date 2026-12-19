@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from sqlalchemy import and_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import Conflict, Forbidden, ValidationFailed
@@ -307,8 +307,12 @@ def cancel(db: Session, inst: WorkflowInstance, *, user_id: uuid.UUID) -> None:
 def auto_start(db: Session, doc: Document) -> list[WorkflowInstance]:
     """Start every active ``on_publish`` workflow whose trigger matches the document."""
     started = []
-    for d in db.scalars(select(WorkflowDefinition).where(WorkflowDefinition.tenant_id == doc.tenant_id,
-                                                         WorkflowDefinition.is_active.is_(True))):
+    for d in db.scalars(select(WorkflowDefinition).where(
+        WorkflowDefinition.tenant_id == doc.tenant_id,
+        WorkflowDefinition.is_active.is_(True),
+        WorkflowDefinition.service_id.is_(None) if doc.service_id is None else
+        or_(WorkflowDefinition.service_id.is_(None), WorkflowDefinition.service_id == doc.service_id),
+    )):
         if (d.trigger or {}).get("mode") != "on_publish" or not matches(db, doc, d.trigger):
             continue
         try:
