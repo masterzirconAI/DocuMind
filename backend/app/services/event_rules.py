@@ -13,7 +13,7 @@ from typing import Any
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.core.errors import DomainError, ValidationFailed
+from app.core.errors import DomainError, NotFound, ValidationFailed
 from app.core.logging import get_logger
 from app.models import (
     Document,
@@ -164,12 +164,8 @@ def _run_action(db: Session, doc: Document, a: dict[str, Any]) -> str:
     if kind == "start_workflow":
         try:
             wf = get_owned(db, WorkflowDefinition, doc.tenant_id, uuid.UUID(a["definition_id"]), label="Workflow")
-        except Exception as exc:
-            from app.core.errors import NotFound
-
-            if isinstance(exc, NotFound):
-                return "workflow unavailable in this service"
-            raise
+        except NotFound:
+            return "workflow unavailable in this service"
         workflow_service.start(db, doc, wf, user_id=None, trigger="automatic")
         return "workflow started"
     return "unknown"
