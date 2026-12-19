@@ -12,7 +12,8 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import Conflict, ValidationFailed
 from app.database.session import get_db
-from app.models import (BusinessObject, DocumentType, MembershipStatus, ObjectType, ServiceResourceShare,\n                        TenantService, TenantServiceMember, UserTenant)
+from app.models import (BusinessObject, DocumentType, MembershipStatus, ObjectType, ServiceResourceShare,
+                        TenantService, TenantServiceMember, UserTenant)
 from app.repositories.base import get_owned
 from app.security.context import Principal, require
 
