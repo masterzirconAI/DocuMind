@@ -29,7 +29,7 @@ router = APIRouter(prefix="/services", tags=["Tenant services"])
 
 
 class ServiceCreate(BaseModel):
-    code: str = Field(min_length=3, max_length=60, pattern=r"^[A-Za-z][A-Za-z0-9_]*$")
+    code: str = Field(min_length=2, max_length=60, pattern=r"^[A-Za-z][A-Za-z0-9_]*$")
     name: str = Field(min_length=1, max_length=160)
     description: str | None = Field(default=None, max_length=1000)
 
