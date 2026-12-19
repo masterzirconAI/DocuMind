@@ -37,6 +37,7 @@ def get_owned(db: Session, model: type[M], tenant_id: uuid.UUID, obj_id: uuid.UU
                 stmt = stmt.where(or_(model.service_id.is_(None), model.service_id == service_id))  # type: ignore[attr-defined]
     if getattr(model, "__tablename__", None) in {"workflow_instances", "workflow_tasks"}:
         from sqlalchemy import or_
+
         from app.models import Document, WorkflowInstance
 
         service_id = db.info.get("service_id")
