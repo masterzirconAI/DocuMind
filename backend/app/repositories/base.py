@@ -23,6 +23,13 @@ def get_owned(db: Session, model: type[M], tenant_id: uuid.UUID, obj_id: uuid.UU
     stmt = select(model).where(model.id == obj_id, model.tenant_id == tenant_id)  # type: ignore[attr-defined]
     if hasattr(model, "deleted_at") and not include_deleted:
         stmt = stmt.where(model.deleted_at.is_(None))  # type: ignore[attr-defined]
+    if getattr(model, "__tablename__", None) in {"documents", "folders"}:
+        service_id = db.info.get("service_id")
+        if service_id is None:
+            stmt = stmt.where(model.service_id.is_(None))  # type: ignore[attr-defined]
+        else:
+            from sqlalchemy import or_
+            stmt = stmt.where(or_(model.service_id.is_(None), model.service_id == service_id))  # type: ignore[attr-defined]
     if getattr(model, "__tablename__", None) == "documents":
         from app.security.doc_access import condition
 
