@@ -29,6 +29,7 @@ MODULES: dict[str, dict[str, Any]] = {
     "search": {"label": "Recherche avancée", "group": "Socle"},
     "sharing": {"label": "Partage externe", "group": "Collaboration"},
     "workflows": {"label": "Workflows de validation", "group": "Collaboration"},
+    "signature": {"label": "Signature électronique", "group": "Collaboration", "parent": "ged"},
     "ai": {"label": "IA (classification, extraction, découpage)", "group": "Intelligence"},
     "lina": {"label": "Assistant Lina et recherche sémantique", "group": "Intelligence", "parent": "ai"},
     "connectors": {"label": "Connecteurs et intégrations (famille)", "group": "Intégrations"},

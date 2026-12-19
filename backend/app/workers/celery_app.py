@@ -34,6 +34,7 @@ celery_app.conf.update(
         "documents-follow-up": {"task": "documind.follow_up_sweep", "schedule": 3600.0},
         "trash-purge": {"task": "documind.purge_expired_trash", "schedule": 86400.0},
         "retention-sweep": {"task": "documind.retention_sweep", "schedule": 86400.0},
+        "signature-sweep": {"task": "documind.signature_sweep", "schedule": 3600.0},
     },
 )
 
@@ -124,6 +125,16 @@ def retention_sweep_task() -> dict:
     from app.services.retention_service import sweep
 
     return sweep()
+
+
+@celery_app.task(name="documind.signature_sweep")
+def signature_sweep_task() -> dict:
+    """Expire overdue signature requests and send the automatic reminders."""
+    from app.database.session import session_scope
+    from app.services.signature_service import sweep
+
+    with session_scope(bypass_rls=True) as db:
+        return sweep(db)
 
 
 @celery_app.task(name="documind.purge_expired_trash")

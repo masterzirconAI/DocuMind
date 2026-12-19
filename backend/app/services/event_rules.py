@@ -38,6 +38,7 @@ EVENTS = {
     "document.opened": "À l'ouverture",
     "document.downloaded": "Au téléchargement",
     "document.deleted": "À la suppression (corbeille)",
+    "document.signed": "À la signature complète (tous les signataires)",
     "object.created": "Fiche de référentiel : création",
     "object.updated": "Fiche de référentiel : modification",
     "object.opened": "Fiche de référentiel : ouverture",

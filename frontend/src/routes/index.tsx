@@ -38,6 +38,8 @@ const SupportPage = lazy(() => import("@/pages/SupportPage"));
 const LicencesPage = lazy(() => import("@/pages/LicencesPage"));
 const LogsPage = lazy(() => import("@/pages/LogsPage"));
 const RequestsPage = lazy(() => import("@/pages/RequestsPage"));
+const SignaturesPage = lazy(() => import("@/pages/SignaturesPage"));
+const SignPage = lazy(() => import("@/pages/SignPage"));
 const GroupsPage = lazy(() => import("@/pages/GroupsPage"));
 const AutomationPage = lazy(() => import("@/pages/AutomationPage"));
 const IntegrationsPage = lazy(() => import("@/pages/IntegrationsPage"));
@@ -87,6 +89,7 @@ const s = (node: ReactNode) => <Suspense fallback={<FullScreenLoader />}>{node}<
 export const router = createBrowserRouter([
   { path: "/login", element: <LoginPage /> },
   { path: "/s/:token", element: s(<SharedPortalPage />) },
+  { path: "/sign/:token", element: s(<SignPage />) },
   { path: "/invitation/:token", element: s(<SetPasswordPage purpose="invite" />) },
   { path: "/reset-password/:token", element: s(<SetPasswordPage purpose="reset" />) },
   {
@@ -125,6 +128,7 @@ export const router = createBrowserRouter([
           { path: "/support", element: s(<SupportPage />) },
           { path: "/licences", element: s(<LicencesPage />) },
           { path: "/requests", element: s(<RequirePerm perm="document:read"><RequestsPage /></RequirePerm>) },
+          { path: "/signatures", element: s(<RequirePerm perm="document:read"><SignaturesPage /></RequirePerm>) },
           { path: "/admin/logs", element: s(<RequirePerm perm="audit:read"><LogsPage /></RequirePerm>) },
           { path: "/admin/groups", element: s(<RequirePerm perm="group:read"><GroupsPage /></RequirePerm>) },
           { path: "/admin/automation", element: s(<RequirePerm perm="tenant_settings:administer"><AutomationPage /></RequirePerm>) },

@@ -49,6 +49,7 @@ from app.models.knowledge import DocumentChunk, LinaConversation, LinaMessage
 from app.models.objects import BusinessObject, DocumentObjectLink, ObjectStatus, ObjectType
 from app.models.reporting import Report  # noqa: E402
 from app.models.sharing import ExternalShare, ExternalShareAccess
+from app.models.signature import SignatureRequest, SignatureSigner
 from app.models.splitting import DocumentSplitProposal, SplitStatus
 from app.models.support import SupportMessage, SupportTicket
 from app.models.tenant import (
@@ -71,6 +72,7 @@ from app.models.workflow import (
 )
 
 __all__ = [
+    "SignatureRequest", "SignatureSigner",
     "Invoice",
     "ActionToken",
     "DocumentRequest",

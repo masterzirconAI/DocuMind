@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Bot, Flame, Scale, ChevronDown, ChevronUp, GripHorizontal, Maximize2, PanelRight, PictureInPicture2, Download, Share2, Lock, Mail, MessageCircleQuestion, MoreHorizontal, PauseCircle, Pencil, PlayCircle, RotateCcw, Scissors, Trash2, Unlock, XCircle } from "lucide-react";
+import { ArrowLeft, Bot, Flame, Scale, ChevronDown, ChevronUp, GripHorizontal, Maximize2, PanelRight, PictureInPicture2, Download, Share2, Lock, Mail, MessageCircleQuestion, MoreHorizontal, PauseCircle, Pencil, PlayCircle, RotateCcw, Scissors, Trash2, Unlock, XCircle, FileSignature } from "lucide-react";
 import { MailDialog, ReasonDialog, RequestDialog } from "@/features/documents/DocumentActionDialogs";
 import { CommentsPanel, HistoryPanel, RequestsPanel } from "@/features/viewer/CollabPanels";
 import { toast } from "sonner";
@@ -16,6 +16,7 @@ import { MetadataPanel } from "@/features/viewer/MetadataPanel";
 import { ObjectsPanel } from "@/features/viewer/ObjectsPanel";
 import { AIBar } from "@/features/viewer/AIBar";
 import { WorkflowPanel } from "@/features/viewer/WorkflowPanel";
+import { DocumentSignatures } from "@/features/signatures/Signatures";
 import { ShareDialog, type ShareTarget } from "@/features/sharing/ShareDialog";
 import { SplitBanner } from "@/features/splitting/SplitBanner";
 import { InfoPanel, ProcessingPanel, RelationsPanel, TextPanel, VersionsPanel } from "@/features/viewer/Panels";
@@ -25,6 +26,7 @@ const TABS = [
   { id: "objects", label: "Objets liés" },
   { id: "text", label: "Texte" },
   { id: "workflows", label: "Circuits" },
+  { id: "signatures", label: "Signatures" },
   { id: "comments", label: "Notes & discussions" },
   { id: "requests", label: "Demandes" },
   { id: "history", label: "Historique" },
@@ -183,6 +185,9 @@ export default function DocumentViewerPage() {
                       </DropdownItem>
                     )}
                     <DropdownItem onSelect={() => setMailing(true)}><Mail /> Envoyer par e-mail</DropdownItem>
+                    {can("document:update") && doc.mime_type === "application/pdf" && (
+                      <DropdownItem onSelect={() => setTab("signatures")}><FileSignature /> Demander une signature</DropdownItem>
+                    )}
                     <DropdownItem onSelect={() => setRequesting(true)}><MessageCircleQuestion /> Demander une information</DropdownItem>
                     {can("document:update") && !doc.on_hold && doc.status !== "rejected" && (
                       <DropdownItem onSelect={() => setReasonKind("hold")}><PauseCircle /> Mettre en attente</DropdownItem>
@@ -293,6 +298,8 @@ export default function DocumentViewerPage() {
             {tab === "objects" && <ObjectsPanel doc={doc} />}
             {tab === "text" && <TextPanel doc={doc} />}
             {tab === "workflows" && <WorkflowPanel doc={doc} />}
+            {tab === "signatures" && <DocumentSignatures docId={doc.id} docTitle={doc.title} isPdf={doc.mime_type === "application/pdf"}
+                                                         canRequest={can("document:update") && !doc.deleted_at} />}
             {tab === "comments" && <CommentsPanel docId={doc.id} pageCount={doc.page_count} />}
             {tab === "requests" && <RequestsPanel docId={doc.id} />}
             {tab === "history" && <HistoryPanel docId={doc.id} />}
