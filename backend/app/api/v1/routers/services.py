@@ -226,3 +226,44 @@ def revoke_reference_share(service_id: uuid.UUID, share_id: uuid.UUID,
     p.audit(db, "service.resource_share_revoked", resource_type=row.resource_kind, resource_id=row.resource_id,
             details={"target_service_id": str(service_id)})
     return {"revoked": True}
+
+
+
+@router.get("/{service_id}/socles/catalog")
+def list_socle_catalog(service_id: uuid.UUID, p: Principal = Depends(require("service:read")),
+                       db: Session = Depends(get_db)) -> list[dict]:
+    get_owned(db, TenantService, p.tenant_id, service_id, label="Service")
+    from app.services.socle_installer import CATALOG, load_manifest
+
+    result = []
+    for path in sorted(CATALOG.glob("*/v1.json")):
+        manifest, digest = load_manifest(path.parent.name)
+        result.append({"code": manifest["id"], "name": manifest["name"], "version": manifest["version"],
+                       "description": manifest.get("description"), "manifest_hash": digest,
+                       "dependencies": manifest.get("dependencies", [])})
+    return result
+
+
+@router.post("/{service_id}/socles/{socle_code}/preview")
+def preview_socle_installation(service_id: uuid.UUID, socle_code: str,
+                               p: Principal = Depends(require("service:update")),
+                               db: Session = Depends(get_db)) -> dict:
+    get_owned(db, TenantService, p.tenant_id, service_id, label="Service")
+    from app.services.socle_installer import preview
+
+    return preview(db, p.tenant_id, service_id, socle_code)
+
+
+@router.post("/{service_id}/socles/{socle_code}/install")
+def install_socle(service_id: uuid.UUID, socle_code: str,
+                  p: Principal = Depends(require("service:update")),
+                  db: Session = Depends(get_db)) -> dict:
+    get_owned(db, TenantService, p.tenant_id, service_id, label="Service")
+    from app.services.socle_installer import install
+
+    result = install(db, p.tenant_id, service_id, socle_code)
+    p.audit(db, "socle.installation_applied", resource_type="socle", resource_id=None,
+            details={"service_id": str(service_id), "socle_code": socle_code,
+                     "installation_id": result.get("installation_id"), "status": result.get("status")})
+    db.commit()
+    return result
