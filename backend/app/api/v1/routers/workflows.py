@@ -114,7 +114,9 @@ def list_definitions(p: Principal = Depends(require("workflow:read")), db: Sessi
     running = dict(db.execute(select(WorkflowInstance.definition_id, func.count()).where(
         WorkflowInstance.tenant_id == p.tenant_id, WorkflowInstance.status == InstanceStatus.running)
         .group_by(WorkflowInstance.definition_id)).all())
-    rows = db.scalars(select(WorkflowDefinition).where(WorkflowDefinition.tenant_id == p.tenant_id)
+    rows = db.scalars(select(WorkflowDefinition).where(WorkflowDefinition.tenant_id == p.tenant_id,
+                          WorkflowDefinition.service_id.is_(None) if p.service_id is None else
+                          (WorkflowDefinition.service_id.is_(None) | (WorkflowDefinition.service_id == p.service_id)))
                       .order_by(WorkflowDefinition.name))
     return [_definition_out(d, running.get(d.id, 0)) for d in rows]
 
@@ -122,7 +124,7 @@ def list_definitions(p: Principal = Depends(require("workflow:read")), db: Sessi
 @router.post("/workflows/definitions", status_code=201, dependencies=[Depends(require_module("workflows"))])
 def create_definition(body: DefinitionIn, p: Principal = Depends(require("workflow:create")),
                       db: Session = Depends(get_db)) -> dict:
-    d = WorkflowDefinition(tenant_id=p.tenant_id, created_by=p.user.id, name=body.name, trigger={}, steps=[])
+    d = WorkflowDefinition(tenant_id=p.tenant_id, service_id=p.service_id, created_by=p.user.id, name=body.name, trigger={}, steps=[])
     _apply(db, d, body, p.tenant_id)
     db.add(d)
     db.flush()
