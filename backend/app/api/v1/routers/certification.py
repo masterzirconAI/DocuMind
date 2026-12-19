@@ -4,12 +4,13 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.rate_limit import hit
 from app.database.session import get_db, set_session_tenant
 from app.models import Document, DocumentCertification
 from app.repositories.base import get_owned
@@ -39,8 +40,10 @@ def issue_certificate(document_id: uuid.UUID,
 
 
 @router.get("/verify/{verification_id}")
-def public_verify(verification_id: str, db: Session = Depends(get_db)) -> dict:
-    # The unguessable verification token is the only public lookup capability.
+def public_verify(verification_id: str, request: Request, db: Session = Depends(get_db)) -> dict:
+    # The unguessable verification token is the only public lookup capability. Each check re-hashes the files
+    # and calls Key Vault, so anonymous callers are rate limited per IP.
+    hit(f"cert-verify:{request.client.host if request.client else 'unknown'}", 30, 60)
     set_session_tenant(db, None, bypass_rls=True)
     return verify_certificate(db, verification_id)
 
