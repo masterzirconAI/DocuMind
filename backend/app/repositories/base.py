@@ -42,7 +42,9 @@ def get_owned(db: Session, model: type[M], tenant_id: uuid.UUID, obj_id: uuid.UU
         service_id = db.info.get("service_id")
         doc_scope = (Document.service_id.is_(None) if service_id is None else
                      or_(Document.service_id.is_(None), Document.service_id == service_id))
-        visible_doc_ids = select(Document.id).where(Document.tenant_id == tenant_id, doc_scope)
+        from app.security.doc_access import condition
+
+        visible_doc_ids = select(Document.id).where(Document.tenant_id == tenant_id, doc_scope, condition(db))
         if model.__tablename__ == "workflow_instances":
             stmt = stmt.where(model.document_id.in_(visible_doc_ids))  # type: ignore[attr-defined]
         else:
