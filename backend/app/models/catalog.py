@@ -53,6 +53,7 @@ class SocleInstallationItem(UUIDPk, Timestamps, TenantScoped, Base):
     __table_args__ = (
         UniqueConstraint("tenant_id", "installation_id", "resource_key",
                          name="uq_socle_installation_items_resource"),
+        ForeignKeyConstraint(["installation_id"], ["socle_installations.id"], ondelete="CASCADE"),
         Index("ix_socle_installation_items_installation", "tenant_id", "installation_id"),
     )
 
