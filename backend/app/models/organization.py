@@ -34,6 +34,7 @@ class TenantServiceMember(UUIDPk, Timestamps, TenantScoped, Base):
     __table_args__ = (
         UniqueConstraint("tenant_id", "service_id", "user_id"),
         ForeignKeyConstraint(["tenant_id", "service_id"], ["tenant_services.tenant_id", "tenant_services.id"], ondelete="CASCADE"),
+        ForeignKeyConstraint(["tenant_id", "user_id"], ["user_tenants.tenant_id", "user_tenants.user_id"], ondelete="CASCADE"),
         Index("ix_tenant_service_members_user", "tenant_id", "user_id"),
     )
 
@@ -41,5 +42,5 @@ class TenantServiceMember(UUIDPk, Timestamps, TenantScoped, Base):
         UUID(as_uuid=True), nullable=False
     )
     user_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+        UUID(as_uuid=True), nullable=False
     )
