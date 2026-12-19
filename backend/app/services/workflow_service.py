@@ -397,12 +397,19 @@ def _history_out(db: Session, history: list[dict[str, Any]]) -> list[dict[str, A
 
 def open_tasks_for(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, *, status: str = "pending") -> list[WorkflowTask]:
     cond = [WorkflowTask.tenant_id == tenant_id, WorkflowTask.assignee_id == user_id]
+    service_id = db.info.get("service_id")
+    service_scope = (Document.service_id.is_(None) if service_id is None else
+                     or_(Document.service_id.is_(None), Document.service_id == service_id))
     if status == "pending":
         cond.append(WorkflowTask.status == TaskStatus.pending)
     else:
         cond.append(WorkflowTask.status != TaskStatus.pending)
-    return list(db.scalars(select(WorkflowTask).where(and_(*cond))
-                           .order_by(WorkflowTask.due_at.asc().nulls_last(), WorkflowTask.created_at.desc()).limit(200)))
+    return list(db.scalars(select(WorkflowTask)
+                           .join(WorkflowInstance, WorkflowInstance.id == WorkflowTask.instance_id)
+                           .join(Document, Document.id == WorkflowInstance.document_id)
+                           .where(and_(*cond), service_scope)
+                           .order_by(WorkflowTask.due_at.asc().nulls_last(), WorkflowTask.created_at.desc())
+                           .limit(200)))
 
 
 # ================================================================== state machines (designer)
