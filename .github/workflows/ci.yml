@@ -21,8 +21,20 @@ jobs:
         image: redis:7
         ports: ["6379:6379"]
     defaults: { run: { working-directory: backend } }
+    env:
+      # Tests run as a NON-superuser role: superusers bypass row-level security, which would hide isolation bugs.
+      DOCUMIND_DATABASE_URL: postgresql+psycopg://documind_app:documind_app@localhost:5432/documind_test
     steps:
       - uses: actions/checkout@v4
+      - name: Prepare a non-superuser application role
+        env: { PGPASSWORD: documind }
+        run: |
+          psql -h localhost -U documind -d documind_test -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE documind_app LOGIN PASSWORD 'documind_app' NOSUPERUSER NOBYPASSRLS;
+          ALTER DATABASE documind_test OWNER TO documind_app;
+          CREATE SCHEMA extensions AUTHORIZATION documind_app;
+          CREATE EXTENSION vector WITH SCHEMA extensions;
+          SQL
       - uses: actions/setup-python@v5
         with: { python-version: "3.12", cache: pip }
       - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-fra tesseract-ocr-eng poppler-utils fonts-dejavu-core
