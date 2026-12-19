@@ -29,8 +29,10 @@ def _out(db: Session, dt: DocumentType) -> DocumentTypeOut:
     scope = Document.service_id.is_(None) if service_id is None else (
         Document.service_id.is_(None) | (Document.service_id == service_id)
     )
+    from app.security.doc_access import condition
+
     count = db.scalar(select(func.count()).select_from(Document).where(
-        Document.document_type_id == dt.id, Document.deleted_at.is_(None), scope)) or 0
+        Document.document_type_id == dt.id, Document.deleted_at.is_(None), scope, condition(db))) or 0
     return DocumentTypeOut.model_validate(dt).model_copy(update={"document_count": int(count)})
 
 
