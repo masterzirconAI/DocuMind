@@ -56,19 +56,17 @@ def coerce_attributes(obj_type: ObjectType, raw: dict[str, Any]) -> dict[str, An
 
 
 def object_type_by_code(db: Session, tenant_id: uuid.UUID, code: str) -> ObjectType | None:
-    service_id = db.info.get("service_id")
-    scope = ObjectType.service_id.is_(None) if service_id is None else or_(
-        ObjectType.service_id.is_(None), ObjectType.service_id == service_id
-    )
+    from app.security.service_scope import visible_in_service
+
+    scope = visible_in_service(db, ObjectType)
     return db.scalar(select(ObjectType).where(ObjectType.tenant_id == tenant_id, ObjectType.code == code, scope))
 
 
 def search_objects(db: Session, tenant_id: uuid.UUID, *, object_type_id: uuid.UUID | None, q: str | None,
                    status: ObjectStatus | None, page: int, page_size: int) -> tuple[list[BusinessObject], int]:
-    service_id = db.info.get("service_id")
-    scope = BusinessObject.service_id.is_(None) if service_id is None else or_(
-        BusinessObject.service_id.is_(None), BusinessObject.service_id == service_id
-    )
+    from app.security.service_scope import visible_in_service
+
+    scope = visible_in_service(db, BusinessObject)
     stmt = select(BusinessObject).where(BusinessObject.tenant_id == tenant_id, scope)
     if object_type_id:
         stmt = stmt.where(BusinessObject.object_type_id == object_type_id)
