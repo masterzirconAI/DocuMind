@@ -1,7 +1,7 @@
 import { TypeScopePicker } from "@/pages/GroupsPage";
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { KeyRound, MoreHorizontal, Plus, ShieldCheck, UserMinus, UserX, UserCheck } from "lucide-react";
+import { KeyRound, Mail, MoreHorizontal, Plus, ShieldCheck, UserMinus, UserX, UserCheck } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/api/client";
 import { useMembers, useRoles } from "@/hooks/queries";
@@ -41,6 +41,7 @@ function Members() {
   const [pwdFor, setPwdFor] = useState<Member | null>(null);
   const [removing, setRemoving] = useState<Member | null>(null);
   const [form, setForm] = useState({ email: "", full_name: "", password: "", department: "", job_title: "", roles: ["standard_user"] });
+  const [inviteLink, setInviteLink] = useState<string | null>(null);
   const [pwd, setPwd] = useState("");
   const [busy, setBusy] = useState(false);
   const refresh = () => qc.invalidateQueries({ queryKey: ["members"] });
@@ -117,6 +118,12 @@ function Members() {
                         {can("user:administer") && (
                           <DropdownItem onSelect={() => { setPwd(""); setPwdFor(m); }}><KeyRound /> Définir le mot de passe</DropdownItem>
                         )}
+                        {can("user:create") && m.status === "invited" && (
+                          <DropdownItem onSelect={() => run(async () => {
+                            const r = await api<{ invitation_status: string; invitation_link: string | null }>(`/users/${m.user.id}/invite`, { method: "POST" });
+                            if (r.invitation_link) setInviteLink(r.invitation_link);
+                          }, "Invitation renvoyée")}><Mail /> Renvoyer l'invitation</DropdownItem>
+                        )}
                         {can("user:update") && (
                           m.status === "disabled" ? (
                             <DropdownItem onSelect={() => run(() => api(`/users/${m.user.id}`, { method: "PATCH", body: { status: "active" } }), "Compte réactivé")}><UserCheck /> Réactiver</DropdownItem>
@@ -136,9 +143,13 @@ function Members() {
       </div>
 
       <Dialog open={inviteOpen} onOpenChange={setInviteOpen} title="Ajouter un utilisateur"
-              description="Sans mot de passe, le compte est créé « invité » : il devra être activé par un administrateur (l'envoi d'invitations par e-mail arrive avec le service de notifications)."
+              description="Laissez le mot de passe vide pour envoyer une invitation : la personne choisit elle-même son mot de passe via un lien (par e-mail si configuré, sinon un lien à lui transmettre)."
               footer={<><Button variant="outline" onClick={() => setInviteOpen(false)}>Annuler</Button>
-                <Button loading={busy} onClick={() => run(() => api("/users", { method: "POST", body: { email: form.email, full_name: form.full_name, password: form.password || null, department: form.department || null, job_title: form.job_title || null, role_codes: form.roles } }), "Utilisateur ajouté", () => setInviteOpen(false))}>Ajouter</Button></>}>
+                <Button loading={busy} onClick={() => run(async () => {
+                  const r = await api<{ invitation_status?: string; invitation_link?: string | null }>("/users", { method: "POST", body: { email: form.email, full_name: form.full_name, password: form.password || null, department: form.department || null, job_title: form.job_title || null, role_codes: form.roles } });
+                  if (r.invitation_link) setInviteLink(r.invitation_link);
+                  else if (r.invitation_status === "sent") toast.success("Invitation envoyée par e-mail");
+                }, "Utilisateur ajouté", () => setInviteOpen(false))}>Ajouter</Button></>}>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Nom complet"><Input value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} /></Field>
           <Field label="E-mail"><Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
@@ -165,6 +176,11 @@ function Members() {
                      title="Retirer l'utilisateur ?" confirmLabel="Retirer"
                      description={`${removing?.user.full_name} perdra immédiatement l'accès à l'organisation. Ses documents sont conservés.`}
                      onConfirm={() => run(() => api(`/users/${removing!.user.id}`, { method: "DELETE" }), "Utilisateur retiré", () => setRemoving(null))} />
+      <Dialog open={!!inviteLink} onOpenChange={(o) => !o && setInviteLink(null)} title="Lien d'invitation"
+              description="L'envoi d'e-mails n'est pas configuré : transmettez ce lien à la personne par un canal sûr. Il est valable 7 jours et ne fonctionne qu'une fois.">
+        <div className="flex gap-2"><code className="flex-1 break-all rounded-md bg-muted p-3 text-xs">{inviteLink}</code>
+          <Button variant="outline" onClick={() => { navigator.clipboard.writeText(inviteLink ?? ""); toast.success("Lien copié"); }}>Copier</Button></div>
+      </Dialog>
     </Card>
   );
 }

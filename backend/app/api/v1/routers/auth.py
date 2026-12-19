@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Cookie, Depends, Request, Response
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -121,3 +122,52 @@ def change_password(body: ChangePasswordRequest, principal: Principal = Depends(
     audit_service.record(db, action="auth.password_changed", tenant_id=principal.tenant.id if principal.tenant else None,
                          actor_user_id=user.id, actor_email=user.email, ip_address=principal.ip)
     return Message(message="Password updated")
+
+
+# ------------------------------------------------------------------ invitations & password reset (public)
+class TokenPassword(BaseModel):
+    token: str = Field(min_length=20, max_length=200)
+    password: str = Field(min_length=1, max_length=200)
+
+
+class ForgotIn(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
+
+
+@router.get("/tokens/{token}")
+def check_token(token: str, request: Request, db: Session = Depends(get_db)) -> dict[str, str]:
+    from app.core.rate_limit import hit
+    from app.models import User
+    from app.services import token_service
+
+    hit(f"token-check:{_client(request)[0]}", 30)
+    set_session_tenant(db, None, bypass_rls=True)
+    t = token_service.peek(db, token)
+    user = db.get(User, t.user_id)
+    return {"purpose": t.purpose, "email": user.email if user else "", "full_name": user.full_name if user else ""}
+
+
+@router.post("/tokens/accept", response_model=Message)
+def accept_token(body: TokenPassword, request: Request, db: Session = Depends(get_db)) -> Message:
+    from app.core.rate_limit import hit
+    from app.services import token_service
+
+    hit(f"token-accept:{_client(request)[0]}", 10)
+    set_session_tenant(db, None, bypass_rls=True)
+    user = token_service.consume(db, body.token, body.password)
+    audit_service.record(db, action="auth.password_set_from_link", tenant_id=None, actor_user_id=user.id,
+                         actor_email=user.email, resource_type="user", resource_id=user.id)
+    db.commit()
+    return Message(message="Password set — you can now sign in")
+
+
+@router.post("/forgot-password", response_model=Message)
+def forgot_password(body: ForgotIn, request: Request, db: Session = Depends(get_db)) -> Message:
+    from app.core.rate_limit import hit
+    from app.services import token_service
+
+    hit(f"forgot:{_client(request)[0]}", 5)
+    set_session_tenant(db, None, bypass_rls=True)
+    token_service.send_reset(db, body.email)
+    db.commit()
+    return Message(message="If an account exists for this address, an e-mail has been sent")

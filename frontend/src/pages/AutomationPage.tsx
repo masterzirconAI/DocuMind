@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2, Zap } from "lucide-react";
 import { api } from "@/api/client";
 import { act } from "@/lib/act";
-import { useDocumentTypes, useFolders } from "@/hooks/queries";
+import { useDocumentTypes, useFolders, useObjectTypes } from "@/hooks/queries";
 import { formatDateTime, timeAgo } from "@/utils/format";
 import { Badge, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader, Select, SwitchField } from "@/components/ui/primitives";
 import { Dialog } from "@/components/ui/overlay";
@@ -11,7 +11,7 @@ import { AudiencePicker, type Audience } from "@/features/AudiencePicker";
 
 type Action = { type: string; tag?: string; folder_id?: string; field?: string; value?: unknown; only_if_empty?: boolean; to?: Audience; message?: string; definition_id?: string };
 type Cond = { field: string; op: string; value: unknown };
-type Rule = { id?: string; name: string; event: string; conditions: { document_type_id?: string; folder_id?: string; tag?: string; conditions?: Cond[] };
+type Rule = { id?: string; name: string; event: string; conditions: { document_type_id?: string; folder_id?: string; tag?: string; object_type_id?: string; conditions?: Cond[] };
               actions: Action[]; is_active: boolean; position: number; run_count?: number; last_run_at?: string | null };
 type FollowUp = { enabled: boolean; rejected_days: number; on_hold_days: number; repeat_days: number; max_reminders: number; notify: string[]; escalate_to_admins: boolean };
 const OPS = { eq: "=", neq: "≠", gt: ">", gte: "≥", lt: "<", lte: "≤", contains: "contient" };
@@ -23,6 +23,7 @@ export default function AutomationPage() {
   const { data: workflows = [] } = useQuery({ queryKey: ["wf-defs"], queryFn: () => api<{ id: string; name: string }[]>("/workflows/definitions") });
   const { data: followUp } = useQuery({ queryKey: ["follow-up-rule"], queryFn: () => api<FollowUp>("/documents/follow-up-rule") });
   const { data: types = [] } = useDocumentTypes();
+  const { data: objectTypes = [] } = useObjectTypes();
   const { data: folders = [] } = useFolders();
   const [edit, setEdit] = useState<Rule | null>(null);
   const [fu, setFu] = useState<FollowUp | null>(null);
@@ -65,11 +66,22 @@ export default function AutomationPage() {
           <div className="space-y-5">
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Nom"><Input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
-              <Field label="Quand"><Select value={edit.event} onChange={(e) => setEdit({ ...edit, event: e.target.value })}>
+              <Field label="Quand"><Select value={edit.event} onChange={(e) => {
+                const ev = e.target.value;
+                const obj = ev.startsWith("object.");
+                setEdit({ ...edit, event: ev, conditions: obj ? { conditions: edit.conditions.conditions } : { ...edit.conditions, object_type_id: undefined },
+                          actions: obj ? edit.actions.map((a) => (["notify", "set_metadata"].includes(a.type) ? a : { type: "notify" })) : edit.actions });
+              }}>
                 {Object.entries(cat?.events ?? {}).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
             </div>
             <div className="rounded-lg border p-4">
               <div className="mb-3 text-sm font-semibold">Si (toutes les conditions)</div>
+              {edit.event.startsWith("object.") ? (
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Select value={edit.conditions.object_type_id ?? ""} onChange={(e) => setEdit({ ...edit, conditions: { ...edit.conditions, object_type_id: e.target.value || undefined } })}>
+                  <option value="">Toute classe de référence</option>{objectTypes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select>
+              </div>
+              ) : (
               <div className="grid gap-3 sm:grid-cols-3">
                 <Select value={edit.conditions.document_type_id ?? ""} onChange={(e) => setEdit({ ...edit, conditions: { ...edit.conditions, document_type_id: e.target.value || undefined } })}>
                   <option value="">Tout type</option>{types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select>
@@ -77,9 +89,10 @@ export default function AutomationPage() {
                   <option value="">Tout dossier</option>{folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</Select>
                 <Input placeholder="Avec le tag…" value={edit.conditions.tag ?? ""} onChange={(e) => setEdit({ ...edit, conditions: { ...edit.conditions, tag: e.target.value || undefined } })} />
               </div>
+              )}
               {conds.map((c, i) => (
                 <div key={i} className="mt-2 flex gap-2">
-                  <Input placeholder="métadonnée (nom technique)" value={c.field} onChange={(e) => setEdit({ ...edit, conditions: { ...edit.conditions, conditions: conds.map((x, j) => j === i ? { ...x, field: e.target.value } : x) } })} />
+                  <Input placeholder={edit.event.startsWith("object.") ? "attribut (nom technique)" : "métadonnée (nom technique)"} value={c.field} onChange={(e) => setEdit({ ...edit, conditions: { ...edit.conditions, conditions: conds.map((x, j) => j === i ? { ...x, field: e.target.value } : x) } })} />
                   <Select className="w-32" value={c.op} onChange={(e) => setEdit({ ...edit, conditions: { ...edit.conditions, conditions: conds.map((x, j) => j === i ? { ...x, op: e.target.value } : x) } })}>
                     {Object.entries(OPS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select>
                   <Input placeholder="valeur" value={String(c.value ?? "")} onChange={(e) => setEdit({ ...edit, conditions: { ...edit.conditions, conditions: conds.map((x, j) => j === i ? { ...x, value: e.target.value } : x) } })} />
@@ -92,7 +105,7 @@ export default function AutomationPage() {
               {edit.actions.map((a, i) => (
                 <div key={i} className="mb-3 flex flex-wrap items-start gap-2 border-b pb-3 last:border-0">
                   <Select className="w-56" value={a.type} onChange={(e) => setAction(i, { type: e.target.value })}>
-                    {Object.entries(cat?.actions ?? {}).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select>
+                    {Object.entries(cat?.actions ?? {}).filter(([k]) => !edit.event.startsWith("object.") || ["notify", "set_metadata"].includes(k)).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select>
                   <div className="min-w-[240px] flex-1">
                     {(a.type === "add_tag" || a.type === "remove_tag") && <Input placeholder="tag" value={a.tag ?? ""} onChange={(e) => setAction(i, { tag: e.target.value })} />}
                     {a.type === "move_to_folder" && <Select value={a.folder_id ?? ""} onChange={(e) => setAction(i, { folder_id: e.target.value })}><option value="">Dossier…</option>{folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</Select>}

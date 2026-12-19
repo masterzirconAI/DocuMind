@@ -23,6 +23,9 @@ export function LoginPage() {
   const location = useLocation();
   const [error, setError] = useState<string | null>(null);
   const [showOrg, setShowOrg] = useState(false);
+  const [forgot, setForgot] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState("");
+  const [sent, setSent] = useState(false);
   const { register, handleSubmit, formState } = useForm<FormValues>({ resolver: zodResolver(schema) });
 
   const onSubmit = async (values: FormValues) => {
@@ -103,9 +106,19 @@ export function LoginPage() {
               Se connecter
             </Button>
           </form>
-          <p className="mt-8 text-center text-xs text-muted-foreground">
-            SSO Microsoft Entra ID / SAML : disponible en phase 7 (non configuré).
-          </p>
+          <button type="button" className="mt-4 w-full text-center text-xs text-primary hover:underline" onClick={() => { setForgot(true); setSent(false); }}>
+            Mot de passe oublié ?
+          </button>
+          {forgot && (
+            <div className="mt-3 space-y-2 rounded-md border p-3">
+              {sent ? <p className="text-sm text-muted-foreground">Si un compte existe pour cette adresse, un e-mail vient de partir (lien valable 2 heures). Sans e-mail, contactez votre administrateur.</p> : <>
+                <Input type="email" placeholder="Votre adresse e-mail" value={forgotEmail} onChange={(e) => setForgotEmail(e.target.value)} />
+                <Button size="sm" variant="outline" className="w-full" disabled={!forgotEmail.includes("@")}
+                        onClick={async () => { try { await api("/auth/forgot-password", { method: "POST", body: { email: forgotEmail } }); } finally { setSent(true); } }}>
+                  Recevoir un lien de réinitialisation
+                </Button></>}
+            </div>
+          )}
         </div>
       </div>
     </div>

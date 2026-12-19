@@ -15,9 +15,10 @@ const SUGGESTIONS = [
   "Combien de factures ont été publiées ce mois-ci ?",
   "Fais-moi un rapport des documents par type",
   "Crée un filtre des contrats en attente de validation",
+  "Enregistre un rapport mensuel des documents par statut",
   "Montre-moi les derniers documents refusés",
 ];
-const TOOL = { search_documents: ["Recherche", Search], count_documents: ["Comptage", Search], report: ["Rapport", BarChart3], create_view: ["Filtre créé", Filter] } as const;
+const TOOL = { search_documents: ["Recherche", Search], count_documents: ["Comptage", Search], report: ["Rapport", BarChart3], create_view: ["Filtre créé", Filter], save_report: ["Rapport enregistré", BarChart3] } as const;
 
 function ActionCard({ a }: { a: Action }) {
   const [label, Icon] = TOOL[a.tool as keyof typeof TOOL] ?? [a.tool, Sparkles];
@@ -33,7 +34,7 @@ function ActionCard({ a }: { a: Action }) {
       {Array.isArray(r.rows) && (
         <table className="w-full"><tbody>{(r.rows as { key: string; count: number }[]).slice(0, 12).map((x) => (
           <tr key={x.key}><td className="py-0.5">{x.key}</td><td className="text-right tabular-nums">{x.count}</td></tr>))}</tbody></table>)}
-      {typeof r.link === "string" && <Link to={r.link} className="font-medium text-primary hover:underline">Ouvrir le filtre « {String(r.name)} »</Link>}
+      {typeof r.link === "string" && <Link to={r.link} className="font-medium text-primary hover:underline">{a.tool === "save_report" ? "Ouvrir le rapport" : "Ouvrir le filtre"} « {String(r.name)} »</Link>}
     </div>
   );
 }

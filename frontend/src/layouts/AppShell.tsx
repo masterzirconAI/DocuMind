@@ -104,7 +104,7 @@ function NavEntry({ item }: { item: NavItem }) {
   return (
     <NavLink
       to={item.to}
-      end={item.to === "/"}
+      end={item.to === "/" || item.to === "/platform" || item.to === "/admin/users"}
       className={({ isActive }) =>
         cn(
           "group flex items-center gap-3 rounded-md px-3 py-2 text-[13px] font-medium transition-colors",
@@ -216,6 +216,7 @@ export function AppShell() {
               <NavEntry item={{ to: "/platform", label: "Tenants & plans", icon: Waypoints }} />
               <NavEntry item={{ to: "/platform/commerce", label: "Licences & facturation", icon: BadgeEuro }} />
               <NavEntry item={{ to: "/platform/support", label: "Support", icon: LifeBuoy }} />
+              <NavEntry item={{ to: "/platform/staff", label: "Équipe plateforme", icon: ShieldCheck }} />
               <NavEntry item={{ to: "/platform/logs", label: "Événements & logs", icon: Activity }} />
             </div>
           )}

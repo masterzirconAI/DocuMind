@@ -28,6 +28,8 @@ const AIPage = lazy(() => import("@/pages/AIPage"));
 const ObjectsPage = lazy(() => import("@/pages/ObjectsPage"));
 const ObjectTypesPage = lazy(() => import("@/pages/ObjectTypesPage"));
 const ComparePage = lazy(() => import("@/pages/ComparePage"));
+const SetPasswordPage = lazy(() => import("@/pages/SetPasswordPage"));
+const PlatformStaffPage = lazy(() => import("@/pages/PlatformStaffPage"));
 const BindersPage = lazy(() => import("@/pages/BindersPage"));
 const ReportsPage = lazy(() => import("@/pages/ReportsPage"));
 const VictorPage = lazy(() => import("@/pages/VictorPage"));
@@ -84,6 +86,8 @@ const s = (node: ReactNode) => <Suspense fallback={<FullScreenLoader />}>{node}<
 export const router = createBrowserRouter([
   { path: "/login", element: <LoginPage /> },
   { path: "/s/:token", element: s(<SharedPortalPage />) },
+  { path: "/invitation/:token", element: s(<SetPasswordPage purpose="invite" />) },
+  { path: "/reset-password/:token", element: s(<SetPasswordPage purpose="reset" />) },
   {
     element: <RequireAuth />,
     children: [
@@ -110,6 +114,7 @@ export const router = createBrowserRouter([
           { path: "/platform", element: s(<RequirePlatform><PlatformPage /></RequirePlatform>) },
           { path: "/platform/commerce", element: s(<RequirePlatform><PilotCommercePage /></RequirePlatform>) },
           { path: "/platform/support", element: s(<RequirePlatform><PilotSupportPage /></RequirePlatform>) },
+          { path: "/platform/staff", element: s(<RequirePlatform><PlatformStaffPage /></RequirePlatform>) },
           { path: "/platform/logs", element: s(<RequirePlatform><LogsPage platform /></RequirePlatform>) },
           { path: "/compare", element: s(<RequirePerm perm="document:read"><ComparePage /></RequirePerm>) },
           { path: "/binders", element: s(<RequirePerm perm="document:read"><BindersPage /></RequirePerm>) },

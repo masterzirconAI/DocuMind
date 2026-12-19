@@ -61,13 +61,18 @@ Dépôt : https://github.com/masterzirconAI/DocuMind (branches `main`, `dev`) �
 | Glisser-déposer de fichiers sur la liste des documents (OCR et détection des métadonnées ensuite) | — | ✅ | — |
 | Visionneuse : panneau à droite ou flottant (déplaçable, réductible), aperçu en grand ; vue côte à côte de 2 à 4 documents | — | ✅ | — |
 | Menu document complet : extraction (check-out), e-mail, demande d'information, mise en attente / levée, refus motivé, découpage par pages (y compris d'un document déjà issu d'un découpage), corbeille, destruction définitive (admin) ; propriétés : titre, dossier, type, tags, propriétaire, GUID | ✅ | ✅ | ✅ |
+| Invitations par lien à usage unique (e-mail si SMTP, sinon lien affiché à l'admin), renvoi d'invitation, « mot de passe oublié » sans divulgation des comptes | ✅ | ✅ page publique « choisir mon mot de passe » | ✅ |
+| Équipe plateforme : Pilotes, groupe support (files de tickets de tous les tenants), auditeurs ; garde du dernier super admin | ✅ | ✅ page « Équipe plateforme » | ✅ |
+| Victor enregistre des rapports dans le module Reporting | ✅ | ✅ | ✅ |
+| Gestionnaires d'événements sur les fiches de référentiel (création, modification, ouverture, suppression) : notifier, renseigner un attribut | ✅ | ✅ | ✅ |
+| Purge automatique de la corbeille selon la durée de conservation de l'organisation ; notes rattachées à une page | ✅ | ✅ | ✅ |
 | Changement de mot de passe imposé après réinitialisation ; navigation masquée selon les modules du tenant ; logo | ✅ | ✅ | — |
 | Schéma PostgreSQL dédié (`DOCUMIND_DB_SCHEMA`) + migrations SQL Supabase | ✅ | — | ✅ base vierge |
 | Déploiement : image unique API/worker/planificateur (rôle en argument), compose de production avec HTTPS automatique, sauvegardes, mises à jour et retour arrière par tag, CI qui publie les images sur GHCR, déploiement SSH manuel | ✅ | ✅ image nginx | ✅ configs validées, rôles testés |
 
 ## Tests
 
-- Backend : **96/96** sur PostgreSQL réel (workflows, partage, intégrations, Pilote, licences/support, matrice d'accès & Victor, nommage, designer & règles, reporting, motifs/relances/demandes/e-mail, collaboration & logs)
+- Backend : **101/101** sur PostgreSQL réel (workflows, partage, intégrations, Pilote, licences/support, matrice d'accès & Victor, nommage, designer & règles, reporting, motifs/relances/demandes/e-mail, collaboration & logs)
 - Ancien total backend : 27/27 (`pytest`) sur PostgreSQL réel — dont 7 tests d'isolation inter-tenant (lecture, écriture, RLS sans filtre applicatif, en-tête forgé, audit immuable).
 - Frontend : **10/10** (Vitest), `tsc` strict sans erreur, build de production OK.
 - Parcours v0.9 vérifié dans Chrome headless (25 écrans : accueil, mise en attente avec motif, panneau flottant, discussion, e-mail, filtre « Refusés ou en attente », reporting, designer d'états, classeurs, côte à côte, logs, licences, règles, intégrations, groupes, Victor, support, console Pilote) : aucune erreur console.
@@ -79,7 +84,7 @@ Dépôt : https://github.com/masterzirconAI/DocuMind (branches `main`, `dev`) �
 
 ## Problèmes connus / limites
 
-- **Supabase à jour** (projet `gfndyqtkvfcdmnpugwdk`, révision 0019, 64 tables, pgvector dans le schéma `extensions`). Isolation vérifiée en tant que `smartged_app`, advisors sécurité sans alerte. Reste à activer le login de `smartged_app` avec votre mot de passe et à brancher l'API dessus.
+- **Supabase à jour** (projet `gfndyqtkvfcdmnpugwdk`, révision 0020, 65 tables, pgvector dans le schéma `extensions`). Isolation vérifiée en tant que `smartged_app`, advisors sécurité sans alerte. Reste à activer le login de `smartged_app` avec votre mot de passe et à brancher l'API dessus.
 - Les vues partagées ne mémorisent pas encore la sélection de colonnes du tableau.
 - **IA testée sans vraie clé** : adaptateurs vérifiés sur les formats de réponse officiels (transport HTTP simulé) et parcours navigateur avec un LLM local de test. Un essai avec une clé réelle reste à faire.
 - Recherche vectorielle exacte (pas d'index HNSW) : adaptée jusqu'à quelques centaines de milliers de passages par organisation ; un index par dimension sera ajouté au besoin.

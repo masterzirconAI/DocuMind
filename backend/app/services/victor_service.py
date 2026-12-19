@@ -29,6 +29,8 @@ TOOLS_DOC = """Outils disponibles :
 - count_documents(mêmes filtres) : compte les documents.
 - report(group_by: document_type|status|month|folder, mêmes filtres) : tableau de synthèse (nombre et volume).
 - create_view(name, mêmes filtres) : enregistre un filtre personnel réutilisable dans la liste des documents.
+- save_report(name, group_by: document_type|status|month|week|year|folder|owner|binder|tag, split_by?, metric: count|size,
+  chart: bar|line|pie|table, mêmes filtres) : enregistre un rapport personnel dans le module Reporting.
 Filtres : document_type = code ou nom d'un type autorisé ; status parmi uploaded, processing, pending_validation,
 published, rejected, archived ; folder = nom de dossier ; dates AAAA-MM-JJ ; metadata = {nom_technique: valeur contenue}."""
 
@@ -118,6 +120,25 @@ def run_tool(db: Session, principal: Any, name: str, args: dict[str, Any]) -> di
         view = view_service.create_view(db, tenant_id, principal.user.id, False, name=title, description="Créé par Victor",
                                         icon="sparkles", scope=ViewScope.personal, filters=f, is_default=False, position=0)
         return {"view_id": str(view.id), "name": view.name, "link": f"/documents?view={view.id}"}
+    if name == "save_report":
+        from app.models import Report
+        from app.services.license_service import check_module
+        from app.services.report_service import ReportDefinition
+
+        check_module(db, tenant_id, "reporting")
+        if "report:create" not in principal.permissions:
+            raise Forbidden("Vous n'avez pas le droit de créer des rapports")
+        definition = ReportDefinition.model_validate({
+            "source": "documents", "filters": f.model_dump(mode="json"), "group_by": args.get("group_by") or "document_type",
+            "split_by": args.get("split_by") or None, "metric": args.get("metric") if args.get("metric") in ("count", "size") else "count",
+            "chart": args.get("chart") if args.get("chart") in ("bar", "line", "pie", "table") else "bar"})
+        definition.check()
+        report = Report(tenant_id=tenant_id, owner_id=principal.user.id, name=str(args.get("name") or "Rapport Victor")[:160],
+                        description="Créé par Victor", scope="personal", definition=definition.model_dump(mode="json"),
+                        share_status="none")
+        db.add(report)
+        db.flush()
+        return {"report_id": str(report.id), "name": report.name, "link": f"/reports?id={report.id}"}
     raise ValidationFailed(f"Outil inconnu : {name}")
 
 

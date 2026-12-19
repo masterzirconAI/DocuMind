@@ -31,6 +31,7 @@ from app.models.ged import (
     StepStatus,
 )
 from app.models.identity import (
+    ActionToken,
     Group,
     GroupMember,
     MembershipStatus,
@@ -70,6 +71,7 @@ from app.models.workflow import (
 )
 
 __all__ = [
+    "ActionToken",
     "DocumentRequest",
     "Report",
     "DocumentComment",

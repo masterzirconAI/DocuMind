@@ -330,3 +330,108 @@ def pilot_run_connector(tenant_id: uuid.UUID, connector_id: uuid.UUID, p: Princi
     db.commit()
     return connector_service.run(tenant_id, connector_id)
 
+
+
+# ------------------------------------------------------------------ platform team (Pilot, support, auditors)
+STAFF_ROLES = {"super_admin": "Pilote (super admin)", "support_admin": "Support", "auditor": "Auditeur"}
+
+
+class StaffIn(BaseModel):
+    email: str = Field(min_length=3, max_length=320, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    full_name: str = Field(min_length=1, max_length=200)
+    platform_role: str
+
+
+class StaffRoleIn(BaseModel):
+    platform_role: str
+
+
+def _staff_out(u: Any) -> dict[str, Any]:
+    return {"id": str(u.id), "email": u.email, "full_name": u.full_name, "platform_role": u.platform_role.value,
+            "is_active": u.is_active, "has_password": bool(u.password_hash), "last_login_at": u.last_login_at}
+
+
+def _check_role(role: str) -> Any:
+    from app.models import PlatformRole
+
+    if role not in STAFF_ROLES:
+        raise ValidationFailed("Unknown platform role", code="unknown_role")
+    return PlatformRole(role)
+
+
+def _keep_a_pilot(db: Session, leaving: uuid.UUID) -> None:
+    from sqlalchemy import func
+
+    from app.models import PlatformRole, User
+
+    n = db.scalar(select(func.count()).select_from(User).where(User.platform_role == PlatformRole.super_admin,
+                                                                User.is_active.is_(True), User.id != leaving))
+    if not n:
+        raise ValidationFailed("The platform must keep at least one active super admin", code="last_super_admin")
+
+
+@router.get("/staff")
+def list_staff(_: Principal = Depends(READ), db: Session = Depends(get_db)) -> dict[str, Any]:
+    from app.models import User
+
+    _db(db)
+    rows = db.scalars(select(User).where(User.platform_role.is_not(None)).order_by(User.full_name))
+    return {"roles": STAFF_ROLES, "members": [_staff_out(u) for u in rows]}
+
+
+@router.post("/staff", status_code=201)
+def add_staff(body: StaffIn, p: Principal = Depends(ADMIN), db: Session = Depends(get_db)) -> dict[str, Any]:
+    from app.models import User
+    from app.services import token_service
+
+    _db(db)
+    role = _check_role(body.platform_role)
+    email = body.email.strip().lower()
+    user = db.scalar(select(User).where(User.email == email))
+    if user is None:
+        user = User(email=email, full_name=body.full_name.strip())
+        db.add(user)
+        db.flush()
+    elif user.platform_role is not None:
+        raise Conflict("This person is already in the platform team", code="already_staff")
+    user.platform_role = role
+    invitation = token_service.send_invitation(db, user, None, p.user.full_name) if not user.password_hash else {}
+    p.audit(db, "platform.staff_added", tenant_id=None, resource_type="user", resource_id=user.id,
+            details={"email": email, "role": role.value})
+    return {**_staff_out(user), **invitation}
+
+
+@router.put("/staff/{user_id}")
+def set_staff_role(user_id: uuid.UUID, body: StaffRoleIn, p: Principal = Depends(ADMIN), db: Session = Depends(get_db)) -> dict[str, Any]:
+    from app.models import PlatformRole, User
+
+    _db(db)
+    user = db.get(User, user_id)
+    if user is None or user.platform_role is None:
+        raise NotFound("Platform member not found")
+    role = _check_role(body.platform_role)
+    if user.platform_role == PlatformRole.super_admin and role != PlatformRole.super_admin:
+        _keep_a_pilot(db, user.id)
+    user.platform_role = role
+    access_service.revoke_sessions(db, user.id)  # new capabilities at next sign-in
+    p.audit(db, "platform.staff_role_changed", tenant_id=None, resource_type="user", resource_id=user.id,
+            details={"role": role.value})
+    return _staff_out(user)
+
+
+@router.delete("/staff/{user_id}")
+def remove_staff(user_id: uuid.UUID, p: Principal = Depends(ADMIN), db: Session = Depends(get_db)) -> dict[str, str]:
+    from app.models import PlatformRole, User
+
+    _db(db)
+    user = db.get(User, user_id)
+    if user is None or user.platform_role is None:
+        raise NotFound("Platform member not found")
+    if user.id == p.user.id:
+        raise ValidationFailed("You cannot remove yourself from the platform team")
+    if user.platform_role == PlatformRole.super_admin:
+        _keep_a_pilot(db, user.id)
+    user.platform_role = None
+    access_service.revoke_sessions(db, user.id)
+    p.audit(db, "platform.staff_removed", tenant_id=None, resource_type="user", resource_id=user.id)
+    return {"message": "Removed from the platform team"}

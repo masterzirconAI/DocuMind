@@ -30,7 +30,7 @@ from app.schemas.objects import (
     ObjectTypeOut,
 )
 from app.security.context import Principal, require
-from app.services import object_service, schema_designer
+from app.services import event_rules, object_service, schema_designer
 
 router = APIRouter(tags=["Business objects"])
 
@@ -128,6 +128,8 @@ def list_objects(p: Principal = Depends(require("business_object:read")), db: Se
 def get_object(object_id: uuid.UUID, p: Principal = Depends(require("business_object:read")),
                db: Session = Depends(get_db)) -> BusinessObjectOut:
     obj = get_owned(db, BusinessObject, p.tenant_id, object_id, label="Object")
+    if event_rules.dispatch_object(db, p.tenant_id, "object.opened", obj):
+        db.commit()
     return _obj_out(obj, object_service.document_counts(db, [obj.id]).get(obj.id, 0))
 
 
@@ -137,6 +139,7 @@ def create_object(body: BusinessObjectIn, p: Principal = Depends(require("busine
     obj = object_service.save_object(db, p.tenant_id, p.user.id, object_id=None, **body.model_dump())
     p.audit(db, "object.created", resource_type="business_object", resource_id=obj.id,
             details={"type": obj.object_type.code, "code": obj.code})
+    event_rules.dispatch_object(db, p.tenant_id, "object.created", obj)
     return _obj_out(obj)
 
 
@@ -146,12 +149,15 @@ def update_object(object_id: uuid.UUID, body: BusinessObjectIn,
                   db: Session = Depends(get_db)) -> BusinessObjectOut:
     obj = object_service.save_object(db, p.tenant_id, p.user.id, object_id=object_id, **body.model_dump())
     p.audit(db, "object.updated", resource_type="business_object", resource_id=obj.id)
+    event_rules.dispatch_object(db, p.tenant_id, "object.updated", obj)
     return _obj_out(obj, object_service.document_counts(db, [obj.id]).get(obj.id, 0))
 
 
 @router.delete("/objects/{object_id}", response_model=Message)
 def delete_object(object_id: uuid.UUID, p: Principal = Depends(require("business_object:delete")),
                   db: Session = Depends(get_db)) -> Message:
+    target = get_owned(db, BusinessObject, p.tenant_id, object_id, label="Object")
+    event_rules.dispatch_object(db, p.tenant_id, "object.deleted", target)
     linked = object_service.delete_object(db, p.tenant_id, object_id)
     p.audit(db, "object.archived" if linked else "object.deleted", resource_type="business_object",
             resource_id=object_id)

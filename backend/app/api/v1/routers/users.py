@@ -33,9 +33,10 @@ def _assert_can_grant(db: Session, p: Principal, role_codes: list[str]) -> None:
                             details={"exceeding_permissions": sorted(extra)})
 
 
-def _member_out(m, roles) -> MemberOut:  # type: ignore[no-untyped-def]
+def _member_out(m, roles, **extra) -> MemberOut:  # type: ignore[no-untyped-def]
     return MemberOut(user=UserOut.model_validate(m.user), status=m.status, department=m.department,
-                     job_title=m.job_title, roles=[RoleBrief.model_validate(r) for r in roles], joined_at=m.created_at)
+                     job_title=m.job_title, roles=[RoleBrief.model_validate(r) for r in roles], joined_at=m.created_at,
+                     **extra)
 
 
 @router.get("/users", response_model=list[MemberOut])
@@ -49,10 +50,28 @@ def create_user(body: MemberCreate, p: Principal = Depends(require("user:create"
     _assert_can_grant(db, p, body.role_codes)
     m = user_service.add_member(db, p.tenant_id, email=body.email, full_name=body.full_name, password=body.password,
                                 department=body.department, job_title=body.job_title, role_codes=body.role_codes)
+    invitation: dict = {}
+    if not m.user.password_hash:  # no password chosen yet → invitation link (e-mailed, or returned to the admin)
+        from app.services import token_service
+
+        invitation = token_service.send_invitation(db, m.user, p.tenant_id, p.user.full_name)
     p.audit(db, "user.added", resource_type="user", resource_id=m.user_id,
-            details={"email": m.user.email, "roles": body.role_codes})
+            details={"email": m.user.email, "roles": body.role_codes, "invitation": invitation.get("invitation_status")})
     roles = dict((mm.user_id, r) for mm, r in user_service.list_members(db, p.tenant_id))
-    return _member_out(m, roles.get(m.user_id, []))
+    return _member_out(m, roles.get(m.user_id, []), **invitation)
+
+
+@router.post("/users/{user_id}/invite")
+def resend_invitation(user_id: uuid.UUID, p: Principal = Depends(require("user:create")), db: Session = Depends(get_db)) -> dict:
+    from app.services import token_service
+
+    m = user_service.get_member(db, p.tenant_id, user_id)
+    if m.user.password_hash:
+        raise ValidationFailed("This user already has a password — use a password reset instead", code="already_active")
+    out = token_service.send_invitation(db, m.user, p.tenant_id, p.user.full_name)
+    p.audit(db, "user.invitation_sent", resource_type="user", resource_id=user_id, details={"status": out["invitation_status"]})
+    db.commit()
+    return out
 
 
 @router.patch("/users/{user_id}", response_model=MemberOut)

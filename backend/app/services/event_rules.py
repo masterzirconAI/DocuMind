@@ -38,7 +38,12 @@ EVENTS = {
     "document.opened": "À l'ouverture",
     "document.downloaded": "Au téléchargement",
     "document.deleted": "À la suppression (corbeille)",
+    "object.created": "Fiche de référentiel : création",
+    "object.updated": "Fiche de référentiel : modification",
+    "object.opened": "Fiche de référentiel : ouverture",
+    "object.deleted": "Fiche de référentiel : suppression / archivage",
 }
+OBJECT_ACTIONS = {"notify", "set_metadata"}  # actions that make sense on a reference record
 ACTIONS = {
     "add_tag": "Ajouter un tag", "remove_tag": "Retirer un tag", "move_to_folder": "Déplacer dans un dossier",
     "set_metadata": "Renseigner une métadonnée", "notify": "Notifier", "start_workflow": "Lancer un circuit",
@@ -60,6 +65,11 @@ def validate(db: Session, tenant_id: uuid.UUID, event: str, conditions: dict[str
         cond["folder_id"] = str(get_owned(db, Folder, tenant_id, uuid.UUID(str(conditions["folder_id"])), label="Folder").id)
     if conditions.get("tag"):
         cond["tag"] = str(conditions["tag"]).strip().lower()[:80]
+    if conditions.get("object_type_id"):
+        from app.models import ObjectType
+
+        cond["object_type_id"] = str(get_owned(db, ObjectType, tenant_id, uuid.UUID(str(conditions["object_type_id"])),
+                                               label="Object type").id)
     cond["conditions"] = []
     for c in conditions.get("conditions") or []:
         if not isinstance(c, dict) or c.get("op") not in OPS or not c.get("field"):
@@ -72,6 +82,9 @@ def validate(db: Session, tenant_id: uuid.UUID, event: str, conditions: dict[str
         kind = a.get("type")
         if kind not in ACTIONS:
             raise ValidationFailed(f"Unknown action '{kind}'", code="invalid_rule")
+        if event.startswith("object.") and kind not in OBJECT_ACTIONS:
+            raise ValidationFailed("On reference records, only « Notifier » and « Renseigner un attribut » are possible",
+                                   code="invalid_rule")
         if kind in ("add_tag", "remove_tag"):
             if not a.get("tag"):
                 raise ValidationFailed("The tag is required", code="invalid_rule")
@@ -182,6 +195,58 @@ def dispatch(db: Session, tenant_id: uuid.UUID, event: str, doc: Document | None
             rule.last_run_at = datetime.now(UTC)
             db.add(EventRuleRun(tenant_id=tenant_id, rule_id=rule.id, document_id=doc.id, event=event, status=status,
                                 detail={"results": results}))
+            ran += 1
+        db.flush()
+    finally:
+        db.info.pop(_GUARD, None)
+    return ran
+
+
+# ------------------------------------------------------------------ reference records (business objects)
+def dispatch_object(db: Session, tenant_id: uuid.UUID, event: str, obj: Any) -> int:
+    """Run the rules of an ``object.*`` event. Conditions: object type and attribute values."""
+    from app.services import workflow_service
+    from app.services.notification_service import notify
+    from app.services.workflow_service import condition_holds
+
+    if obj is None or db.info.get(_GUARD):
+        return 0
+    rules = db.scalars(select(EventRule).where(EventRule.tenant_id == tenant_id, EventRule.event == event,
+                                               EventRule.is_active.is_(True)).order_by(EventRule.position)).all()
+    if not rules:
+        return 0
+    db.info[_GUARD] = True
+    ran = 0
+    try:
+        for rule in rules:
+            c = rule.conditions or {}
+            if c.get("object_type_id") and str(obj.object_type_id) != c["object_type_id"]:
+                continue
+            attrs = obj.attributes or {}
+            if not all(condition_holds(attrs.get(x["field"]), x["op"], x.get("value")) for x in c.get("conditions") or []):
+                continue
+            results, status = [], "done"
+            try:
+                with db.begin_nested():
+                    for a in rule.actions:
+                        if a["type"] == "notify":
+                            users = workflow_service.resolve_assignees(db, tenant_id, a["to"])
+                            notify(db, tenant_id, users, kind="event_rule", title=a.get("message") or f"Fiche : {obj.name}",
+                                   body=f"{obj.code} — {obj.name}", link=f"/objects/{obj.id}")
+                            results.append(f"notified {len(users)}")
+                        elif a["type"] == "set_metadata":
+                            if a.get("only_if_empty") and attrs.get(a["field"]) not in (None, "", []):
+                                results.append("kept existing value")
+                            else:
+                                obj.attributes = {**attrs, a["field"]: a.get("value")}
+                                results.append(f"{a['field']} set")
+            except (DomainError, ValueError) as exc:
+                status = "error"
+                results.append(getattr(exc, "message", str(exc)))
+            rule.run_count += 1
+            rule.last_run_at = datetime.now(UTC)
+            db.add(EventRuleRun(tenant_id=tenant_id, rule_id=rule.id, document_id=None, event=event, status=status,
+                                detail={"object_id": str(obj.id), "object": f"{obj.code} — {obj.name}", "results": results}))
             ran += 1
         db.flush()
     finally:

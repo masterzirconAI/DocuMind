@@ -274,7 +274,7 @@ export default function DocumentViewerPage() {
             {tab === "objects" && <ObjectsPanel doc={doc} />}
             {tab === "text" && <TextPanel doc={doc} />}
             {tab === "workflows" && <WorkflowPanel doc={doc} />}
-            {tab === "comments" && <CommentsPanel docId={doc.id} />}
+            {tab === "comments" && <CommentsPanel docId={doc.id} pageCount={doc.page_count} />}
             {tab === "requests" && <RequestsPanel docId={doc.id} />}
             {tab === "history" && <HistoryPanel docId={doc.id} />}
             {tab === "processing" && <ProcessingPanel doc={doc} />}

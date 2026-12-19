@@ -126,7 +126,7 @@ def close(ticket_id: uuid.UUID, p: Principal = Depends(require()), db: Session =
 
 
 # ------------------------------------------------------------------ support team
-SUPPORT = require_platform("platform:read")
+SUPPORT = require_platform("platform:support")
 
 
 def _platform(db: Session) -> Session:

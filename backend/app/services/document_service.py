@@ -721,3 +721,43 @@ def user_names(db: Session, ids: list[uuid.UUID | None]) -> dict[uuid.UUID, str]
     if not wanted:
         return {}
     return dict(db.execute(select(User.id, User.full_name).where(User.id.in_(wanted))).all())
+
+
+def purge_expired_trash(now: datetime | None = None) -> dict[str, int]:
+    """Daily job: permanently delete documents that stayed in the trash longer than the organisation's retention
+    (setting ``documents.retention_days_trash``, default 30, 0 = never). Files are removed after the commit."""
+    from app.database.session import session_scope
+    from app.models import Tenant
+    from app.services import audit_service
+    from app.services.ai_service import get_setting
+
+    now = now or datetime.now(UTC)
+    purged = files = 0
+    to_delete: list[tuple[str, str]] = []
+    with session_scope(bypass_rls=True) as db:
+        for tenant in db.scalars(select(Tenant)):
+            days = int(get_setting(db, tenant.id, "documents.retention_days_trash", 30) or 0)
+            if days <= 0:
+                continue
+            limit = now - timedelta(days=days)
+            docs = db.scalars(select(Document).where(Document.tenant_id == tenant.id, Document.deleted_at.is_not(None),
+                                                     Document.deleted_at < limit).limit(500)).all()
+            for doc in docs:
+                provider = doc.storage_provider
+                keys = purge(db, tenant.id, doc.id)
+                to_delete += [(provider, k) for k in keys]
+                audit_service.record(db, action="document.purged_automatically", tenant_id=tenant.id,
+                                     resource_type="document", resource_id=doc.id,
+                                     details={"retention_days": days, "objects": len(keys)})
+                purged += 1
+    from app.storage.providers import get_storage
+
+    for provider, key in to_delete:
+        try:
+            get_storage(provider).delete(key)
+            files += 1
+        except Exception:  # noqa: BLE001 — orphan objects are harmless and reconciled later
+            from app.core.logging import get_logger
+
+            get_logger(__name__).warning("trash_purge_object_delete_failed", extra={"key": key})
+    return {"documents": purged, "files": files}

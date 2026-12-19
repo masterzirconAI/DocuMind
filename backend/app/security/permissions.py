@@ -92,7 +92,8 @@ SYSTEM_ROLES: dict[str, dict[str, object]] = {
 
 # Platform roles map to capabilities on the platform (not inside a tenant).
 PLATFORM_CAPABILITIES: dict[str, set[str]] = {
-    "super_admin": {"platform:read", "platform:administer"},
-    "support_admin": {"platform:read"},
+    "super_admin": {"platform:read", "platform:administer", "platform:support"},
+    # support team: ticket queues of every tenant that enabled support, read-only tenant overview
+    "support_admin": {"platform:read", "platform:support"},
     "auditor": {"platform:read", "platform:audit"},
 }

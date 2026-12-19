@@ -61,6 +61,8 @@ class MemberOut(BaseModel):
     job_title: str | None
     roles: list[RoleBrief]
     joined_at: datetime
+    invitation_status: str | None = None  # sent | not_configured (link returned to the admin)
+    invitation_link: str | None = None
 
 
 class MemberCreate(BaseModel):
