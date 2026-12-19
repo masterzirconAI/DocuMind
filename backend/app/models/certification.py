@@ -31,6 +31,8 @@ class DocumentCertification(UUIDPk, Timestamps, TenantScoped, Base):
     signature_algorithm: Mapped[str] = mapped_column(String(40), nullable=False)
     key_reference: Mapped[str] = mapped_column(String(500), nullable=False)
     signature: Mapped[str] = mapped_column(Text, nullable=False)
+    certified_storage_path: Mapped[str | None] = mapped_column(String(1000))
+    certified_sha256: Mapped[str | None] = mapped_column(String(64))
     status: Mapped[str] = mapped_column(String(30), nullable=False, default="authentic")
     visible_metadata: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
