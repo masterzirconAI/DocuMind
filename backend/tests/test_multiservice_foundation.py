@@ -78,3 +78,41 @@ def test_business_foundation_manifests_are_valid_and_namespaced():
         assert manifest["workflows"]
         found.add(manifest["id"])
     assert found == expected
+
+
+def test_service_context_is_required_to_see_service_scoped_folders(client, root_token):
+    from sqlalchemy import text
+
+    from app.database.session import get_engine
+
+    tenant = client.post("/api/v1/platform/tenants", headers=_auth(root_token), json={
+        "name": "Scoped Tenant", "slug": "scoped-tenant", "plan_code": "business",
+        "admin_email": "admin@scoped-tenant.example.com", "admin_full_name": "Scoped Admin",
+        "admin_password": "Str0ngPassword!"})
+    assert tenant.status_code == 201, tenant.text
+    token = _login(client, "admin@scoped-tenant.example.com")
+    with get_engine().connect() as connection:
+        user_id = connection.execute(text(
+            "SELECT ut.user_id FROM user_tenants ut JOIN users u ON u.id = ut.user_id "
+            "WHERE ut.tenant_id = :tenant_id AND u.email = :email"
+        ), {"tenant_id": tenant.json()["id"], "email": "admin@scoped-tenant.example.com"}).scalar_one()
+
+    service = client.post("/api/v1/services", headers=_auth(token),
+                          json={"code": "OPERATIONS", "name": "Operations"})
+    assert service.status_code == 201, service.text
+    service_id = service.json()["id"]
+    assigned = client.put(f"/api/v1/services/{service_id}/members", headers=_auth(token),
+                          json={"user_ids": [str(user_id)]})
+    assert assigned.status_code == 200, assigned.text
+
+    scoped_headers = {**_auth(token), "X-Service-ID": service_id}
+    created = client.post("/api/v1/folders", headers=scoped_headers,
+                          json={"name": "Service folder", "description": "Scoped"})
+    assert created.status_code == 201, created.text
+
+    global_view = client.get("/api/v1/folders", headers=_auth(token))
+    scoped_view = client.get("/api/v1/folders", headers=scoped_headers)
+    assert global_view.status_code == 200, global_view.text
+    assert scoped_view.status_code == 200, scoped_view.text
+    assert all(item["id"] != created.json()["id"] for item in global_view.json())
+    assert any(item["id"] == created.json()["id"] for item in scoped_view.json())
