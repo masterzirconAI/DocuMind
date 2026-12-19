@@ -12,3 +12,6 @@ dump.rdb
 .env.prod
 frontend/test-results/
 frontend/playwright-report/
+
+dump.rdb
+.env
