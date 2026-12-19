@@ -1,0 +1,104 @@
+# DocuMind AI — production stack for a single Linux server (VPS) with automatic HTTPS.
+#
+#   1. Copy deploy/.env.prod.example to .env.prod and fill it in (secrets stay on the server).
+#   2. docker compose -f docker-compose.prod.yml --env-file .env.prod up -d
+#
+# Images are built and published by GitHub Actions (ghcr.io). Database: either the bundled
+# PostgreSQL+pgvector (profile "localdb") or an external one such as Supabase (DOCUMIND_DATABASE_URL).
+name: documind
+
+x-backend: &backend
+  image: ghcr.io/${GHCR_OWNER:-masterzirconai}/documind-api:${DOCUMIND_TAG:-main}
+  restart: unless-stopped
+  env_file: .env.prod
+  environment:
+    DOCUMIND_ENVIRONMENT: prod
+    DOCUMIND_REDIS_URL: redis://redis:6379/0
+    DOCUMIND_PUBLIC_APP_URL: https://${DOMAIN}
+    DOCUMIND_CORS_ORIGINS: https://${DOMAIN}
+    DOCUMIND_SECURE_COOKIES: "true"
+  volumes:
+    - storage:/data/storage
+  depends_on:
+    redis: { condition: service_healthy }
+  logging:
+    driver: json-file
+    options: { max-size: "20m", max-file: "5" }
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    profiles: ["localdb"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: documind
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}   # required with --profile localdb (the image refuses to start without it)
+      POSTGRES_DB: documind
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U documind"]
+      interval: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 20
+
+  clamav:
+    image: clamav/clamav:stable
+    profiles: ["antivirus"]
+    restart: unless-stopped
+
+  api:
+    <<: *backend
+    command: ["api"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/api/v1/health/live"]
+      interval: 30s
+      timeout: 5s
+      start_period: 90s
+      retries: 3
+
+  worker:
+    <<: *backend
+    command: ["worker"]
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A app.workers.celery_app.celery_app inspect ping -d celery@$$HOSTNAME"]
+      interval: 60s
+      timeout: 20s
+      start_period: 60s
+
+  beat:
+    <<: *backend
+    command: ["beat"]
+
+  web:
+    image: ghcr.io/${GHCR_OWNER:-masterzirconai}/documind-web:${DOCUMIND_TAG:-main}
+    restart: unless-stopped
+    depends_on: [api]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env.prod}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [web]
+
+volumes:
+  pgdata:
+  redisdata:
+  storage:
+  caddy_data:
+  caddy_config:

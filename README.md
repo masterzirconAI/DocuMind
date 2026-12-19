@@ -88,3 +88,9 @@ backend/   FastAPI · SQLAlchemy 2 · Alembic · Celery
 frontend/  React 19 · TypeScript · Vite · TanStack Query · Zustand · Tailwind · Radix
 docs/      architecture, sécurité, déploiement, ADR
 ```
+
+## Mise en production
+
+Images publiées automatiquement par GitHub Actions (`ghcr.io/masterzirconai/documind-api` / `documind-web`).
+Sur un serveur : `cp deploy/.env.prod.example .env.prod`, `./deploy/generate-secrets.sh .env.prod`, compléter, puis `./deploy/update.sh`
+(HTTPS automatique, worker, planificateur). Guide complet : [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).

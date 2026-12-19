@@ -63,6 +63,7 @@ Dépôt : https://github.com/masterzirconAI/DocuMind (branches `main`, `dev`) �
 | Menu document complet : extraction (check-out), e-mail, demande d'information, mise en attente / levée, refus motivé, découpage par pages (y compris d'un document déjà issu d'un découpage), corbeille, destruction définitive (admin) ; propriétés : titre, dossier, type, tags, propriétaire, GUID | ✅ | ✅ | ✅ |
 | Changement de mot de passe imposé après réinitialisation ; navigation masquée selon les modules du tenant ; logo | ✅ | ✅ | — |
 | Schéma PostgreSQL dédié (`DOCUMIND_DB_SCHEMA`) + migrations SQL Supabase | ✅ | — | ✅ base vierge |
+| Déploiement : image unique API/worker/planificateur (rôle en argument), compose de production avec HTTPS automatique, sauvegardes, mises à jour et retour arrière par tag, CI qui publie les images sur GHCR, déploiement SSH manuel | ✅ | ✅ image nginx | ✅ configs validées, rôles testés |
 
 ## Tests
 
@@ -112,7 +113,7 @@ Dépôt : https://github.com/masterzirconAI/DocuMind (branches `main`, `dev`) �
 
 ## Prochaines étapes
 
-1. Mise en production : brancher l'API sur Supabase (`smartged_app`), SMTP réel, clé IA réelle, stockage objet (S3/Azure), hébergement (API + worker + front).
+1. Mise en production : le kit est prêt (`docker-compose.prod.yml`, Caddy HTTPS, `deploy/*.sh`, images GHCR publiées par la CI, workflow « Deploy » SSH, guide `docs/DEPLOYMENT.md`). Reste côté client : activer le login de `smartged_app` sur Supabase, choisir le serveur et le domaine, renseigner SMTP et clé IA.
 2. Calibrer l'IA (classification, extraction, Victor) sur des documents réels.
 3. ACL au niveau dossier / document ; SSO (Entra ID, SAML) et MFA.
 4. Lina et Victor en streaming ; index vectoriel HNSW au-delà de quelques centaines de milliers de passages.

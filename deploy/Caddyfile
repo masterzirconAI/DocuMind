@@ -1,0 +1,16 @@
+# Automatic HTTPS (Let's Encrypt) in front of the web container (which proxies /api to the API).
+{
+	email {$ACME_EMAIL}
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+	request_body {
+		max_size 110MB
+	}
+	reverse_proxy web:80
+}

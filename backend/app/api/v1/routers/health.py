@@ -39,6 +39,7 @@ def ready(db: Session = Depends(get_db)) -> dict:
             "ocr": ocr.name if ocr else "not_configured",
             "antivirus": "clamav" if settings.clamav_host else "not_configured",
             "ai": "per_tenant",
+            "email": "smtp" if settings.smtp_host else "not_configured",
         },
         "environment": settings.environment,
     }

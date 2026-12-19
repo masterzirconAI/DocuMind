@@ -50,11 +50,14 @@ services:
 
   worker:
     <<: *backend
-    command: ["celery", "-A", "app.workers.celery_app.celery_app", "worker",
-              "-Q", "documents_priority,documents,dead_letter", "-c", "4", "--loglevel=INFO"]
+    command: ["worker"]
     healthcheck:
       test: ["CMD-SHELL", "celery -A app.workers.celery_app.celery_app inspect ping -d celery@$$HOSTNAME"]
       interval: 30s
+
+  beat:
+    <<: *backend
+    command: ["beat"]
 
   web:
     build: ./frontend

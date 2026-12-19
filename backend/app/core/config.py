@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     # Optional dedicated PostgreSQL schema (e.g. "smartged" on a shared Supabase project).
     # Every table, enum and the alembic_version table live in it; search_path is set per connection.
     db_schema: str | None = Field(default=None, pattern=r"^[a-z_][a-z0-9_]{0,62}$")
+    # Send search_path as a connection startup option. Turn off behind poolers that reject startup options
+    # (Supabase pooler): the role's own search_path (ALTER ROLE … SET search_path) is then used.
+    db_startup_options: bool = True
     db_pool_size: int = 10
     db_max_overflow: int = 20
 
@@ -109,6 +112,8 @@ class Settings(BaseSettings):
     @property
     def db_connect_args(self) -> dict[str, str]:
         # ``extensions`` holds pgvector on Supabase (and locally); missing schemas are ignored by PostgreSQL.
+        if not self.db_startup_options:
+            return {}
         schema = f"{self.db_schema}," if self.db_schema else ""
         return {"options": f"-csearch_path={schema}public,extensions"}
 

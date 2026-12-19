@@ -7,3 +7,6 @@ frontend/dist/
 .pytest_cache/
 dump.rdb
 *.tsbuildinfo
+
+# production secrets
+.env.prod

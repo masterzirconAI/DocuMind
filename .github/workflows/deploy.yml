@@ -1,0 +1,28 @@
+name: Deploy
+# Manual deployment to your server over SSH (after CI published the images).
+# Repository secrets to create (Settings › Secrets and variables › Actions):
+#   DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY (private key), DEPLOY_PATH (e.g. /opt/documind)
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Image tag to deploy (main, dev or a commit SHA)"
+        required: true
+        default: main
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Deploy over SSH
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          script: |
+            set -e
+            cd "${{ secrets.DEPLOY_PATH }}"
+            git fetch --quiet origin && git checkout --quiet "origin/main" -- docker-compose.prod.yml deploy
+            DOCUMIND_TAG="${{ inputs.tag }}" ./deploy/update.sh
