@@ -85,10 +85,14 @@ def search_objects(db: Session, tenant_id: uuid.UUID, *, object_type_id: uuid.UU
 def document_counts(db: Session, object_ids: list[uuid.UUID]) -> dict[uuid.UUID, int]:
     if not object_ids:
         return {}
+    service_id = db.info.get("service_id")
+    scope = Document.service_id.is_(None) if service_id is None else or_(
+        Document.service_id.is_(None), Document.service_id == service_id
+    )
     rows = db.execute(
         select(DocumentObjectLink.object_id, func.count(func.distinct(DocumentObjectLink.document_id)))
         .join(Document, Document.id == DocumentObjectLink.document_id)
-        .where(DocumentObjectLink.object_id.in_(object_ids), Document.deleted_at.is_(None))
+        .where(DocumentObjectLink.object_id.in_(object_ids), Document.deleted_at.is_(None), scope)
         .group_by(DocumentObjectLink.object_id)
     ).all()
     return {oid: int(c) for oid, c in rows}
