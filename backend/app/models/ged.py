@@ -16,6 +16,7 @@ from sqlalchemy import (
     Enum,
     Float,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Integer,
     String,
@@ -66,6 +67,7 @@ class MetadataDataType(str, enum.Enum):
 class Folder(UUIDPk, Timestamps, TenantScoped, SoftDelete, Base):
     __tablename__ = "folders"
     __table_args__ = (
+        ForeignKeyConstraint(["tenant_id", "service_id"], ["tenant_services.tenant_id", "tenant_services.id"], ondelete="RESTRICT"),
         Index(
             "uq_folders_tenant_parent_name_live",
             "tenant_id",
@@ -154,6 +156,7 @@ class Document(UUIDPk, Timestamps, TenantScoped, SoftDelete, Base):
     __tablename__ = "documents"
     __table_args__ = (
         UniqueConstraint("tenant_id", "id", name="uq_documents_tenant_id_id"),
+        ForeignKeyConstraint(["tenant_id", "service_id"], ["tenant_services.tenant_id", "tenant_services.id"], ondelete="RESTRICT"),
         Index("ix_documents_tenant_sha256", "tenant_id", "sha256"),
         Index("ix_documents_search", "search_vector", postgresql_using="gin"),
         Index("ix_documents_tenant_folder", "tenant_id", "folder_id"),
