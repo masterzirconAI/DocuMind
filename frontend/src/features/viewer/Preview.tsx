@@ -3,9 +3,15 @@ import { FileWarning, RotateCw, ZoomIn, ZoomOut } from "lucide-react";
 import { fetchBlob } from "@/api/client";
 import type { DocumentDetail } from "@/types/api";
 import { Button, Spinner } from "@/components/ui/primitives";
+import { SERVER_PREVIEW_MIME, ServerPreview } from "./ServerPreview";
 
 /** Secure preview: the file is fetched with the bearer token and rendered from a blob URL. */
 export function Preview({ doc, version }: { doc: DocumentDetail; version: number }) {
+  if (SERVER_PREVIEW_MIME.has(doc.mime_type)) return <ServerPreview documentId={doc.id} version={version} />;
+  return <NativePreview doc={doc} version={version} />;
+}
+
+function NativePreview({ doc, version }: { doc: DocumentDetail; version: number }) {
   const [url, setUrl] = useState<string | null>(null);
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);

@@ -194,6 +194,46 @@ def download(document_id: uuid.UUID, version: int | None = None, inline: bool = 
     )
 
 
+def _previewable_version(db: Session, p: Principal, document_id: uuid.UUID, version: int | None):
+    doc = get_owned(db, Document, p.tenant_id, document_id, include_deleted=True, label="Document")
+    if doc.scan_status == StepStatus.failed:
+        raise Forbidden("This file was quarantined by the antivirus", code="quarantined")
+    return doc, document_service.get_version(db, p.tenant_id, doc.id, version or doc.current_version)
+
+
+@router.get("/{document_id}/preview")
+def preview(document_id: uuid.UUID, version: int | None = None,
+            p: Principal = Depends(require("document:download")), db: Session = Depends(get_db)) -> dict:
+    """Server-side rendering for TIFF, Word, Excel and PowerPoint (formats browsers cannot show)."""
+    from app.services import preview_service
+
+    doc, v = _previewable_version(db, p, document_id, version)
+    data = preview_service.build(p.tenant_id, sha256=v.sha256, mime_type=v.mime_type,
+                                 storage_provider=doc.storage_provider, storage_path=v.storage_path)
+    p.audit(db, "document.previewed", resource_type="document", resource_id=doc.id,
+            details={"version": v.version_number, "renderer": data.get("kind")})
+    db.commit()
+    return {**data, "version": v.version_number}
+
+
+@router.get("/{document_id}/preview/pages/{page}")
+def preview_page(document_id: uuid.UUID, page: int, version: int | None = None,
+                 p: Principal = Depends(require("document:download")), db: Session = Depends(get_db)):
+    from fastapi.responses import FileResponse
+
+    from app.services import preview_service
+
+    doc, v = _previewable_version(db, p, document_id, version)
+    try:
+        path = preview_service.page_path(p.tenant_id, v.sha256, page)
+    except Exception:  # noqa: BLE001 — cache evicted or another instance: rebuild once
+        preview_service.build(p.tenant_id, sha256=v.sha256, mime_type=v.mime_type,
+                              storage_provider=doc.storage_provider, storage_path=v.storage_path)
+        path = preview_service.page_path(p.tenant_id, v.sha256, page)
+    return FileResponse(path, media_type="image/png",
+                        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
+
+
 @router.get("/{document_id}/versions", response_model=list[VersionOut])
 def versions(document_id: uuid.UUID, p: Principal = Depends(require("document:read")),
              db: Session = Depends(get_db)) -> list:

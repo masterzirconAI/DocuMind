@@ -1,6 +1,4 @@
 -r requirements.txt
 pytest==9.1.1
-reportlab==5.0.1
-pillow==12.3.0
 ruff>=0.8
 mypy>=1.13
