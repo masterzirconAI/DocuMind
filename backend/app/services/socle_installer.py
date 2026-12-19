@@ -115,6 +115,10 @@ def install(db: Session, tenant_id, service_id, code: str, *, overrides: dict | 
         installation.overrides = overrides or installation.overrides or {}
     installation.status = InstallationStatus.applying
     warnings = []
+    if manifest.get("roles"):
+        warnings.append("role permissions require an explicit tenant security mapping; no permissions are granted automatically")
+    if overrides:
+        warnings.append("overrides are retained for audit; automatic override application is not enabled yet")
 
     def record(key: str, kind: str, target_id, action: str, source: dict) -> None:
         item_hash = hashlib.sha256(json.dumps(source, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
