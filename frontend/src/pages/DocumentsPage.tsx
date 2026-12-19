@@ -1,3 +1,4 @@
+import { ActiveServiceNotice } from "@/features/ServiceSwitcher";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Download, Eye, FileStack, Search, Share2, SlidersHorizontal, Trash2, Upload, X, Mail, Columns2 } from "lucide-react";
@@ -130,6 +131,7 @@ export default function DocumentsPage() {
       </aside>
 
       <div className="min-w-0 flex-1">
+        <div className="mb-3 empty:hidden"><ActiveServiceNotice /></div>
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="text-xl font-semibold tracking-tight">

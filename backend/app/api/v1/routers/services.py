@@ -267,6 +267,21 @@ def list_socle_catalog(service_id: uuid.UUID, p: Principal = Depends(require("se
     return result
 
 
+@router.get("/{service_id}/socles")
+def list_socle_installations(service_id: uuid.UUID, p: Principal = Depends(require("service:read")),
+                             db: Session = Depends(get_db)) -> list[dict]:
+    from app.models import SocleInstallation
+
+    get_owned(db, TenantService, p.tenant_id, service_id, label="Service")
+    rows = db.scalars(select(SocleInstallation).where(SocleInstallation.tenant_id == p.tenant_id,
+                                                      SocleInstallation.service_id == service_id)
+                      .order_by(SocleInstallation.created_at))
+    return [{"id": str(r.id), "socle_code": r.socle_code, "catalog_version": r.catalog_version,
+             "status": r.status.value if hasattr(r.status, "value") else r.status,
+             "completed_at": r.completed_at.isoformat() if r.completed_at else None,
+             "last_error": r.last_error} for r in rows]
+
+
 @router.post("/{service_id}/socles/{socle_code}/preview")
 def preview_socle_installation(service_id: uuid.UUID, socle_code: str,
                                p: Principal = Depends(require("service:update")),

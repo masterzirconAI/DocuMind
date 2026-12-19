@@ -2,6 +2,7 @@
  * API client. The access token lives in memory only; the refresh token is an
  * httpOnly cookie handled by the browser. A 401 triggers one silent refresh.
  */
+import { useServiceStore } from "@/stores/service";
 import { useSessionStore } from "@/stores/session";
 import type { Session } from "@/types/api";
 import { recordError } from "@/stores/errors";
@@ -53,6 +54,8 @@ export async function api<T>(path: string, opts: Options = {}, retry = true): Pr
   const token = useSessionStore.getState().session?.access_token;
   const headers = new Headers(opts.headers);
   if (token) headers.set("Authorization", `Bearer ${token}`);
+  const serviceId = useServiceStore.getState().serviceId;
+  if (serviceId && token) headers.set("X-Service-ID", serviceId);
   let body: BodyInit | undefined;
   if (opts.body instanceof FormData) body = opts.body;
   else if (opts.body !== undefined) {
@@ -70,6 +73,11 @@ export async function api<T>(path: string, opts: Options = {}, retry = true): Pr
       payload = await res.json();
     } catch {
       /* non-JSON error */
+    }
+    if (payload.error?.code === "service_access_denied" && serviceId) {
+      // Unassigned or deactivated meanwhile: fall back to the global view instead of failing everywhere.
+      useServiceStore.getState().select(null);
+      if (retry) return api<T>(path, opts, false);
     }
     recordError(`API ${opts.method ?? "GET"} ${path} → ${res.status} ${payload.error?.code ?? ""} ${payload.error?.message ?? ""}`.trim());
     throw new ApiError(

@@ -17,6 +17,7 @@ import { ObjectsPanel } from "@/features/viewer/ObjectsPanel";
 import { AIBar } from "@/features/viewer/AIBar";
 import { WorkflowPanel } from "@/features/viewer/WorkflowPanel";
 import { DocumentSignatures } from "@/features/signatures/Signatures";
+import { ServiceBadge } from "@/features/ServiceSwitcher";
 import { ShareDialog, type ShareTarget } from "@/features/sharing/ShareDialog";
 import { SplitBanner } from "@/features/splitting/SplitBanner";
 import { InfoPanel, ProcessingPanel, RelationsPanel, TextPanel, VersionsPanel } from "@/features/viewer/Panels";
@@ -121,6 +122,7 @@ export default function DocumentViewerPage() {
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="truncate text-lg font-semibold tracking-tight">{doc.title}</h1>
             <DocumentStatusBadge status={doc.status} />
+            <ServiceBadge serviceId={doc.service_id} />
             {doc.document_type && (
               <Badge tone="outline">
                 <span className="size-2 rounded-full" style={{ background: doc.document_type.color ?? "#94a3b8" }} />

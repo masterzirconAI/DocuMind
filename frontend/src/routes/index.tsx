@@ -41,6 +41,7 @@ const LogsPage = lazy(() => import("@/pages/LogsPage"));
 const RequestsPage = lazy(() => import("@/pages/RequestsPage"));
 const SignaturesPage = lazy(() => import("@/pages/SignaturesPage"));
 const SignPage = lazy(() => import("@/pages/SignPage"));
+const ServicesPage = lazy(() => import("@/pages/ServicesPage"));
 const GroupsPage = lazy(() => import("@/pages/GroupsPage"));
 const AutomationPage = lazy(() => import("@/pages/AutomationPage"));
 const IntegrationsPage = lazy(() => import("@/pages/IntegrationsPage"));
@@ -133,6 +134,7 @@ export const router = createBrowserRouter([
           { path: "/signatures", element: s(<RequirePerm perm="document:read"><SignaturesPage /></RequirePerm>) },
           { path: "/admin/logs", element: s(<RequirePerm perm="audit:read"><LogsPage /></RequirePerm>) },
           { path: "/admin/groups", element: s(<RequirePerm perm="group:read"><GroupsPage /></RequirePerm>) },
+          { path: "/admin/services", element: s(<RequirePerm perm="service:read"><ServicesPage /></RequirePerm>) },
           { path: "/admin/automation", element: s(<RequirePerm perm="tenant_settings:administer"><AutomationPage /></RequirePerm>) },
           { path: "/admin/integrations", element: s(<RequirePerm perm="connector:read"><IntegrationsPage /></RequirePerm>) },
           { path: "/settings", element: s(<SettingsPage />) },

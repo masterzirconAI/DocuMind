@@ -52,6 +52,7 @@ import {
 import { GlobalSearch } from "@/features/GlobalSearch";
 import { Logo } from "@/components/Logo";
 import { NotificationBell } from "@/features/NotificationBell";
+import { ServiceSwitcher } from "@/features/ServiceSwitcher";
 import { SupportButton } from "@/features/support/SupportButton";
 import { ForcePasswordDialog } from "@/features/ForcePasswordDialog";
 import { useFeatures } from "@/hooks/features";
@@ -93,6 +94,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
       { to: "/admin/automation", label: "Événements & règles", icon: Zap, perm: "tenant_settings:administer" },
       { to: "/admin/integrations", label: "Intégrations", icon: Plug, perm: "connector:read" },
       { to: "/admin/groups", label: "Groupes de sécurité", icon: ShieldCheck, perm: "group:read" },
+      { to: "/admin/services", label: "Services", icon: Building2, perm: "service:read" },
       { to: "/admin/ai", label: "Intelligence IA", icon: BrainCircuit, perm: "prompt:read" },
       { to: "/admin/object-types", label: "Types d'objets", icon: Blocks, perm: "object_type:update" },
       { to: "/admin/users", label: "Utilisateurs & rôles", icon: Users, perm: "user:read" },
@@ -233,6 +235,7 @@ export function AppShell() {
         <header className="flex h-14 shrink-0 items-center gap-4 border-b bg-card px-4 md:px-6">
           {session.tenant ? <GlobalSearch /> : <div className="flex-1" />}
           <div className="ml-auto flex items-center gap-1">
+            {session.tenant && <ServiceSwitcher />}
             {session.tenant && hasModule("support") && <SupportButton />}
             {session.tenant && <NotificationBell />}
             <button

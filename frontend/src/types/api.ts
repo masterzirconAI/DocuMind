@@ -107,6 +107,7 @@ export interface DocumentType {
 
 export interface DocumentSummary {
   id: UUID;
+  service_id?: UUID | null;
   on_hold?: boolean;
   status_reason?: string | null;
   status_reason_kind?: "rejected" | "on_hold" | null;
