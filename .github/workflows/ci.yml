@@ -78,6 +78,7 @@ jobs:
       DOCUMIND_SECRET_KEY: ci-e2e-only-secret-key-not-for-production-0123456789
       DOCUMIND_SECURE_COOKIES: "false"
       DOCUMIND_CELERY_EAGER: "true"
+      DOCUMIND_LOGIN_RATE_LIMIT_PER_MINUTE: "100"  # the suite signs in once per test
       DOCUMIND_STORAGE_LOCAL_ROOT: /tmp/documind-storage
       DOCUMIND_CORS_ORIGINS: http://localhost:4173
       DOCUMIND_PUBLIC_APP_URL: http://localhost:4173

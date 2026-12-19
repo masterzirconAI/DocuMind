@@ -17,5 +17,9 @@ export default async function globalSetup(config: FullConfig) {
             admin_full_name: "Alice E2E", admin_password: TENANT.password },
   });
   if (!r.ok() && r.status() !== 409) throw new Error(`Tenant creation failed: ${r.status()} ${await r.text()}`);
+  // The project module is sold separately: switch it on for the test organisation.
+  const list = await (await ctx.get("/api/v1/platform/tenants", { headers: { Authorization: `Bearer ${token}` } })).json();
+  const tenant = (Array.isArray(list) ? list : list.items).find((t: { slug: string }) => t.slug === TENANT.slug);
+  await ctx.put(`/api/v1/platform/tenants/${tenant.id}/modules`, { headers: { Authorization: `Bearer ${token}` }, data: { modules: { projects: true } } });
   await ctx.dispose();
 }
