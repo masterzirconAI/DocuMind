@@ -110,3 +110,38 @@ def test_service_context_is_required_to_see_service_scoped_folders(client, root_
     assert scoped_view.status_code == 200, scoped_view.text
     assert all(item["id"] != created.json()["id"] for item in global_view.json())
     assert any(item["id"] == created.json()["id"] for item in scoped_view.json())
+
+
+def test_socle_installation_is_idempotent_and_does_not_create_business_data(client, root_token):
+    _create_tenant(client, root_token, "socle-installation", "admin@socle-installation.example.com")
+    token = _login(client, "admin@socle-installation.example.com")
+    service = client.post(
+        "/api/v1/services",
+        headers=_auth(token),
+        json={"code": "GED", "name": "GED"},
+    )
+    assert service.status_code == 201, service.text
+    service_id = service.json()["id"]
+
+    preview = client.post(
+        f"/api/v1/services/{service_id}/socles/ged-generique/preview",
+        headers=_auth(token),
+    )
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["conflicts"] == []
+    assert preview.json()["missing_dependencies"] == []
+
+    installed = client.post(
+        f"/api/v1/services/{service_id}/socles/ged-generique/install",
+        headers=_auth(token),
+    )
+    assert installed.status_code == 200, installed.text
+    assert installed.json()["status"] == "completed_with_warnings"
+    assert installed.json()["idempotent"] is False
+
+    repeated = client.post(
+        f"/api/v1/services/{service_id}/socles/ged-generique/install",
+        headers=_auth(token),
+    )
+    assert repeated.status_code == 200, repeated.text
+    assert repeated.json()["idempotent"] is True
