@@ -1,0 +1,185 @@
+{
+  "id": "rh-paie-formation",
+  "version": "1.0.0",
+  "name": "RH, Paie et Formation",
+  "description": "Socle RH couvrant les dossiers collaborateurs, la paie et la formation.",
+  "dependencies": [
+    "ged-generique@^1.0.0"
+  ],
+  "roles": [
+    {
+      "code": "hr_admin",
+      "label": "Administrateur RH"
+    },
+    {
+      "code": "hr_manager",
+      "label": "Responsable RH"
+    },
+    {
+      "code": "payroll_manager",
+      "label": "Responsable paie"
+    },
+    {
+      "code": "training_manager",
+      "label": "Responsable formation"
+    },
+    {
+      "code": "employee_self_service",
+      "label": "Collaborateur - accès personnel"
+    }
+  ],
+  "groups": [
+    "hr_confidential",
+    "payroll_restricted",
+    "training",
+    "employee_self_service"
+  ],
+  "document_types": [
+    {
+      "code": "employee_file",
+      "label": "Dossier salarié",
+      "properties": [
+        "employee_ref",
+        "document_category",
+        "effective_date",
+        "confidentiality_level"
+      ]
+    },
+    {
+      "code": "employment_contract",
+      "label": "Contrat de travail",
+      "properties": [
+        "employee_ref",
+        "contract_type",
+        "start_date",
+        "end_date",
+        "work_time"
+      ]
+    },
+    {
+      "code": "payroll_slip",
+      "label": "Bulletin de paie",
+      "properties": [
+        "employee_ref",
+        "pay_period",
+        "pay_date",
+        "confidentiality_level"
+      ]
+    },
+    {
+      "code": "leave_request",
+      "label": "Demande de congé",
+      "properties": [
+        "employee_ref",
+        "leave_type",
+        "start_date",
+        "end_date",
+        "approval_status"
+      ]
+    },
+    {
+      "code": "training_certificate",
+      "label": "Attestation de formation",
+      "properties": [
+        "employee_ref",
+        "training_ref",
+        "completion_date",
+        "valid_until"
+      ]
+    },
+    {
+      "code": "training_plan",
+      "label": "Plan de formation",
+      "properties": [
+        "training_ref",
+        "fiscal_year",
+        "budget",
+        "approval_status"
+      ]
+    }
+  ],
+  "object_types": [
+    {
+      "code": "employee",
+      "label": "Collaborateur",
+      "properties": [
+        "employee_code",
+        "display_name",
+        "department",
+        "manager_ref",
+        "employment_status"
+      ]
+    },
+    {
+      "code": "department",
+      "label": "Service RH",
+      "properties": [
+        "department_code",
+        "label",
+        "manager_ref"
+      ]
+    },
+    {
+      "code": "training_course",
+      "label": "Formation",
+      "properties": [
+        "course_code",
+        "title",
+        "provider_ref",
+        "duration_hours"
+      ]
+    },
+    {
+      "code": "training_provider",
+      "label": "Organisme de formation",
+      "properties": [
+        "provider_code",
+        "legal_name",
+        "certification"
+      ]
+    }
+  ],
+  "value_lists": [
+    "contract_type",
+    "employment_status",
+    "leave_type",
+    "approval_status",
+    "training_status",
+    "confidentiality_level"
+  ],
+  "relations": [
+    "document_employee",
+    "employee_department",
+    "document_training_course",
+    "training_provider"
+  ],
+  "workflows": [
+    {
+      "code": "leave_approval",
+      "trigger": "document.created",
+      "steps": [
+        "manager_approval",
+        "hr_validation"
+      ]
+    },
+    {
+      "code": "training_request",
+      "trigger": "manual",
+      "steps": [
+        "manager_review",
+        "budget_approval",
+        "hr_registration"
+      ]
+    }
+  ],
+  "dashboards": [
+    "hr_documents_expiry",
+    "leave_requests",
+    "training_plan_progress",
+    "payroll_readiness"
+  ],
+  "security_notes": [
+    "Le cloisonnement RH/paie doit être strict et testé par RLS et autorisations objet.",
+    "Aucun salarié, bulletin ou dossier individuel n'est créé."
+  ]
+}
