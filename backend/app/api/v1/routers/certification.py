@@ -48,6 +48,25 @@ def public_verify(verification_id: str, request: Request, db: Session = Depends(
     return verify_certificate(db, verification_id)
 
 
+@router.get("/documents/{document_id}/certifications")
+def list_certifications(document_id: uuid.UUID, p: Principal = Depends(require("document:read")),
+                        db: Session = Depends(get_db)) -> list[dict]:
+    from app.core.config import get_settings
+
+    doc = get_owned(db, Document, p.tenant_id, document_id, include_deleted=True, label="Document")
+    settings = get_settings()
+    base = (settings.certification_public_base_url or settings.public_app_url).rstrip("/")
+    rows = db.scalars(select(DocumentCertification).where(
+        DocumentCertification.tenant_id == p.tenant_id, DocumentCertification.document_id == doc.id,
+    ).order_by(DocumentCertification.issued_at.desc()).limit(50))
+    return [{"verification_id": c.verification_id, "version": c.version_number, "status": c.status,
+             "current": c.version_number == doc.current_version and c.revoked_at is None,
+             "issued_at": c.issued_at.isoformat(), "revoked_at": c.revoked_at.isoformat() if c.revoked_at else None,
+             "revoked_reason": c.revoked_reason, "document_sha256": c.document_sha256,
+             "has_certified_pdf": bool(c.certified_storage_path),
+             "verification_url": f"{base}/verify/{c.verification_id}"} for c in rows]
+
+
 @router.get("/documents/{document_id}/certified")
 def download_certified(document_id: uuid.UUID,
                        p: Principal = Depends(require("document:download")),

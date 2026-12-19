@@ -54,6 +54,10 @@ def test_certify_verify_and_revoke(client: TestClient, two_tenants: dict, fake_v
     assert pdf.status_code == 200 and PdfReader(io.BytesIO(pdf.content)).pages
     assert client.get(f"/api/v1/documents/{doc_id}/certified", headers=auth(tb)).status_code == 404
 
+    listed = client.get(f"/api/v1/documents/{doc_id}/certifications", headers=auth(ta)).json()
+    assert listed[0]["verification_id"] == vid and listed[0]["current"] and listed[0]["verification_url"].endswith(vid)
+    assert client.get(f"/api/v1/documents/{doc_id}/certifications", headers=auth(tb)).status_code == 404
+
     ok = client.get(f"/api/v1/verify/{vid}").json()  # public, no token
     assert ok["status"] == "authentic" and ok["authentic"] is True and ok["metadata"]["title"]
     assert client.get("/api/v1/verify/not-a-real-id").json() == {"status": "not_found", "authentic": False}

@@ -17,6 +17,7 @@ import { ObjectsPanel } from "@/features/viewer/ObjectsPanel";
 import { AIBar } from "@/features/viewer/AIBar";
 import { WorkflowPanel } from "@/features/viewer/WorkflowPanel";
 import { DocumentSignatures } from "@/features/signatures/Signatures";
+import { DocumentCertification } from "@/features/signatures/Certification";
 import { ServiceBadge } from "@/features/ServiceSwitcher";
 import { ShareDialog, type ShareTarget } from "@/features/sharing/ShareDialog";
 import { SplitBanner } from "@/features/splitting/SplitBanner";
@@ -27,7 +28,7 @@ const TABS = [
   { id: "objects", label: "Objets liés" },
   { id: "text", label: "Texte" },
   { id: "workflows", label: "Circuits" },
-  { id: "signatures", label: "Signatures" },
+  { id: "signatures", label: "Signature" },
   { id: "comments", label: "Notes & discussions" },
   { id: "requests", label: "Demandes" },
   { id: "history", label: "Historique" },
@@ -300,8 +301,12 @@ export default function DocumentViewerPage() {
             {tab === "objects" && <ObjectsPanel doc={doc} />}
             {tab === "text" && <TextPanel doc={doc} />}
             {tab === "workflows" && <WorkflowPanel doc={doc} />}
-            {tab === "signatures" && <DocumentSignatures docId={doc.id} docTitle={doc.title} isPdf={doc.mime_type === "application/pdf"}
-                                                         canRequest={can("document:update") && !doc.deleted_at} />}
+            {tab === "signatures" && <>
+              <DocumentSignatures docId={doc.id} docTitle={doc.title} isPdf={doc.mime_type === "application/pdf"}
+                                  canRequest={can("document:update") && !doc.deleted_at} />
+              <DocumentCertification docId={doc.id} title={doc.title} isPdf={doc.mime_type === "application/pdf"}
+                                     canCertify={can("document:certify") && !doc.deleted_at} />
+            </>}
             {tab === "comments" && <CommentsPanel docId={doc.id} pageCount={doc.page_count} />}
             {tab === "requests" && <RequestsPanel docId={doc.id} />}
             {tab === "history" && <HistoryPanel docId={doc.id} />}

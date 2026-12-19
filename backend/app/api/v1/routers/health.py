@@ -39,6 +39,7 @@ def ready(db: Session = Depends(get_db)) -> dict:
             "ocr": ocr.name if ocr else "not_configured",
             "antivirus": "clamav" if settings.clamav_host else "not_configured",
             "ai": "per_tenant",
+            "certification": "azure_key_vault" if (settings.certification_key_vault_url and settings.certification_key_name) else "not_configured",
             "email": "smtp" if settings.smtp_host else "not_configured",
         },
         "environment": settings.environment,
