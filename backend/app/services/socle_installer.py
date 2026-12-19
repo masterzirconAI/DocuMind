@@ -16,7 +16,12 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import Conflict, ValidationFailed
 from app.models import (
-    DocumentType, Group, ObjectType, Role, SocleInstallation, SocleInstallationItem,
+    DocumentType,
+    Group,
+    ObjectType,
+    Role,
+    SocleInstallation,
+    SocleInstallationItem,
     TenantService,
 )
 from app.models.catalog import InstallationStatus
