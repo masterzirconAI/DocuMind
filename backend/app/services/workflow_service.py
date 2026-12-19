@@ -404,10 +404,12 @@ def open_tasks_for(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, *, sta
         cond.append(WorkflowTask.status == TaskStatus.pending)
     else:
         cond.append(WorkflowTask.status != TaskStatus.pending)
+    from app.security.doc_access import condition
+
     return list(db.scalars(select(WorkflowTask)
                            .join(WorkflowInstance, WorkflowInstance.id == WorkflowTask.instance_id)
                            .join(Document, Document.id == WorkflowInstance.document_id)
-                           .where(and_(*cond), service_scope)
+                           .where(and_(*cond), service_scope, condition(db))
                            .order_by(WorkflowTask.due_at.asc().nulls_last(), WorkflowTask.created_at.desc())
                            .limit(200)))
 
