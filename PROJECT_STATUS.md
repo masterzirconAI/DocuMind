@@ -75,6 +75,7 @@ Dépôt : https://github.com/masterzirconAI/DocuMind (branches `main`, `dev`) �
 - Découpage vérifié dans Chrome headless : lot de 7 pages (2 factures, 1 bon de commande, 1 contrat, 1 page blanche) → 4 documents proposés, appliqués, puis classés par le pipeline.
 - Lina vérifiée dans Chrome headless : ajout d'un modèle d'embeddings, réindexation (100 % vectorisé), recherche globale hybride, question → réponse avec 2 sources cliquables.
 - Lint `ruff` : OK.
+- CI GitHub Actions verte sur `main` et `dev` : tests backend exécutés avec un rôle PostgreSQL **non superutilisateur** (la RLS est donc réellement appliquée), front (tsc, Vitest, build), puis publication des images `documind-api` et `documind-web` sur GHCR (tags `main`, `dev`, SHA).
 
 ## Problèmes connus / limites
 
