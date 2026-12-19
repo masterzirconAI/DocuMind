@@ -8,6 +8,7 @@ import type { Folder } from "@/types/api";
 import { cn } from "@/utils/format";
 import { Button, Field, Input } from "@/components/ui/primitives";
 import { ConfirmDialog, Dialog, DropdownContent, DropdownItem, DropdownMenu, DropdownTrigger } from "@/components/ui/overlay";
+import { t } from "@/i18n";
 
 interface Props {
   selected: string | null;
@@ -90,7 +91,7 @@ export function FolderTree({ selected, onSelect }: Props) {
           <button
             className={cn("rounded p-0.5 text-muted-foreground", !kids.length && "invisible")}
             onClick={() => toggle(f.id)}
-            aria-label={open ? "Replier" : "Déplier"}
+            aria-label={open ? "Replier" : t("Déplier")}
           >
             <ChevronRight className={cn("size-3.5 transition-transform", open && "rotate-90")} />
           </button>
@@ -102,24 +103,24 @@ export function FolderTree({ selected, onSelect }: Props) {
           {(can("folder:create") || can("folder:update") || can("folder:delete")) && (
             <DropdownMenu>
               <DropdownTrigger asChild>
-                <button className="rounded p-0.5 text-muted-foreground opacity-0 hover:bg-background group-hover:opacity-100 data-[state=open]:opacity-100" aria-label="Actions du dossier">
+                <button className="rounded p-0.5 text-muted-foreground opacity-0 hover:bg-background group-hover:opacity-100 data-[state=open]:opacity-100" aria-label={t("Actions du dossier")}>
                   <MoreHorizontal className="size-4" />
                 </button>
               </DropdownTrigger>
               <DropdownContent>
                 {can("folder:create") && (
                   <DropdownItem onSelect={() => { setName(""); setEditor({ mode: "create", parent: f.id }); }}>
-                    <FolderPlus /> Nouveau sous-dossier
+                    <FolderPlus /> {t("Nouveau sous-dossier")}
                   </DropdownItem>
                 )}
                 {can("folder:update") && (
                   <DropdownItem onSelect={() => { setName(f.name); setEditor({ mode: "rename", folder: f }); }}>
-                    <Pencil /> Renommer
+                    <Pencil /> {t("Renommer")}
                   </DropdownItem>
                 )}
                 {can("folder:delete") && can("document:delete") && (
                   <DropdownItem destructive onSelect={() => setToDelete(f)}>
-                    <Trash2 /> Supprimer
+                    <Trash2 /> {t("Supprimer")}
                   </DropdownItem>
                 )}
               </DropdownContent>
@@ -134,9 +135,9 @@ export function FolderTree({ selected, onSelect }: Props) {
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center justify-between px-2 pb-2">
-        <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Dossiers</span>
+        <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("Dossiers")}</span>
         {can("folder:create") && (
-          <Button variant="ghost" size="icon" className="size-7" aria-label="Nouveau dossier"
+          <Button variant="ghost" size="icon" className="size-7" aria-label={t("Nouveau dossier")}
                   onClick={() => { setName(""); setEditor({ mode: "create", parent: null }); }}>
             <FolderPlus />
           </Button>
@@ -146,24 +147,24 @@ export function FolderTree({ selected, onSelect }: Props) {
         onClick={() => onSelect(null)}
         className={cn("mb-1 flex items-center gap-2 rounded-md px-2 py-1.5 text-sm", selected === null ? "bg-accent text-accent-foreground" : "hover:bg-muted")}
       >
-        <Library className="size-4" /> Tous les documents
+        <Library className="size-4" /> {t("Tous les documents")}
       </button>
       <ul className="scrollbar-thin flex-1 overflow-y-auto">{(children.get(null) ?? []).map((f) => renderNode(f, 0))}</ul>
 
       <Dialog
         open={!!editor}
         onOpenChange={(o) => !o && setEditor(null)}
-        title={editor?.mode === "create" ? "Nouveau dossier" : "Renommer le dossier"}
+        title={editor?.mode === "create" ? "Nouveau dossier" : t("Renommer le dossier")}
         size="sm"
         footer={
           <>
-            <Button variant="outline" onClick={() => setEditor(null)}>Annuler</Button>
-            <Button onClick={save} loading={busy} disabled={!name.trim()}>Enregistrer</Button>
+            <Button variant="outline" onClick={() => setEditor(null)}>{t("Annuler")}</Button>
+            <Button onClick={save} loading={busy} disabled={!name.trim()}>{t("Enregistrer")}</Button>
           </>
         }
       >
         <form onSubmit={(e) => { e.preventDefault(); save(); }}>
-          <Field label="Nom" htmlFor="folder-name">
+          <Field label={t("Nom")} htmlFor="folder-name">
             <Input id="folder-name" value={name} onChange={(e) => setName(e.target.value)} autoFocus maxLength={255} />
           </Field>
         </form>
@@ -171,9 +172,9 @@ export function FolderTree({ selected, onSelect }: Props) {
       <ConfirmDialog
         open={!!toDelete}
         onOpenChange={(o) => !o && setToDelete(null)}
-        title="Supprimer le dossier ?"
+        title={t("Supprimer le dossier ?")}
         description={`« ${toDelete?.name} » et ses sous-dossiers seront supprimés. Les documents qu'ils contiennent seront placés dans la corbeille.`}
-        confirmLabel="Supprimer"
+        confirmLabel={t("Supprimer")}
         destructive
         loading={busy}
         onConfirm={remove}

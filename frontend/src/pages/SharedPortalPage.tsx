@@ -4,6 +4,7 @@ import { Download, Eye, FileText, KeyRound, Lock, Search, ShieldCheck, X } from 
 import { API_BASE } from "@/api/client";
 import { formatBytes, formatDateTime } from "@/utils/format";
 import { Badge, Button, Card, Input, Select, Spinner } from "@/components/ui/primitives";
+import { t } from "@/i18n";
 
 interface Info {
   organisation: string | null; shared_by: string | null; recipient_name: string | null; message: string | null;
@@ -20,9 +21,9 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 const MESSAGES: Record<string, string> = {
-  share_expired: "Ce lien a expiré. Demandez un nouveau lien à la personne qui vous l'a envoyé.",
-  share_revoked: "Ce lien a été révoqué par son auteur.",
-  not_found: "Ce lien n'est pas valide.",
+  share_expired: t("Ce lien a expiré. Demandez un nouveau lien à la personne qui vous l'a envoyé."),
+  share_revoked: t("Ce lien a été révoqué par son auteur."),
+  not_found: t("Ce lien n'est pas valide."),
 };
 
 /** Recipient side of an external share: no account, the link (and optionally a password) gives access. */
@@ -71,7 +72,7 @@ export default function SharedPortalPage() {
     try {
       setAccess((await call<{ access: string }>(`${token}/unlock`, { method: "POST", body: JSON.stringify({ password }) })).access);
     } catch (err) {
-      setUnlockError((err as Error & { status?: number }).status === 429 ? "Trop de tentatives : réessayez dans quelques minutes." : "Mot de passe incorrect.");
+      setUnlockError((err as Error & { status?: number }).status === 429 ? "Trop de tentatives : réessayez dans quelques minutes." : t("Mot de passe incorrect."));
     }
   };
   const fileUrl = useMemo(() => (item: Item, download = false) => {
@@ -87,8 +88,8 @@ export default function SharedPortalPage() {
         <div className="mx-auto flex max-w-5xl items-center gap-3 px-6 py-4">
           <div className="flex size-9 items-center justify-center rounded-lg bg-primary text-sm font-bold text-primary-foreground">D</div>
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold">{info?.organisation ?? "DocuMind AI"}</p>
-            <p className="text-xs text-muted-foreground">Documents partagés de façon sécurisée</p>
+            <p className="text-sm font-semibold">{info?.organisation ?? t("DocuMind AI")}</p>
+            <p className="text-xs text-muted-foreground">{t("Documents partagés de façon sécurisée")}</p>
           </div>
           {info && <span className="flex items-center gap-1 text-xs text-muted-foreground"><ShieldCheck className="size-4" /> Accès jusqu'au {formatDateTime(info.expires_at)}</span>}
         </div>
@@ -106,11 +107,11 @@ export default function SharedPortalPage() {
           <Card className="mx-auto max-w-sm p-6">
             <KeyRound className="size-6 text-primary" />
             <h1 className="mt-3 font-semibold">{info.shared_by} vous a partagé des documents</h1>
-            <p className="mt-1 text-sm text-muted-foreground">Ce partage est protégé. Saisissez le mot de passe qui vous a été communiqué.</p>
+            <p className="mt-1 text-sm text-muted-foreground">{t("Ce partage est protégé. Saisissez le mot de passe qui vous a été communiqué.")}</p>
             <form className="mt-4 space-y-3" onSubmit={unlock}>
-              <Input type="password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} aria-label="Mot de passe" />
+              <Input type="password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} aria-label={t("Mot de passe")} />
               {unlockError && <p className="text-sm text-destructive">{unlockError}</p>}
-              <Button type="submit" className="w-full" disabled={!password}>Accéder</Button>
+              <Button type="submit" className="w-full" disabled={!password}>{t("Accéder")}</Button>
             </form>
           </Card>
         ) : (
@@ -125,11 +126,11 @@ export default function SharedPortalPage() {
               <div className="flex flex-wrap gap-2">
                 <div className="relative min-w-[16rem] flex-1">
                   <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input className="pl-9" placeholder="Rechercher un document…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Rechercher" />
+                  <Input className="pl-9" placeholder={t("Rechercher un document…")} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t("Rechercher")} />
                 </div>
                 {listing && listing.types.length > 1 && (
-                  <Select className="w-52" value={type} onChange={(e) => setType(e.target.value)} aria-label="Type">
-                    <option value="">Tous les types</option>
+                  <Select className="w-52" value={type} onChange={(e) => setType(e.target.value)} aria-label={t("Type")}>
+                    <option value="">{t("Tous les types")}</option>
                     {listing.types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
                   </Select>
                 )}
@@ -137,7 +138,7 @@ export default function SharedPortalPage() {
             )}
             <Card className="divide-y">
               {!listing && <div className="flex justify-center p-8"><Spinner className="size-5" /></div>}
-              {listing?.items.length === 0 && <p className="p-8 text-center text-sm text-muted-foreground">Aucun document.</p>}
+              {listing?.items.length === 0 && <p className="p-8 text-center text-sm text-muted-foreground">{t("Aucun document.")}</p>}
               {listing?.items.map((d) => (
                 <div key={d.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
                   <FileText className="size-5 shrink-0 text-muted-foreground" />
@@ -148,12 +149,12 @@ export default function SharedPortalPage() {
                     </p>
                   </div>
                   {d.document_type && <Badge tone="outline">{d.document_type}</Badge>}
-                  <Button size="sm" variant="outline" onClick={() => setPreview(d)}><Eye /> Voir</Button>
-                  {info.allow_download && <Button size="sm" asChild><a href={fileUrl(d, true)}><Download /> Télécharger</a></Button>}
+                  <Button size="sm" variant="outline" onClick={() => setPreview(d)}><Eye /> {t("Voir")}</Button>
+                  {info.allow_download && <Button size="sm" asChild><a href={fileUrl(d, true)}><Download /> {t("Télécharger")}</a></Button>}
                 </div>
               ))}
             </Card>
-            {!info.allow_download && <p className="text-xs text-muted-foreground">Consultation en ligne uniquement : le téléchargement n'est pas autorisé pour ce partage.</p>}
+            {!info.allow_download && <p className="text-xs text-muted-foreground">{t("Consultation en ligne uniquement : le téléchargement n'est pas autorisé pour ce partage.")}</p>}
           </div>
         )}
       </main>
@@ -162,8 +163,8 @@ export default function SharedPortalPage() {
         <div className="fixed inset-0 z-50 flex flex-col bg-black/70 p-4" role="dialog" aria-label={preview.title}>
           <div className="mx-auto flex w-full max-w-6xl items-center gap-3 rounded-t-lg bg-card px-4 py-2">
             <span className="min-w-0 flex-1 truncate text-sm font-medium">{preview.title}</span>
-            {info?.allow_download && <Button size="sm" variant="outline" asChild><a href={fileUrl(preview, true)}><Download /> Télécharger</a></Button>}
-            <Button size="icon" variant="ghost" aria-label="Fermer" onClick={() => setPreview(null)}><X /></Button>
+            {info?.allow_download && <Button size="sm" variant="outline" asChild><a href={fileUrl(preview, true)}><Download /> {t("Télécharger")}</a></Button>}
+            <Button size="icon" variant="ghost" aria-label={t("Fermer")} onClick={() => setPreview(null)}><X /></Button>
           </div>
           <iframe title={preview.title} src={`${fileUrl(preview)}${info?.allow_download ? "" : "#toolbar=0"}`} className="mx-auto w-full max-w-6xl flex-1 rounded-b-lg border-0 bg-white" />
         </div>

@@ -5,6 +5,7 @@ import { api } from "@/api/client";
 import type { NotificationT } from "@/types/api";
 import { cn, timeAgo } from "@/utils/format";
 import { DropdownContent, DropdownMenu, DropdownTrigger } from "@/components/ui/overlay";
+import { t } from "@/i18n";
 
 /** In-app notifications (workflow tasks, reminders, escalations, results). Polls every 30 s. */
 export function NotificationBell() {
@@ -40,11 +41,11 @@ export function NotificationBell() {
       </DropdownTrigger>
       <DropdownContent className="w-80 p-0">
         <div className="flex items-center justify-between border-b px-3 py-2">
-          <span className="text-sm font-semibold">Notifications</span>
-          {unread > 0 && <button className="text-xs text-primary hover:underline" onClick={markAll}>Tout marquer comme lu</button>}
+          <span className="text-sm font-semibold">{t("Notifications")}</span>
+          {unread > 0 && <button className="text-xs text-primary hover:underline" onClick={markAll}>{t("Tout marquer comme lu")}</button>}
         </div>
         <div className="max-h-96 overflow-y-auto">
-          {!data?.items.length && <p className="p-6 text-center text-sm text-muted-foreground">Aucune notification</p>}
+          {!data?.items.length && <p className="p-6 text-center text-sm text-muted-foreground">{t("Aucune notification")}</p>}
           {data?.items.map((n) => (
             <button key={n.id} onClick={() => open(n)}
                     className={cn("block w-full border-b px-3 py-2.5 text-left last:border-0 hover:bg-muted", !n.is_read && "bg-accent/40")}>

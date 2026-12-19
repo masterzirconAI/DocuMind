@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "@/api/client";
+import { t } from "@/i18n";
 
 type Verification = {
   status: string;
@@ -37,10 +38,10 @@ export default function VerifyCertificatePage() {
   return (
     <main className="mx-auto flex min-h-screen max-w-xl items-center justify-center px-6 py-12">
       <section className="w-full rounded-2xl border bg-card p-8 shadow-sm">
-        <p className="text-sm font-semibold tracking-wide text-muted-foreground">DOCUMIND · VÉRIFICATION DOCUMENTAIRE</p>
-        <h1 className="mt-3 text-2xl font-semibold">Vérifier une certification</h1>
-        {!result && !error && <p className="mt-6 text-sm text-muted-foreground">Vérification cryptographique en cours…</p>}
-        {error && <p role="alert" className="mt-6 text-sm text-destructive">Le service de vérification est indisponible. Réessayez plus tard.</p>}
+        <p className="text-sm font-semibold tracking-wide text-muted-foreground">{t("DOCUMIND · VÉRIFICATION DOCUMENTAIRE")}</p>
+        <h1 className="mt-3 text-2xl font-semibold">{t("Vérifier une certification")}</h1>
+        {!result && !error && <p className="mt-6 text-sm text-muted-foreground">{t("Vérification cryptographique en cours…")}</p>}
+        {error && <p role="alert" className="mt-6 text-sm text-destructive">{t("Le service de vérification est indisponible. Réessayez plus tard.")}</p>}
         {result && (
           <div className="mt-6 space-y-4">
             <div className={result.authentic ? "rounded-lg border border-emerald-500/40 bg-emerald-500/5 p-4" : "rounded-lg border p-4"}>
@@ -49,18 +50,18 @@ export default function VerifyCertificatePage() {
             </div>
             {result.authentic && result.metadata && (
               <dl className="grid grid-cols-1 gap-3 text-sm">
-                <div><dt className="text-muted-foreground">Document</dt><dd className="font-medium">{result.metadata.title ?? "—"}</dd></div>
-                <div><dt className="text-muted-foreground">Type</dt><dd>{result.metadata.document_type ?? "—"}</dd></div>
-                <div><dt className="text-muted-foreground">Version certifiée</dt><dd>{result.metadata.version ?? "—"}</dd></div>
-                {result.issued_at && <div><dt className="text-muted-foreground">Date de certification</dt><dd>{new Date(result.issued_at).toLocaleString()}</dd></div>}
+                <div><dt className="text-muted-foreground">{t("Document")}</dt><dd className="font-medium">{result.metadata.title ?? "—"}</dd></div>
+                <div><dt className="text-muted-foreground">{t("Type")}</dt><dd>{result.metadata.document_type ?? "—"}</dd></div>
+                <div><dt className="text-muted-foreground">{t("Version certifiée")}</dt><dd>{result.metadata.version ?? "—"}</dd></div>
+                {result.issued_at && <div><dt className="text-muted-foreground">{t("Date de certification")}</dt><dd>{new Date(result.issued_at).toLocaleString()}</dd></div>}
               </dl>
             )}
           </div>
         )}
         <p className="mt-8 text-xs text-muted-foreground">
-          Cette vérification confirme l’intégrité du document et du cachet système. Elle ne constitue pas, à elle seule, une signature électronique qualifiée.
+          {t("Cette vérification confirme l’intégrité du document et du cachet système. Elle ne constitue pas, à elle seule, une signature électronique qualifiée.")}
         </p>
-        <Link className="mt-6 inline-block text-sm underline underline-offset-4" to="/">Retour à DocuMind</Link>
+        <Link className="mt-6 inline-block text-sm underline underline-offset-4" to="/">{t("Retour à DocuMind")}</Link>
       </section>
     </main>
   );

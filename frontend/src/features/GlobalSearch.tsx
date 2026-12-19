@@ -7,6 +7,7 @@ import { useCan } from "@/stores/session";
 import type { SearchResponse } from "@/types/api";
 import { cn } from "@/utils/format";
 import { Spinner } from "@/components/ui/primitives";
+import { t } from "@/i18n";
 
 /** Header search: hybrid (keyword + semantic) results as you type; Enter → full results list. */
 export function GlobalSearch() {
@@ -53,15 +54,15 @@ export function GlobalSearch() {
         <input
           ref={ref} value={q} onFocus={() => setOpen(true)} onChange={(e) => { setQ(e.target.value); setOpen(true); }}
           onKeyDown={(e) => e.key === "Escape" && close()}
-          placeholder="Rechercher dans tous les documents…" aria-label="Recherche globale"
+          placeholder={t("Rechercher dans tous les documents…")} aria-label={t("Recherche globale")}
           className="h-9 w-full rounded-md border border-input bg-muted/40 pl-9 pr-14 text-sm placeholder:text-muted-foreground focus:bg-card focus:outline-none focus:ring-2 focus:ring-ring"
         />
-        <kbd className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded border bg-card px-1.5 text-[10px] text-muted-foreground sm:block">Ctrl K</kbd>
+        <kbd className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded border bg-card px-1.5 text-[10px] text-muted-foreground sm:block">{t("Ctrl K")}</kbd>
       </form>
       {open && debounced.length >= 2 && (
         <div className="absolute left-0 right-0 top-11 z-50 overflow-hidden rounded-lg border bg-card shadow-lg">
           {!data && isFetching && <div className="flex justify-center p-4"><Spinner className="size-4" /></div>}
-          {data && data.hits.length === 0 && <p className="p-4 text-center text-sm text-muted-foreground">Aucun résultat</p>}
+          {data && data.hits.length === 0 && <p className="p-4 text-center text-sm text-muted-foreground">{t("Aucun résultat")}</p>}
           {data?.hits.map((h) => (
             <Link key={h.document.id} to={`/documents/${h.document.id}`} onClick={close}
                   className="flex gap-3 border-b px-3 py-2.5 last:border-0 hover:bg-muted">
@@ -77,11 +78,11 @@ export function GlobalSearch() {
           ))}
           <div className="flex items-center justify-between gap-2 bg-muted/40 px-3 py-2 text-xs">
             <button className="text-primary hover:underline" onClick={() => { close(); navigate(`/documents?q=${encodeURIComponent(debounced)}`); }}>
-              Tous les résultats
+              {t("Tous les résultats")}
             </button>
             {can("ai_assistant:read") && (
               <button className="flex items-center gap-1 text-primary hover:underline" onClick={() => { close(); navigate(`/lina?q=${encodeURIComponent(debounced)}`); }}>
-                <Bot className="size-3.5" /> Demander à Lina
+                <Bot className="size-3.5" /> {t("Demander à Lina")}
               </button>
             )}
             {data && <span className="text-muted-foreground">{data.semantic === "completed" ? "Recherche hybride" : "Mots-clés"}</span>}

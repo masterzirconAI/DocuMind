@@ -7,6 +7,7 @@ import { useSessionStore } from "@/stores/session";
 import { Button, Card, CardHeader, PageHeader, Skeleton } from "@/components/ui/primitives";
 import { DocumentStatusBadge } from "@/components/StatusBadge";
 import { formatBytes, timeAgo } from "@/utils/format";
+import { t } from "@/i18n";
 
 function Kpi({
   icon: Icon,
@@ -45,12 +46,12 @@ export default function DashboardPage() {
   return (
     <>
       <PageHeader
-        title={`Bonjour ${user?.full_name.split(" ")[0] ?? ""}`}
-        description="Vue d'ensemble de l'activité documentaire de votre organisation."
+        title={t("Bonjour {name}", { name: user?.full_name.split(" ")[0] ?? "" })}
+        description={t("Vue d'ensemble de l'activité documentaire de votre organisation.")}
         actions={
           <Button asChild>
             <Link to="/documents?upload=1">
-              <Upload /> Déposer des documents
+              <Upload /> {t("Déposer des documents")}
             </Link>
           </Button>
         }
@@ -64,14 +65,14 @@ export default function DashboardPage() {
         </div>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <Kpi icon={FileText} label="Documents" value={data.documents_total.toLocaleString("fr-FR")}
-               sub={`${data.by_status.published} publiés`} to="/documents" />
-          <Kpi icon={ClipboardCheck} label="À valider" value={data.pending_validation}
-               sub="Validation humaine requise" to="/validation" />
-          <Kpi icon={HardDrive} label="Stockage" value={formatBytes(data.storage_bytes)}
-               sub={storagePct !== null ? `${storagePct.toFixed(1)} % du quota (${formatBytes(data.storage_quota_bytes)})` : undefined} />
-          <Kpi icon={Users} label="Utilisateurs" value={data.users}
-               sub={data.users_quota ? `sur ${data.users_quota} licences` : undefined} />
+          <Kpi icon={FileText} label={t("Documents")} value={data.documents_total.toLocaleString("fr-FR")}
+               sub={t("{n} publiés", { n: data.by_status.published })} to="/documents" />
+          <Kpi icon={ClipboardCheck} label={t("À valider")} value={data.pending_validation}
+               sub={t("Validation humaine requise")} to="/validation" />
+          <Kpi icon={HardDrive} label={t("Stockage")} value={formatBytes(data.storage_bytes)}
+               sub={storagePct !== null ? t("{pct} % du quota ({size})", { pct: storagePct.toFixed(1), size: formatBytes(data.storage_quota_bytes) }) : undefined} />
+          <Kpi icon={Users} label={t("Utilisateurs")} value={data.users}
+               sub={data.users_quota ? t("sur {n} licences", { n: data.users_quota }) : undefined} />
         </div>
       )}
 
@@ -80,7 +81,7 @@ export default function DashboardPage() {
 
       <div className="mt-6 grid gap-6 xl:grid-cols-3">
         <Card className="xl:col-span-2">
-          <CardHeader title="Dépôts sur 30 jours" description="Nombre de documents déposés par jour" />
+          <CardHeader title={t("Dépôts sur 30 jours")} description={t("Nombre de documents déposés par jour")} />
           <div className="h-64 p-4">
             {data && (
               <ResponsiveContainer width="100%" height="100%">
@@ -104,7 +105,7 @@ export default function DashboardPage() {
         </Card>
 
         <Card>
-          <CardHeader title="Répartition par type" />
+          <CardHeader title={t("Répartition par type")} />
           <div className="p-4">
             {data && data.by_type.length > 0 ? (
               <>
@@ -121,17 +122,17 @@ export default function DashboardPage() {
                   </ResponsiveContainer>
                 </div>
                 <ul className="mt-2 space-y-1.5 text-sm">
-                  {data.by_type.map((t) => (
-                    <li key={t.name} className="flex items-center gap-2">
-                      <span className="size-2.5 rounded-full" style={{ background: t.color }} />
-                      <span className="flex-1 truncate">{t.name}</span>
-                      <span className="tabular text-muted-foreground">{t.count}</span>
+                  {data.by_type.map((row) => (
+                    <li key={row.name} className="flex items-center gap-2">
+                      <span className="size-2.5 rounded-full" style={{ background: row.color }} />
+                      <span className="flex-1 truncate">{t(row.name)}</span>
+                      <span className="tabular text-muted-foreground">{row.count}</span>
                     </li>
                   ))}
                 </ul>
               </>
             ) : (
-              <p className="py-12 text-center text-sm text-muted-foreground">Aucun document pour l'instant.</p>
+              <p className="py-12 text-center text-sm text-muted-foreground">{t("Aucun document pour l'instant.")}</p>
             )}
           </div>
         </Card>
@@ -139,7 +140,7 @@ export default function DashboardPage() {
 
       <div className="mt-6 grid gap-6 xl:grid-cols-3">
         <Card className="xl:col-span-2">
-          <CardHeader title="Derniers documents" actions={<Link to="/documents" className="text-xs text-primary hover:underline">Tout voir</Link>} />
+          <CardHeader title={t("Derniers documents")} actions={<Link to="/documents" className="text-xs text-primary hover:underline">{t("Tout voir")}</Link>} />
           <ul className="divide-y">
             {recent.data?.items.map((d) => (
               <li key={d.id}>
@@ -152,28 +153,28 @@ export default function DashboardPage() {
               </li>
             ))}
             {recent.data?.items.length === 0 && (
-              <li className="px-5 py-10 text-center text-sm text-muted-foreground">Déposez votre premier document pour démarrer.</li>
+              <li className="px-5 py-10 text-center text-sm text-muted-foreground">{t("Déposez votre premier document pour démarrer.")}</li>
             )}
           </ul>
         </Card>
         <Card>
-          <CardHeader title="Santé des traitements" />
+          <CardHeader title={t("Santé des traitements")} />
           <div className="space-y-4 p-5 text-sm">
             <div className="flex items-center gap-3">
               <Timer className="size-4 text-muted-foreground" />
-              <span className="flex-1">Temps moyen d'OCR</span>
+              <span className="flex-1">{t("Temps moyen d'OCR")}</span>
               <span className="tabular font-medium">{data?.ocr_avg_ms ? `${(data.ocr_avg_ms / 1000).toFixed(1)} s` : "—"}</span>
             </div>
             <div className="flex items-center gap-3">
               <AlertTriangle className="size-4 text-muted-foreground" />
-              <span className="flex-1">Étapes en échec</span>
+              <span className="flex-1">{t("Étapes en échec")}</span>
               <Link to="/processing?status=failed" className="tabular font-medium text-destructive hover:underline">
                 {data?.failed_jobs ?? 0}
               </Link>
             </div>
             <div className="flex items-center gap-3">
               <FileText className="size-4 text-muted-foreground" />
-              <span className="flex-1">En traitement</span>
+              <span className="flex-1">{t("En traitement")}</span>
               <span className="tabular font-medium">{data?.by_status.processing ?? 0}</span>
             </div>
           </div>

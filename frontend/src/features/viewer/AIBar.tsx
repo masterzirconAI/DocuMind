@@ -7,6 +7,7 @@ import { useCan } from "@/stores/session";
 import type { DocumentDetail } from "@/types/api";
 import { Button } from "@/components/ui/primitives";
 import { Dialog } from "@/components/ui/overlay";
+import { t } from "@/i18n";
 
 interface Suggestion {
   suggested_type_id?: string | null;
@@ -62,11 +63,11 @@ export function AIBar({ doc }: { doc: DocumentDetail }) {
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3 rounded-lg border border-primary/30 bg-accent/60 px-4 py-2 text-sm">
           <Lightbulb className="size-4 text-primary" />
           <span>
-            L'IA suggère <strong>{suggestion!.suggested_type_name}</strong>
+            {t("L'IA suggère")} <strong>{suggestion!.suggested_type_name}</strong>
             {typeof suggestion!.confidence === "number" && ` (confiance ${Math.round(suggestion!.confidence * 100)} %)`}
             {suggestion!.reason && <span className="text-muted-foreground"> — {suggestion!.reason}</span>}
           </span>
-          {can("document:update") && <Button size="sm" className="ml-auto h-7" loading={busy === "apply"} onClick={applySuggestion}>Appliquer et extraire</Button>}
+          {can("document:update") && <Button size="sm" className="ml-auto h-7" loading={busy === "apply"} onClick={applySuggestion}>{t("Appliquer et extraire")}</Button>}
         </div>
       ) : (
         <div className="flex-1 text-xs text-muted-foreground">
@@ -75,16 +76,16 @@ export function AIBar({ doc }: { doc: DocumentDetail }) {
         </div>
       )}
       <div className="flex items-center gap-2">
-        {editable && <Button variant="outline" size="sm" loading={busy === "analyze"} disabled={active} onClick={analyze}><Wand2 /> Analyser avec l'IA</Button>}
-        {can("ai_assistant:read") && <Button variant="outline" size="sm" loading={busy === "summary"} onClick={summarize}><Sparkles /> Résumé</Button>}
+        {editable && <Button variant="outline" size="sm" loading={busy === "analyze"} disabled={active} onClick={analyze}><Wand2 /> {t("Analyser avec l'IA")}</Button>}
+        {can("ai_assistant:read") && <Button variant="outline" size="sm" loading={busy === "summary"} onClick={summarize}><Sparkles /> {t("Résumé")}</Button>}
       </div>
-      <Dialog open={!!summary} onOpenChange={(o) => !o && setSummary(null)} title="Résumé par Lina" size="lg">
+      <Dialog open={!!summary} onOpenChange={(o) => !o && setSummary(null)} title={t("Résumé par Lina")} size="lg">
         {summary && (
           <div className="space-y-4 text-sm">
             <p className="leading-relaxed">{summary.summary}</p>
-            {!!summary.key_points?.length && (<div><h4 className="mb-1 font-medium">Points clés</h4><ul className="list-disc space-y-1 pl-5">{summary.key_points.map((k) => <li key={k}>{k}</li>)}</ul></div>)}
-            {!!summary.missing_information?.length && (<div><h4 className="mb-1 font-medium">Informations manquantes</h4><ul className="list-disc space-y-1 pl-5 text-muted-foreground">{summary.missing_information.map((k) => <li key={k}>{k}</li>)}</ul></div>)}
-            <p className="text-xs text-muted-foreground">Généré par IA à partir du texte du document — à vérifier avant usage.</p>
+            {!!summary.key_points?.length && (<div><h4 className="mb-1 font-medium">{t("Points clés")}</h4><ul className="list-disc space-y-1 pl-5">{summary.key_points.map((k) => <li key={k}>{k}</li>)}</ul></div>)}
+            {!!summary.missing_information?.length && (<div><h4 className="mb-1 font-medium">{t("Informations manquantes")}</h4><ul className="list-disc space-y-1 pl-5 text-muted-foreground">{summary.missing_information.map((k) => <li key={k}>{k}</li>)}</ul></div>)}
+            <p className="text-xs text-muted-foreground">{t("Généré par IA à partir du texte du document — à vérifier avant usage.")}</p>
           </div>
         )}
       </Dialog>

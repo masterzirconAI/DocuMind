@@ -5,6 +5,7 @@ import { cn, formatBytes, formatDateTime } from "@/utils/format";
 import { Badge, Skeleton } from "@/components/ui/primitives";
 import { DocumentStatusBadge } from "@/components/StatusBadge";
 import { DropdownContent, DropdownMenu, DropdownTrigger } from "@/components/ui/overlay";
+import { t } from "@/i18n";
 
 export function fileIcon(mime: string) {
   if (mime.startsWith("image/")) return FileImage;
@@ -50,15 +51,15 @@ export function DocumentTable({ items, loading, sort, order, onSort, rowActions,
           <tr>
             {selectable && (
               <th className="w-10 pl-4">
-                <input type="checkbox" aria-label="Tout sélectionner" checked={allSelected} className="size-4 accent-[hsl(var(--primary))]"
+                <input type="checkbox" aria-label={t("Tout sélectionner")} checked={allSelected} className="size-4 accent-[hsl(var(--primary))]"
                        onChange={(e) => onToggleAll?.((items ?? []).map((d) => d.id), e.target.checked)} />
               </th>
             )}
-            <SortHeader label="Document" field="title" sort={sort} order={order} onSort={onSort} className="w-[45%]" />
-            <th className="hidden px-4 py-2.5 text-left font-medium lg:table-cell">Type</th>
-            <SortHeader label="Statut" field="status" sort={sort} order={order} onSort={onSort} />
-            <SortHeader label="Taille" field="file_size" sort={sort} order={order} onSort={onSort} className="hidden md:table-cell" />
-            <SortHeader label={showDeleted ? "Modifié" : "Déposé le"} field={showDeleted ? "updated_at" : "created_at"} sort={sort} order={order} onSort={onSort} className="hidden md:table-cell" />
+            <SortHeader label={t("Document")} field="title" sort={sort} order={order} onSort={onSort} className="w-[45%]" />
+            <th className="hidden px-4 py-2.5 text-left font-medium lg:table-cell">{t("Type")}</th>
+            <SortHeader label={t("Statut")} field="status" sort={sort} order={order} onSort={onSort} />
+            <SortHeader label={t("Taille")} field="file_size" sort={sort} order={order} onSort={onSort} className="hidden md:table-cell" />
+            <SortHeader label={showDeleted ? "Modifié" : t("Déposé le")} field={showDeleted ? "updated_at" : "created_at"} sort={sort} order={order} onSort={onSort} className="hidden md:table-cell" />
             <th className="w-10" />
           </tr>
         </thead>
@@ -89,7 +90,7 @@ export function DocumentTable({ items, loading, sort, order, onSort, rowActions,
                       <span className="flex items-center gap-1.5">
                         <span className="truncate font-medium group-hover:text-primary">{d.title}</span>
                         {d.checked_out_by && <Lock className="size-3 shrink-0 text-warning" aria-label="Extrait (check-out)" />}
-                        {d.duplicate_of_id && <Copy className="size-3 shrink-0 text-muted-foreground" aria-label="Doublon" />}
+                        {d.duplicate_of_id && <Copy className="size-3 shrink-0 text-muted-foreground" aria-label={t("Doublon")} />}
                       </span>
                       <span className="block truncate text-xs text-muted-foreground">
                         {d.original_file_name} · v{d.current_version}
@@ -105,7 +106,7 @@ export function DocumentTable({ items, loading, sort, order, onSort, rowActions,
                       {d.document_type.name}
                     </Badge>
                   ) : (
-                    <span className="text-xs text-muted-foreground">Non classé</span>
+                    <span className="text-xs text-muted-foreground">{t("Non classé")}</span>
                   )}
                 </td>
                 <td className="px-4 py-2.5"><DocumentStatusBadge status={d.status} /></td>
@@ -117,7 +118,7 @@ export function DocumentTable({ items, loading, sort, order, onSort, rowActions,
                   {rowActions && (
                     <DropdownMenu>
                       <DropdownTrigger asChild>
-                        <button className="rounded p-1 text-muted-foreground hover:bg-muted" aria-label="Actions">
+                        <button className="rounded p-1 text-muted-foreground hover:bg-muted" aria-label={t("Actions")}>
                           <MoreHorizontal className="size-4" />
                         </button>
                       </DropdownTrigger>
@@ -139,14 +140,14 @@ export function Pagination({ page, pageSize, total, onPage }: { page: number; pa
   return (
     <div className="flex items-center justify-between border-t px-4 py-3 text-xs text-muted-foreground">
       <span className="tabular">
-        {total === 0 ? "0 résultat" : `${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, total)} sur ${total}`}
+        {total === 0 ? t("0 résultat") : t("{from}–{to} sur {total}", { from: (page - 1) * pageSize + 1, to: Math.min(page * pageSize, total), total })}
       </span>
       <div className="flex gap-1">
         <button className="rounded border px-2.5 py-1 hover:bg-muted disabled:opacity-40" disabled={page <= 1} onClick={() => onPage(page - 1)}>
-          Précédent
+          {t("Précédent")}
         </button>
         <button className="rounded border px-2.5 py-1 hover:bg-muted disabled:opacity-40" disabled={page >= pages} onClick={() => onPage(page + 1)}>
-          Suivant
+          {t("Suivant")}
         </button>
       </div>
     </div>

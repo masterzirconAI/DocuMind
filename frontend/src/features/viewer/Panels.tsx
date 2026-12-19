@@ -10,6 +10,7 @@ import { formatBytes, formatDateTime } from "@/utils/format";
 import { Button, Field, Input, Spinner } from "@/components/ui/primitives";
 import { Dialog } from "@/components/ui/overlay";
 import { STEP_LABELS, StepBadge } from "@/components/StatusBadge";
+import { t } from "@/i18n";
 
 export function TextPanel({ doc }: { doc: DocumentDetail }) {
   const { data, isLoading } = usePages(doc.id, doc.current_version);
@@ -17,7 +18,7 @@ export function TextPanel({ doc }: { doc: DocumentDetail }) {
   if (!data?.length)
     return (
       <p className="p-6 text-sm text-muted-foreground">
-        {doc.ocr_status === "not_configured" ? "Aucun moteur OCR n'est configuré pour ce format." : "Aucun texte extrait pour le moment."}
+        {doc.ocr_status === "not_configured" ? "Aucun moteur OCR n'est configuré pour ce format." : t("Aucun texte extrait pour le moment.")}
       </p>
     );
   return (
@@ -77,7 +78,7 @@ export function ProcessingPanel({ doc }: { doc: DocumentDetail }) {
         ))}
       </ol>
       {can("processing:administer") && !doc.deleted_at && (
-        <Button variant="outline" size="sm" className="mt-6" loading={busy} onClick={reprocess}>Relancer le traitement</Button>
+        <Button variant="outline" size="sm" className="mt-6" loading={busy} onClick={reprocess}>{t("Relancer le traitement")}</Button>
       )}
     </div>
   );
@@ -117,7 +118,7 @@ export function VersionsPanel({ doc }: { doc: DocumentDetail }) {
     <div className="h-full overflow-y-auto p-5">
       {can("document:update") && !doc.deleted_at && (
         <Button size="sm" variant="outline" className="mb-4" onClick={() => setOpen(true)}>
-          <FileUp /> Nouvelle version
+          <FileUp /> {t("Nouvelle version")}
         </Button>
       )}
       <ul className="space-y-2">
@@ -127,7 +128,7 @@ export function VersionsPanel({ doc }: { doc: DocumentDetail }) {
             <div className="min-w-0 flex-1">
               <div className="truncate text-sm font-medium">{v.comment || v.file_name}</div>
               <div className="text-xs text-muted-foreground">{formatDateTime(v.created_at)} · {formatBytes(v.file_size)}</div>
-              <div className="truncate font-mono text-[10px] text-muted-foreground" title="SHA-256">{v.sha256}</div>
+              <div className="truncate font-mono text-[10px] text-muted-foreground" title={t("SHA-256")}>{v.sha256}</div>
             </div>
             {can("document:download") && (
               <Button variant="ghost" size="icon" aria-label={`Télécharger v${v.version_number}`}
@@ -138,11 +139,11 @@ export function VersionsPanel({ doc }: { doc: DocumentDetail }) {
           </li>
         ))}
       </ul>
-      <Dialog open={open} onOpenChange={setOpen} title="Déposer une nouvelle version" size="sm"
-              footer={<><Button variant="outline" onClick={() => setOpen(false)}>Annuler</Button><Button loading={busy} onClick={upload}>Déposer</Button></>}>
+      <Dialog open={open} onOpenChange={setOpen} title={t("Déposer une nouvelle version")} size="sm"
+              footer={<><Button variant="outline" onClick={() => setOpen(false)}>{t("Annuler")}</Button><Button loading={busy} onClick={upload}>{t("Déposer")}</Button></>}>
         <div className="space-y-4">
-          <Field label="Fichier"><Input type="file" ref={fileRef} /></Field>
-          <Field label="Commentaire"><Input value={comment} onChange={(e) => setComment(e.target.value)} maxLength={1000} /></Field>
+          <Field label={t("Fichier")}><Input type="file" ref={fileRef} /></Field>
+          <Field label={t("Commentaire")}><Input value={comment} onChange={(e) => setComment(e.target.value)} maxLength={1000} /></Field>
         </div>
       </Dialog>
     </div>
@@ -151,7 +152,7 @@ export function VersionsPanel({ doc }: { doc: DocumentDetail }) {
 
 export function RelationsPanel({ doc }: { doc: DocumentDetail }) {
   const { data } = useRelations(doc.id);
-  if (!data?.length) return <p className="p-6 text-sm text-muted-foreground">Aucune relation documentaire.</p>;
+  if (!data?.length) return <p className="p-6 text-sm text-muted-foreground">{t("Aucune relation documentaire.")}</p>;
   return (
     <ul className="space-y-2 p-5">
       {data.map((r) => (
@@ -183,8 +184,8 @@ export function InfoPanel({ doc }: { doc: DocumentDetail }) {
     ["Antivirus", <StepBadge key="av" status={doc.scan_status} />],
     ["OCR", <StepBadge key="ocr" status={doc.ocr_status} />],
     ["IA", <StepBadge key="ai" status={doc.ai_status} />],
-    ["Conserver jusqu'au", doc.retention_until ? new Date(doc.retention_until).toLocaleDateString("fr-FR") + (doc.retention_status === "extended" ? " (prolongé)" : "") : doc.retention_status === "extended" ? "Conservation illimitée" : "Pas de règle"],
-    ["Blocage juridique", doc.legal_hold ? `Oui — ${doc.legal_hold_reason ?? ""}` : "Non"],
+    ["Conserver jusqu'au", doc.retention_until ? new Date(doc.retention_until).toLocaleDateString("fr-FR") + (doc.retention_status === "extended" ? " (prolongé)" : "") : doc.retention_status === "extended" ? "Conservation illimitée" : t("Pas de règle")],
+    ["Blocage juridique", doc.legal_hold ? `Oui — ${doc.legal_hold_reason ?? ""}` : t("Non")],
     ["Identifiant (GUID)", <span key="id" className="select-all break-all font-mono text-[11px]">{doc.id}</span>],
     ["Empreinte SHA-256", <span key="sha" className="break-all font-mono text-[11px]">{doc.sha256}</span>],
   ];
@@ -206,11 +207,11 @@ export function InfoPanel({ doc }: { doc: DocumentDetail }) {
 }
 
 const RELATION_LABELS: Record<string, [string, string]> = {
-  split_into: ["Document extrait du lot", "Lot d'origine"],
-  copied_to: ["Copie", "Original"],
-  parent_of: ["Document enfant", "Document parent"],
-  replaces: ["Remplace", "Remplacé par"],
-  related: ["Lié", "Lié"],
+  split_into: ["Document extrait du lot", t("Lot d'origine")],
+  copied_to: ["Copie", t("Original")],
+  parent_of: ["Document enfant", t("Document parent")],
+  replaces: ["Remplace", t("Remplacé par")],
+  related: ["Lié", t("Lié")],
 };
 
 function relationLabel(type: string, direction: string) {

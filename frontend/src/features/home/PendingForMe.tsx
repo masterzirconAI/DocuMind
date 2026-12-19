@@ -10,6 +10,7 @@ import { Badge, Card } from "@/components/ui/primitives";
 import type { InfoRequestT } from "@/pages/RequestsPage";
 import type { DocumentSummary, Page, WorkflowTaskT } from "@/types/api";
 import { ReportChart, type ReportDefinitionT, type ReportResult } from "@/features/reports/ReportChart";
+import { t } from "@/i18n";
 
 type WfDoc = { instance_id: string; workflow: string; state: string | null; document: { id: string; title: string; document_type: string | null };
                available_transitions: { key: string; label: string }[]; pending_task_id: string | null; started_by_me: boolean; updated_at: string };
@@ -27,11 +28,11 @@ export function PendingForMe() {
   const actions = (wfDocs.data ?? []).filter((d) => d.available_transitions.length > 0 && !d.pending_task_id);
   const followed = (wfDocs.data ?? []).filter((d) => d.started_by_me && !d.available_transitions.length && !d.pending_task_id);
   const sections = [
-    { id: "tasks", label: "À approuver", icon: CheckSquare, count: tasks.data?.length ?? 0, show: wf },
-    { id: "actions", label: "Intervention attendue", icon: GitBranch, count: actions.length, show: wf },
-    { id: "requests", label: "Avis / informations demandés", icon: MessageCircleQuestion, count: reqs.data?.length ?? 0, show: true },
-    { id: "blocked", label: "Mes documents refusés ou en attente", icon: AlertTriangle, count: blocked.data?.total ?? 0, show: true },
-    { id: "followed", label: "Mes circuits en cours", icon: GitBranch, count: followed.length, show: wf },
+    { id: "tasks", label: t("À approuver"), icon: CheckSquare, count: tasks.data?.length ?? 0, show: wf },
+    { id: "actions", label: t("Intervention attendue"), icon: GitBranch, count: actions.length, show: wf },
+    { id: "requests", label: t("Avis / informations demandés"), icon: MessageCircleQuestion, count: reqs.data?.length ?? 0, show: true },
+    { id: "blocked", label: t("Mes documents refusés ou en attente"), icon: AlertTriangle, count: blocked.data?.total ?? 0, show: true },
+    { id: "followed", label: t("Mes circuits en cours"), icon: GitBranch, count: followed.length, show: wf },
   ].filter((s) => s.show);
   const [tab, setTab] = useState<string | null>(null);
   const active = sections.find((s) => s.id === tab) ?? sections.find((s) => s.count > 0) ?? sections[0];
@@ -42,12 +43,12 @@ export function PendingForMe() {
       <div className="min-w-0 flex-1"><div className="truncate font-medium">{title}</div><div className="truncate text-xs text-muted-foreground">{sub}</div></div>
       {badge}<ArrowRight className="size-3.5 text-muted-foreground" /></Link></li>
   );
-  const empty = <li className="px-5 py-8 text-center text-sm text-muted-foreground">Rien en attente ici.</li>;
+  const empty = <li className="px-5 py-8 text-center text-sm text-muted-foreground">{t("Rien en attente ici.")}</li>;
 
   return (
     <Card className="mt-6">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b px-5 py-3">
-        <div><h2 className="font-semibold">En attente de moi</h2><p className="text-xs text-muted-foreground">{total ? `${total} élément(s) demandent votre attention` : "Vous êtes à jour."}</p></div>
+        <div><h2 className="font-semibold">{t("En attente de moi")}</h2><p className="text-xs text-muted-foreground">{total ? t("{n} élément(s) demandent votre attention", { n: total }) : t("Vous êtes à jour.")}</p></div>
       </div>
       <div className="flex flex-wrap gap-1 border-b px-3 pt-2">
         {sections.map((s) => (
@@ -56,18 +57,18 @@ export function PendingForMe() {
           </button>))}
       </div>
       <ul className="max-h-80 divide-y overflow-y-auto">
-        {active?.id === "tasks" && ((tasks.data ?? []).length ? tasks.data!.map((t) => (
-          <Row key={t.id} to={t.document ? `/documents/${t.document.id}?tab=workflows` : "/tasks"} title={t.document?.title ?? t.workflow}
-               sub={`${t.workflow} · étape « ${t.step_name} » · ${timeAgo(t.created_at)}`} badge={t.overdue ? <Badge tone="red">En retard</Badge> : undefined} />)) : empty)}
+        {active?.id === "tasks" && ((tasks.data ?? []).length ? tasks.data!.map((task) => (
+          <Row key={task.id} to={task.document ? `/documents/${task.document.id}?tab=workflows` : "/tasks"} title={task.document?.title ?? task.workflow}
+               sub={`${task.workflow} · ${t("étape")} « ${task.step_name} » · ${timeAgo(task.created_at)}`} badge={task.overdue ? <Badge tone="red">{t("En retard")}</Badge> : undefined} />)) : empty)}
         {active?.id === "actions" && (actions.length ? actions.map((d) => (
           <Row key={d.instance_id} to={`/documents/${d.document.id}?tab=workflows`} title={d.document.title}
                sub={`${d.workflow} · ${d.state ?? ""} · ${d.available_transitions.map((t) => t.label).join(", ")}`} />)) : empty)}
         {active?.id === "requests" && ((reqs.data ?? []).length ? reqs.data!.map((r) => (
-          <Row key={r.id} to={`/documents/${r.document_id}?tab=requests`} title={r.document_title ?? "Document"}
-               sub={`${r.from_name} · ${r.message}`} badge={r.due_at && new Date(r.due_at) < new Date() ? <Badge tone="red">Échue</Badge> : undefined} />)) : empty)}
+          <Row key={r.id} to={`/documents/${r.document_id}?tab=requests`} title={r.document_title ?? t("Document")}
+               sub={`${r.from_name} · ${r.message}`} badge={r.due_at && new Date(r.due_at) < new Date() ? <Badge tone="red">{t("Échue")}</Badge> : undefined} />)) : empty)}
         {active?.id === "blocked" && ((blocked.data?.items ?? []).length ? blocked.data!.items.map((d) => (
           <Row key={d.id} to={`/documents/${d.id}`} title={d.title} sub={d.status_reason ?? ""}
-               badge={<Badge tone={d.status_reason_kind === "rejected" ? "red" : "amber"}>{d.status_reason_kind === "rejected" ? "Refusé" : "En attente"}</Badge>} />)) : empty)}
+               badge={<Badge tone={d.status_reason_kind === "rejected" ? "red" : "amber"}>{d.status_reason_kind === "rejected" ? "Refusé" : t("En attente")}</Badge>} />)) : empty)}
         {active?.id === "followed" && (followed.length ? followed.map((d) => (
           <Row key={d.instance_id} to={`/documents/${d.document.id}?tab=workflows`} title={d.document.title} sub={`${d.workflow} · ${d.state ?? ""} · ${timeAgo(d.updated_at)}`} />)) : empty)}
       </ul>
@@ -92,7 +93,7 @@ function PinnedReportCard({ r }: { r: PinnedReport }) {
   return (
     <Card>
       <div className="flex items-center justify-between border-b px-5 py-3"><h3 className="text-sm font-semibold">{r.name}</h3>
-        <Link to={`/reports?id=${r.id}`} className="text-xs text-primary hover:underline">Ouvrir</Link></div>
+        <Link to={`/reports?id=${r.id}`} className="text-xs text-primary hover:underline">{t("Ouvrir")}</Link></div>
       <div className="p-4">{data && <ReportChart def={r.definition} result={data} height={220} />}</div>
     </Card>
   );

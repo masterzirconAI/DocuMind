@@ -22,20 +22,21 @@ import { ServiceBadge } from "@/features/ServiceSwitcher";
 import { ShareDialog, type ShareTarget } from "@/features/sharing/ShareDialog";
 import { SplitBanner } from "@/features/splitting/SplitBanner";
 import { InfoPanel, ProcessingPanel, RelationsPanel, TextPanel, VersionsPanel } from "@/features/viewer/Panels";
+import { t } from "@/i18n";
 
 const TABS = [
-  { id: "metadata", label: "Métadonnées" },
-  { id: "objects", label: "Objets liés" },
-  { id: "text", label: "Texte" },
-  { id: "workflows", label: "Circuits" },
-  { id: "signatures", label: "Signature" },
-  { id: "comments", label: "Notes & discussions" },
-  { id: "requests", label: "Demandes" },
-  { id: "history", label: "Historique" },
-  { id: "processing", label: "Traitement" },
-  { id: "versions", label: "Versions" },
-  { id: "relations", label: "Relations" },
-  { id: "info", label: "Infos" },
+  { id: "metadata", label: t("Métadonnées") },
+  { id: "objects", label: t("Objets liés") },
+  { id: "text", label: t("Texte") },
+  { id: "workflows", label: t("Circuits") },
+  { id: "signatures", label: t("Signature") },
+  { id: "comments", label: t("Notes & discussions") },
+  { id: "requests", label: t("Demandes") },
+  { id: "history", label: t("Historique") },
+  { id: "processing", label: t("Traitement") },
+  { id: "versions", label: t("Versions") },
+  { id: "relations", label: t("Relations") },
+  { id: "info", label: t("Infos") },
 ] as const;
 
 export default function DocumentViewerPage() {
@@ -72,8 +73,8 @@ export default function DocumentViewerPage() {
   if (error || !doc)
     return (
       <div className="py-20 text-center">
-        <p className="text-sm text-muted-foreground">{(error as Error)?.message ?? "Document introuvable"}</p>
-        <Button asChild variant="link"><Link to="/documents">Retour aux documents</Link></Button>
+        <p className="text-sm text-muted-foreground">{(error as Error)?.message ?? t("Document introuvable")}</p>
+        <Button asChild variant="link"><Link to="/documents">{t("Retour aux documents")}</Link></Button>
       </div>
     );
 
@@ -113,12 +114,12 @@ export default function DocumentViewerPage() {
       });
       if (form.owner && form.owner !== doc.owner_id) await api(`/documents/${doc.id}/owner`, { method: "PUT", body: { user_id: form.owner } });
       setEditOpen(false);
-    }, "Document mis à jour");
+    }, t("Document mis à jour"));
 
   return (
     <div className="-my-2 flex h-[calc(100vh-7rem)] flex-col">
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <Button variant="ghost" size="icon" onClick={() => navigate(-1)} aria-label="Retour"><ArrowLeft /></Button>
+        <Button variant="ghost" size="icon" onClick={() => navigate(-1)} aria-label={t("Retour")}><ArrowLeft /></Button>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="truncate text-lg font-semibold tracking-tight">{doc.title}</h1>
@@ -130,7 +131,7 @@ export default function DocumentViewerPage() {
                 {doc.document_type.name}
               </Badge>
             )}
-            {doc.deleted_at && <Badge tone="red">Dans la corbeille</Badge>}
+            {doc.deleted_at && <Badge tone="red">{t("Dans la corbeille")}</Badge>}
           </div>
           <p className="mt-0.5 text-xs text-muted-foreground">
             {doc.original_file_name} · v{doc.current_version}
@@ -140,43 +141,43 @@ export default function DocumentViewerPage() {
         <div className="flex items-center gap-2">
           {can("ai_assistant:read") && !doc.deleted_at && (
             <Button variant="outline" size="sm" onClick={() => navigate(`/lina?document=${doc.id}`)}>
-              <Bot /> Demander à Lina
+              <Bot /> {t("Demander à Lina")}
             </Button>
           )}
           {can("document:share") && !doc.deleted_at && !["archived", "rejected"].includes(doc.status) && (
             <Button variant="outline" size="sm" onClick={() => setShareTarget({ kind: "documents", documents: [{ id: doc.id, title: doc.title }] })}>
-              <Share2 /> Partager
+              <Share2 /> {t("Partager")}
             </Button>
           )}
           {can("document:download") && (
             <Button variant="outline" size="sm" onClick={() => downloadFile(`/documents/${doc.id}/download`, doc.file_name).catch((e) => toast.error(e.message))}>
-              <Download /> Télécharger
+              <Download /> {t("Télécharger")}
             </Button>
           )}
           {doc.deleted_at ? (
             can("document:delete") && (
-              <Button size="sm" loading={busy} onClick={() => run(() => api(`/documents/${doc.id}/restore`, { method: "POST" }), "Document restauré")}>
-                <RotateCcw /> Restaurer
+              <Button size="sm" loading={busy} onClick={() => run(() => api(`/documents/${doc.id}/restore`, { method: "POST" }), t("Document restauré"))}>
+                <RotateCcw /> {t("Restaurer")}
               </Button>
             )
           ) : (
             can("document:update") && (
               <>
-                <Button variant="outline" size="sm" onClick={openEdit} disabled={lockedByOther}><Pencil /> Modifier</Button>
+                <Button variant="outline" size="sm" onClick={openEdit} disabled={lockedByOther}><Pencil /> {t("Modifier")}</Button>
                 <DropdownMenu>
                   <DropdownTrigger asChild>
-                    <Button variant="outline" size="icon" className="size-8" aria-label="Plus d'actions"><MoreHorizontal /></Button>
+                    <Button variant="outline" size="icon" className="size-8" aria-label={t("Plus d'actions")}><MoreHorizontal /></Button>
                   </DropdownTrigger>
                   <DropdownContent>
                     {!doc.checked_out_by && (
-                      <DropdownItem onSelect={() => run(() => api(`/documents/${doc.id}/checkout`, { method: "POST" }), "Document extrait (verrouillé)")}>
+                      <DropdownItem onSelect={() => run(() => api(`/documents/${doc.id}/checkout`, { method: "POST" }), t("Document extrait (verrouillé)"))}>
                         <Lock /> Extraire (check-out)
                       </DropdownItem>
                     )}
                     {doc.checked_out_by && (
                       <DropdownItem
                         disabled={lockedByOther && !can("tenant_settings:administer")}
-                        onSelect={() => run(() => api(`/documents/${doc.id}/checkin`, { method: "POST", query: { force: lockedByOther } }), "Document libéré")}
+                        onSelect={() => run(() => api(`/documents/${doc.id}/checkin`, { method: "POST", query: { force: lockedByOther } }), t("Document libéré"))}
                       >
                         <Unlock /> Libérer (check-in)
                       </DropdownItem>
@@ -187,39 +188,39 @@ export default function DocumentViewerPage() {
                         <Scissors /> Découper (choisir les pages)
                       </DropdownItem>
                     )}
-                    <DropdownItem onSelect={() => setMailing(true)}><Mail /> Envoyer par e-mail</DropdownItem>
+                    <DropdownItem onSelect={() => setMailing(true)}><Mail /> {t("Envoyer par e-mail")}</DropdownItem>
                     {can("document:update") && doc.mime_type === "application/pdf" && (
-                      <DropdownItem onSelect={() => setTab("signatures")}><FileSignature /> Demander une signature</DropdownItem>
+                      <DropdownItem onSelect={() => setTab("signatures")}><FileSignature /> {t("Demander une signature")}</DropdownItem>
                     )}
-                    <DropdownItem onSelect={() => setRequesting(true)}><MessageCircleQuestion /> Demander une information</DropdownItem>
+                    <DropdownItem onSelect={() => setRequesting(true)}><MessageCircleQuestion /> {t("Demander une information")}</DropdownItem>
                     {can("document:update") && !doc.on_hold && doc.status !== "rejected" && (
-                      <DropdownItem onSelect={() => setReasonKind("hold")}><PauseCircle /> Mettre en attente</DropdownItem>
+                      <DropdownItem onSelect={() => setReasonKind("hold")}><PauseCircle /> {t("Mettre en attente")}</DropdownItem>
                     )}
                     {can("document:update") && (doc.on_hold || doc.status === "rejected") && (
-                      <DropdownItem onSelect={() => run(() => api(`/documents/${doc.id}/release`, { method: "POST" }), doc.on_hold ? "Mise en attente levée" : "Document rouvert")}>
-                        <PlayCircle /> {doc.on_hold ? "Lever la mise en attente" : "Rouvrir"}
+                      <DropdownItem onSelect={() => run(() => api(`/documents/${doc.id}/release`, { method: "POST" }), doc.on_hold ? "Mise en attente levée" : t("Document rouvert"))}>
+                        <PlayCircle /> {doc.on_hold ? "Lever la mise en attente" : t("Rouvrir")}
                       </DropdownItem>
                     )}
                     {can("document:validate") && doc.status === "pending_validation" && (
                       <DropdownItem onSelect={() => setReasonKind("reject")}>
-                        <XCircle /> Rejeter
+                        <XCircle /> {t("Rejeter")}
                       </DropdownItem>
                     )}
                     {can("document:delete") && (
                       <>
                         <DropdownSeparator />
                         <DropdownItem destructive disabled={lockedByOther || !!doc.legal_hold} onSelect={() => setConfirmTrash(true)}>
-                          <Trash2 /> Mettre à la corbeille
+                          <Trash2 /> {t("Mettre à la corbeille")}
                         </DropdownItem>
                         {can("tenant_settings:administer") && (
                           doc.legal_hold ? (
-                            <DropdownItem onSelect={() => run(() => api(`/documents/${doc.id}/legal-hold`, { method: "DELETE" }), "Blocage juridique levé")}><Scale /> Lever le blocage juridique</DropdownItem>
+                            <DropdownItem onSelect={() => run(() => api(`/documents/${doc.id}/legal-hold`, { method: "DELETE" }), t("Blocage juridique levé"))}><Scale /> {t("Lever le blocage juridique")}</DropdownItem>
                           ) : (
-                            <DropdownItem onSelect={() => setHolding(true)}><Scale /> Blocage juridique…</DropdownItem>
+                            <DropdownItem onSelect={() => setHolding(true)}><Scale /> {t("Blocage juridique…")}</DropdownItem>
                           ))}
                         {can("tenant_settings:administer") && !doc.legal_hold && (
                           <DropdownItem destructive disabled={lockedByOther} onSelect={() => setConfirmDestroy(true)}>
-                            <Flame /> Détruire définitivement
+                            <Flame /> {t("Détruire définitivement")}
                           </DropdownItem>)}
                       </>
                     )}
@@ -235,17 +236,17 @@ export default function DocumentViewerPage() {
       {doc.legal_hold && (
         <div className="mb-4 flex items-start gap-2 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3 text-sm">
           <Scale className="mt-0.5 size-4 shrink-0 text-primary" />
-          <div><strong>Blocage juridique</strong> — {doc.legal_hold_reason}. Le document ne peut être ni supprimé ni détruit tant que le blocage est actif.</div>
+          <div><strong>{t("Blocage juridique")}</strong> — {doc.legal_hold_reason}. Le document ne peut être ni supprimé ni détruit tant que le blocage est actif.</div>
         </div>
       )}
       {doc.retention_status && ["due", "pending_destruction"].includes(doc.retention_status) && (
         <div className="mb-4 rounded-lg border border-warning/30 bg-warning/5 px-4 py-3 text-sm">
-          <strong>Fin de conservation</strong> atteinte le {doc.retention_until && new Date(doc.retention_until).toLocaleDateString("fr-FR")} — {doc.retention_status === "pending_destruction" ? "destruction proposée" : "revue demandée"} (Administration › Conservation).
+          <strong>{t("Fin de conservation")}</strong> atteinte le {doc.retention_until && new Date(doc.retention_until).toLocaleDateString("fr-FR")} — {doc.retention_status === "pending_destruction" ? "destruction proposée" : t("revue demandée")} (Administration › Conservation).
         </div>
       )}
       {doc.status_reason && (
         <div className={cn("mb-4 rounded-lg border px-4 py-3 text-sm", doc.status_reason_kind === "rejected" ? "border-destructive/30 bg-destructive/5" : "border-warning/30 bg-warning/5")}>
-          <strong>{doc.status_reason_kind === "rejected" ? "Refusé" : "En attente"}</strong>
+          <strong>{doc.status_reason_kind === "rejected" ? "Refusé" : t("En attente")}</strong>
           {doc.status_reason_by_name && <> par {doc.status_reason_by_name}</>} — {doc.status_reason}
           {doc.follow_up_at && <span className="ml-2 text-xs text-muted-foreground">Prochaine relance : {new Date(doc.follow_up_at).toLocaleDateString("fr-FR")}{doc.follow_up_count ? ` (${doc.follow_up_count} relance(s) envoyée(s))` : ""}</span>}
         </div>
@@ -255,11 +256,11 @@ export default function DocumentViewerPage() {
       {reasonKind && <ReasonDialog docId={doc.id} kind={reasonKind} onClose={() => setReasonKind(null)} onDone={() => { setReasonKind(null); invalidate(); }} />}
       {!doc.deleted_at && <AIBar doc={doc} />}
       <div className="mb-2 flex items-center justify-end gap-1 text-xs">
-        <span className="mr-1 text-muted-foreground">Affichage :</span>
-        {([["docked", PanelRight, "Panneau à droite"], ["floating", PictureInPicture2, "Panneau flottant"]] as const).map(([m, Icon, l]) => (
+        <span className="mr-1 text-muted-foreground">{t("Affichage :")}</span>
+        {([["docked", PanelRight, t("Panneau à droite")], ["floating", PictureInPicture2, t("Panneau flottant")]] as const).map(([m, Icon, l]) => (
           <button key={m} onClick={() => setLayout(m)} title={l} aria-label={l}
                   className={cn("rounded-md p-1.5", layout === m ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:bg-muted")}><Icon className="size-4" /></button>))}
-        <button onClick={() => setPopup(true)} title="Ouvrir l'aperçu en grand" aria-label="Ouvrir l'aperçu en grand" className="rounded-md p-1.5 text-muted-foreground hover:bg-muted"><Maximize2 className="size-4" /></button>
+        <button onClick={() => setPopup(true)} title={t("Ouvrir l'aperçu en grand")} aria-label={t("Ouvrir l'aperçu en grand")} className="rounded-md p-1.5 text-muted-foreground hover:bg-muted"><Maximize2 className="size-4" /></button>
       </div>
       <div className={cn("grid min-h-0 flex-1 gap-4", layout === "docked" && "lg:grid-cols-[minmax(0,1fr)_420px]")}>
         <Card className="min-h-[60vh] overflow-hidden">
@@ -276,8 +277,8 @@ export default function DocumentViewerPage() {
                    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
                  }}>
               <GripHorizontal className="size-3.5 text-muted-foreground" /> Actions & métadonnées
-              <button className="ml-auto rounded p-0.5 hover:bg-muted" onPointerDown={(e) => e.stopPropagation()} onClick={() => setLayout("docked")} title="Ancrer à droite" aria-label="Ancrer à droite"><PanelRight className="size-3.5" /></button>
-              <button className="rounded p-0.5 hover:bg-muted" onPointerDown={(e) => e.stopPropagation()} onClick={() => setMinimized(!minimized)} aria-label={minimized ? "Déplier" : "Réduire"}>{minimized ? <ChevronDown className="size-3.5" /> : <ChevronUp className="size-3.5" />}</button>
+              <button className="ml-auto rounded p-0.5 hover:bg-muted" onPointerDown={(e) => e.stopPropagation()} onClick={() => setLayout("docked")} title={t("Ancrer à droite")} aria-label={t("Ancrer à droite")}><PanelRight className="size-3.5" /></button>
+              <button className="rounded p-0.5 hover:bg-muted" onPointerDown={(e) => e.stopPropagation()} onClick={() => setMinimized(!minimized)} aria-label={minimized ? "Déplier" : t("Réduire")}>{minimized ? <ChevronDown className="size-3.5" /> : <ChevronUp className="size-3.5" />}</button>
             </div>)}
           {!(layout === "floating" && minimized) && <>
           <div className="flex gap-1 overflow-x-auto border-b px-2" role="tablist">
@@ -323,27 +324,27 @@ export default function DocumentViewerPage() {
       </Dialog>
 
       <ShareDialog target={shareTarget} onClose={() => setShareTarget(null)} />
-      <Dialog open={editOpen} onOpenChange={setEditOpen} title="Modifier le document"
-              footer={<><Button variant="outline" onClick={() => setEditOpen(false)}>Annuler</Button><Button loading={busy} onClick={saveEdit}>Enregistrer</Button></>}>
+      <Dialog open={editOpen} onOpenChange={setEditOpen} title={t("Modifier le document")}
+              footer={<><Button variant="outline" onClick={() => setEditOpen(false)}>{t("Annuler")}</Button><Button loading={busy} onClick={saveEdit}>{t("Enregistrer")}</Button></>}>
         <div className="space-y-4">
-          <Field label="Titre"><Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} maxLength={500} /></Field>
+          <Field label={t("Titre")}><Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} maxLength={500} /></Field>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Dossier">
+            <Field label={t("Dossier")}>
               <Select value={form.folder} onChange={(e) => setForm({ ...form, folder: e.target.value })}>
-                <option value="">Racine</option>
+                <option value="">{t("Racine")}</option>
                 {folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
               </Select>
             </Field>
-            <Field label="Type documentaire">
+            <Field label={t("Type documentaire")}>
               <Select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}>
-                <option value="">Non classé</option>
+                <option value="">{t("Non classé")}</option>
                 {types.filter((t) => t.is_active || t.id === form.type).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
               </Select>
             </Field>
           </div>
-          <Field label="Tags" hint="Séparés par des virgules"><Input value={form.tags} onChange={(e) => setForm({ ...form, tags: e.target.value })} /></Field>
+          <Field label={t("Tags")} hint={t("Séparés par des virgules")}><Input value={form.tags} onChange={(e) => setForm({ ...form, tags: e.target.value })} /></Field>
           {can("user:read") && (
-            <Field label="Propriétaire / importé par" hint="Transférer la responsabilité du document à un autre membre (tracé dans l'historique).">
+            <Field label={t("Propriétaire / importé par")} hint="Transférer la responsabilité du document à un autre membre (tracé dans l'historique).">
               <Select value={form.owner} onChange={(e) => setForm({ ...form, owner: e.target.value })}>
                 {members.map((m) => <option key={m.user.id} value={m.user.id}>{m.user.full_name}</option>)}
               </Select>
@@ -351,24 +352,24 @@ export default function DocumentViewerPage() {
           <p className="text-xs text-muted-foreground">Identifiant technique (GUID) : <code className="select-all">{doc.id}</code> · version {doc.current_version}</p>
         </div>
       </Dialog>
-      <Dialog open={holding} onOpenChange={setHolding} title="Placer sous blocage juridique"
-              description="Le document est figé : ni corbeille, ni destruction, ni purge, ni décision de fin de conservation tant que le blocage n'est pas levé."
-              footer={<><Button variant="outline" onClick={() => setHolding(false)}>Annuler</Button>
-                <Button disabled={holdReason.trim().length < 3} onClick={() => run(async () => { await api(`/documents/${doc.id}/legal-hold`, { method: "POST", body: { reason: holdReason } }); setHolding(false); setHoldReason(""); }, "Document placé sous blocage juridique")}>Bloquer</Button></>}>
+      <Dialog open={holding} onOpenChange={setHolding} title={t("Placer sous blocage juridique")}
+              description={t("Le document est figé : ni corbeille, ni destruction, ni purge, ni décision de fin de conservation tant que le blocage n'est pas levé.")}
+              footer={<><Button variant="outline" onClick={() => setHolding(false)}>{t("Annuler")}</Button>
+                <Button disabled={holdReason.trim().length < 3} onClick={() => run(async () => { await api(`/documents/${doc.id}/legal-hold`, { method: "POST", body: { reason: holdReason } }); setHolding(false); setHoldReason(""); }, t("Document placé sous blocage juridique"))}>{t("Bloquer")}</Button></>}>
         <Field label="Motif (litige, contrôle, enquête…)"><Input value={holdReason} onChange={(e) => setHoldReason(e.target.value)} autoFocus /></Field>
       </Dialog>
-      <ConfirmDialog open={confirmDestroy} onOpenChange={setConfirmDestroy} title="Détruire définitivement ?" destructive loading={busy}
-                     description="Le document, toutes ses versions et son fichier seront supprimés sans retour possible. L'opération est inscrite au journal d'audit."
-                     confirmLabel="Détruire définitivement"
+      <ConfirmDialog open={confirmDestroy} onOpenChange={setConfirmDestroy} title={t("Détruire définitivement ?")} destructive loading={busy}
+                     description={t("Le document, toutes ses versions et son fichier seront supprimés sans retour possible. L'opération est inscrite au journal d'audit.")}
+                     confirmLabel={t("Détruire définitivement")}
                      onConfirm={() => run(async () => {
                        if (!doc.deleted_at) await api(`/documents/${doc.id}`, { method: "DELETE" });
                        await api(`/documents/${doc.id}/purge`, { method: "DELETE" });
                        setConfirmDestroy(false); navigate("/documents");
-                     }, "Document détruit")} />
-      <ConfirmDialog open={confirmTrash} onOpenChange={setConfirmTrash} title="Mettre à la corbeille ?" destructive loading={busy}
-                     description="Le document restera récupérable depuis la corbeille."
-                     confirmLabel="Mettre à la corbeille"
-                     onConfirm={() => run(async () => { await api(`/documents/${doc.id}`, { method: "DELETE" }); setConfirmTrash(false); navigate("/documents"); }, "Document placé dans la corbeille")} />
+                     }, t("Document détruit"))} />
+      <ConfirmDialog open={confirmTrash} onOpenChange={setConfirmTrash} title={t("Mettre à la corbeille ?")} destructive loading={busy}
+                     description={t("Le document restera récupérable depuis la corbeille.")}
+                     confirmLabel={t("Mettre à la corbeille")}
+                     onConfirm={() => run(async () => { await api(`/documents/${doc.id}`, { method: "DELETE" }); setConfirmTrash(false); navigate("/documents"); }, t("Document placé dans la corbeille"))} />
     </div>
   );
 }

@@ -8,6 +8,7 @@ import { act } from "@/lib/act";
 import { formatDateTime } from "@/utils/format";
 import { Badge, Button, Field, Input, Select, SwitchField, Textarea } from "@/components/ui/primitives";
 import { ConfirmDialog, Dialog } from "@/components/ui/overlay";
+import { t } from "@/i18n";
 
 export interface SignerOut {
   id: string; position: number; full_name: string; email: string; internal: boolean; is_me: boolean; status: string; awaiting: boolean;
@@ -22,8 +23,8 @@ export interface SignatureRequestOut {
 }
 
 const STATUS: Record<string, { label: string; tone: "blue" | "green" | "red" | "neutral" | "amber" }> = {
-  pending: { label: "En cours", tone: "blue" }, completed: { label: "Signé", tone: "green" }, declined: { label: "Refusé", tone: "red" },
-  cancelled: { label: "Annulé", tone: "neutral" }, expired: { label: "Expiré", tone: "amber" },
+  pending: { label: t("En cours"), tone: "blue" }, completed: { label: t("Signé"), tone: "green" }, declined: { label: t("Refusé"), tone: "red" },
+  cancelled: { label: t("Annulé"), tone: "neutral" }, expired: { label: t("Expiré"), tone: "amber" },
 };
 
 export function SignatureStatus({ status }: { status: string }) {
@@ -66,42 +67,42 @@ export function SignatureRequestDialog({ docId, docTitle, onClose, onDone }: { d
 
   if (links) return <LinksDialog links={links} onClose={onClose} sequential={sequential} />;
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} size="lg" title="Demander une signature électronique"
-            description="La version actuelle du PDF est envoyée. Une fois toutes les signatures recueillies, la version signée avec son certificat est ajoutée au document."
-            footer={<><Button variant="outline" onClick={onClose}>Annuler</Button><Button onClick={submit} disabled={busy || rows.length === 0 || !title.trim()}><FileSignature /> Envoyer</Button></>}>
+    <Dialog open onOpenChange={(o) => !o && onClose()} size="lg" title={t("Demander une signature électronique")}
+            description={t("La version actuelle du PDF est envoyée. Une fois toutes les signatures recueillies, la version signée avec son certificat est ajoutée au document.")}
+            footer={<><Button variant="outline" onClick={onClose}>{t("Annuler")}</Button><Button onClick={submit} disabled={busy || rows.length === 0 || !title.trim()}><FileSignature /> {t("Envoyer")}</Button></>}>
       <div className="space-y-4">
-        <Field label="Titre de la demande"><Input value={title} onChange={(e) => setTitle(e.target.value)} /></Field>
+        <Field label={t("Titre de la demande")}><Input value={title} onChange={(e) => setTitle(e.target.value)} /></Field>
         <Field label="Message aux signataires (facultatif)"><Textarea rows={2} value={message} onChange={(e) => setMessage(e.target.value)} /></Field>
 
         <div className="space-y-2">
-          <p className="text-sm font-medium">Signataires</p>
-          {rows.length === 0 && <p className="text-xs text-muted-foreground">Ajoutez au moins un signataire : un membre de l'organisation ou une personne externe.</p>}
+          <p className="text-sm font-medium">{t("Signataires")}</p>
+          {rows.length === 0 && <p className="text-xs text-muted-foreground">{t("Ajoutez au moins un signataire : un membre de l'organisation ou une personne externe.")}</p>}
           <ol className="space-y-1">
             {rows.map((r, i) => (
               <li key={i} className="flex items-center gap-2 rounded-md border px-2 py-1.5 text-sm">
                 {sequential && <span className="tabular w-5 text-center text-xs text-muted-foreground">{i + 1}</span>}
                 <span className="min-w-0 flex-1 truncate">{label(r)}</span>
-                <Badge tone={r.kind === "member" ? "blue" : "outline"}>{r.kind === "member" ? "Membre" : "Externe"}</Badge>
+                <Badge tone={r.kind === "member" ? "blue" : "outline"}>{r.kind === "member" ? "Membre" : t("Externe")}</Badge>
                 {sequential && <>
-                  <Button size="icon" variant="ghost" aria-label="Monter" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp /></Button>
-                  <Button size="icon" variant="ghost" aria-label="Descendre" disabled={i === rows.length - 1} onClick={() => move(i, 1)}><ArrowDown /></Button>
+                  <Button size="icon" variant="ghost" aria-label={t("Monter")} disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp /></Button>
+                  <Button size="icon" variant="ghost" aria-label={t("Descendre")} disabled={i === rows.length - 1} onClick={() => move(i, 1)}><ArrowDown /></Button>
                 </>}
-                <Button size="icon" variant="ghost" aria-label="Retirer" onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}><Trash2 /></Button>
+                <Button size="icon" variant="ghost" aria-label={t("Retirer")} onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}><Trash2 /></Button>
               </li>
             ))}
           </ol>
           <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
-            <Select aria-label="Ajouter un membre" value={member} onChange={(e) => setMember(e.target.value)}>
-              <option value="">Ajouter un membre…</option>
+            <Select aria-label={t("Ajouter un membre")} value={member} onChange={(e) => setMember(e.target.value)}>
+              <option value="">{t("Ajouter un membre…")}</option>
               {members.filter((m) => m.status === "active" && !rows.some((r) => r.kind === "member" && r.user_id === m.user.id))
                 .map((m) => <option key={m.user.id} value={m.user.id}>{m.user.full_name} — {m.user.email}</option>)}
             </Select>
-            <Button variant="outline" disabled={!member} onClick={() => { setRows((rs) => [...rs, { kind: "member", user_id: member }]); setMember(""); }}><Plus /> Membre</Button>
+            <Button variant="outline" disabled={!member} onClick={() => { setRows((rs) => [...rs, { kind: "member", user_id: member }]); setMember(""); }}><Plus /> {t("Membre")}</Button>
           </div>
           <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
-            <Input aria-label="Nom du signataire externe" placeholder="Nom de la personne externe" value={ext.full_name} onChange={(e) => setExt({ ...ext, full_name: e.target.value })} />
-            <Input aria-label="E-mail du signataire externe" type="email" placeholder="e-mail" value={ext.email} onChange={(e) => setExt({ ...ext, email: e.target.value })} />
-            <Button variant="outline" disabled={!validEmail} onClick={() => { setRows((rs) => [...rs, { kind: "external", email: ext.email.trim().toLowerCase(), full_name: ext.full_name.trim() }]); setExt({ email: "", full_name: "" }); }}><Plus /> Externe</Button>
+            <Input aria-label={t("Nom du signataire externe")} placeholder={t("Nom de la personne externe")} value={ext.full_name} onChange={(e) => setExt({ ...ext, full_name: e.target.value })} />
+            <Input aria-label={t("E-mail du signataire externe")} type="email" placeholder="e-mail" value={ext.email} onChange={(e) => setExt({ ...ext, email: e.target.value })} />
+            <Button variant="outline" disabled={!validEmail} onClick={() => { setRows((rs) => [...rs, { kind: "external", email: ext.email.trim().toLowerCase(), full_name: ext.full_name.trim() }]); setExt({ email: "", full_name: "" }); }}><Plus /> {t("Externe")}</Button>
           </div>
         </div>
 
@@ -118,15 +119,15 @@ export function SignatureRequestDialog({ docId, docTitle, onClose, onDone }: { d
 
 export function LinksDialog({ links, onClose, sequential }: { links: { email: string; link: string }[]; onClose: () => void; sequential?: boolean }) {
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} title="Liens de signature"
+    <Dialog open onOpenChange={(o) => !o && onClose()} title={t("Liens de signature")}
             description={`L'envoi d'e-mails n'est pas configuré : transmettez vous-même ces liens personnels.${sequential ? " Les signataires suivants recevront leur lien à leur tour (bouton « Lien » dans l'onglet Signatures)." : ""}`}
-            footer={<Button onClick={onClose}>Terminé</Button>}>
+            footer={<Button onClick={onClose}>{t("Terminé")}</Button>}>
       <ul className="space-y-2">
         {links.map((l) => (
           <li key={l.email} className="space-y-1">
             <p className="text-sm font-medium">{l.email}</p>
             <div className="flex gap-2"><Input readOnly value={l.link} onFocus={(e) => e.target.select()} className="font-mono text-xs" />
-              <Button variant="outline" size="icon" aria-label="Copier" onClick={() => navigator.clipboard.writeText(l.link).then(() => toast.success("Lien copié"))}><Copy /></Button></div>
+              <Button variant="outline" size="icon" aria-label={t("Copier")} onClick={() => navigator.clipboard.writeText(l.link).then(() => toast.success("Lien copié"))}><Copy /></Button></div>
           </li>
         ))}
       </ul>
@@ -166,13 +167,13 @@ export function SignatureRequestCard({ req, onChanged }: { req: SignatureRequest
         {req.signers.map((s) => (
           <li key={s.id} className="flex items-center gap-2 text-sm">
             {s.status === "signed" ? <CheckCircle2 className="size-4 shrink-0 text-success" /> : s.status === "declined" ? <XCircle className="size-4 shrink-0 text-destructive" /> : <Clock className={`size-4 shrink-0 ${s.awaiting ? "text-primary" : "text-muted-foreground"}`} />}
-            <span className="min-w-0 flex-1 truncate" title={s.email}>{s.full_name}{s.is_me ? " (vous)" : ""}{!s.internal && <span className="text-xs text-muted-foreground"> · externe</span>}</span>
+            <span className="min-w-0 flex-1 truncate" title={s.email}>{s.full_name}{s.is_me ? " (vous)" : ""}{!s.internal && <span className="text-xs text-muted-foreground"> {t("· externe")}</span>}</span>
             <span className="hidden text-xs text-muted-foreground sm:inline">
-              {s.signed_at ? `signé le ${formatDateTime(s.signed_at)}` : s.declined_at ? `refusé : ${s.decline_reason}` : s.awaiting ? (s.viewed_at ? "consulté" : "en attente") : "à venir"}
+              {s.signed_at ? `signé le ${formatDateTime(s.signed_at)}` : s.declined_at ? `refusé : ${s.decline_reason}` : s.awaiting ? (s.viewed_at ? "consulté" : "en attente") : t("à venir")}
             </span>
             {open && s.awaiting && (s.is_me || req.can_manage) && (
               <Button size="sm" variant={s.is_me ? "default" : "ghost"} onClick={() => getLink(s)}>
-                {s.is_me ? <><FileSignature /> Signer</> : <><Link2 /> Lien</>}
+                {s.is_me ? <><FileSignature /> {t("Signer")}</> : <><Link2 /> {t("Lien")}</>}
               </Button>
             )}
           </li>
@@ -184,14 +185,14 @@ export function SignatureRequestCard({ req, onChanged }: { req: SignatureRequest
       {req.cancelled_reason && <p className="text-xs text-muted-foreground">Motif d'annulation : {req.cancelled_reason}</p>}
       {open && req.can_manage && (
         <div className="flex gap-2 pt-1">
-          <Button size="sm" variant="outline" onClick={remind}><BellRing /> Relancer</Button>
-          <Button size="sm" variant="ghost" onClick={() => setCancelling(true)}><XCircle /> Annuler la demande</Button>
+          <Button size="sm" variant="outline" onClick={remind}><BellRing /> {t("Relancer")}</Button>
+          <Button size="sm" variant="ghost" onClick={() => setCancelling(true)}><XCircle /> {t("Annuler la demande")}</Button>
         </div>
       )}
       {links && <LinksDialog links={links} onClose={() => setLinks(null)} />}
-      <ConfirmDialog open={cancelling} onOpenChange={setCancelling} title="Annuler la demande de signature ?"
-                     description="Les liens envoyés cesseront de fonctionner. Les signatures déjà recueillies restent dans l'historique." confirmLabel="Annuler la demande" destructive
-                     onConfirm={() => act(() => api(`/signatures/${req.id}/cancel`, { method: "POST", body: { reason: null } }), { ok: "Demande annulée", qc, keys: [["signatures"]] }).then(onChanged)} />
+      <ConfirmDialog open={cancelling} onOpenChange={setCancelling} title={t("Annuler la demande de signature ?")}
+                     description={t("Les liens envoyés cesseront de fonctionner. Les signatures déjà recueillies restent dans l'historique.")} confirmLabel={t("Annuler la demande")} destructive
+                     onConfirm={() => act(() => api(`/signatures/${req.id}/cancel`, { method: "POST", body: { reason: null } }), { ok: t("Demande annulée"), qc, keys: [["signatures"]] }).then(onChanged)} />
     </div>
   );
 }
@@ -207,14 +208,14 @@ export function DocumentSignatures({ docId, docTitle, canRequest, isPdf }: { doc
     <div className="space-y-3 p-4">
       {canRequest && (
         <Button size="sm" className="w-full" disabled={!isPdf || pending} onClick={() => setAsking(true)} title={!isPdf ? "Seuls les PDF peuvent être signés" : undefined}>
-          <FileSignature /> Demander une signature
+          <FileSignature /> {t("Demander une signature")}
         </Button>
       )}
-      {!isPdf && <p className="text-xs text-muted-foreground">La signature électronique s'applique aux documents PDF.</p>}
-      {q.data?.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">Aucune demande de signature pour ce document.</p>}
+      {!isPdf && <p className="text-xs text-muted-foreground">{t("La signature électronique s'applique aux documents PDF.")}</p>}
+      {q.data?.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">{t("Aucune demande de signature pour ce document.")}</p>}
       {q.data?.map((r) => <SignatureRequestCard key={r.id} req={r} onChanged={refresh} />)}
       {asking && <SignatureRequestDialog docId={docId} docTitle={docTitle} onClose={() => setAsking(false)} onDone={refresh} />}
-      <a className="flex items-center justify-center gap-1 pt-2 text-xs text-muted-foreground hover:text-foreground" href="/signatures"><ExternalLink className="size-3" /> Toutes mes signatures</a>
+      <a className="flex items-center justify-center gap-1 pt-2 text-xs text-muted-foreground hover:text-foreground" href="/signatures"><ExternalLink className="size-3" /> {t("Toutes mes signatures")}</a>
     </div>
   );
 }

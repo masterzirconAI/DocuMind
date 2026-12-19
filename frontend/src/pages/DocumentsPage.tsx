@@ -17,9 +17,10 @@ import { ShareDialog, type ShareTarget } from "@/features/sharing/ShareDialog";
 import { ViewsBar } from "@/features/views/ViewsBar";
 import { AdvancedFilters } from "@/features/views/AdvancedFilters";
 import { countFilters, filtersFromParams, hasActiveFilters, paramsFromFilters } from "@/features/views/filters";
+import { locale, t } from "@/i18n";
 
 const STATUS_LABELS: Record<string, string> = {
-  published: "Publié", pending_validation: "À valider", processing: "En traitement", failed: "Échec", rejected: "Rejeté",
+  published: t("Publié"), pending_validation: t("À valider"), processing: t("En traitement"), failed: t("Échec"), rejected: t("Rejeté"),
 };
 
 export default function DocumentsPage() {
@@ -92,10 +93,10 @@ export default function DocumentsPage() {
 
   const chips: { label: string; clear: Partial<DocumentFilters> }[] = [];
   if (filters.tag) chips.push({ label: `#${filters.tag}`, clear: { tag: null } });
-  if (filters.mine) chips.push({ label: "Mes documents", clear: { mine: false } });
-  if (filters.attention) chips.push({ label: "Refusés ou en attente", clear: { attention: false } });
+  if (filters.mine) chips.push({ label: t("Mes documents"), clear: { mine: false } });
+  if (filters.attention) chips.push({ label: t("Refusés ou en attente"), clear: { attention: false } });
   if (filters.binder) chips.push({ label: `Classeur : ${filters.binder}`, clear: { binder: null } });
-  if (filters.object_id) chips.push({ label: `Objet : ${objectLabel ? `${objectLabel.code} — ${objectLabel.name}` : "sélectionné"}`, clear: { object_id: null } });
+  if (filters.object_id) chips.push({ label: `Objet : ${objectLabel ? `${objectLabel.code} — ${objectLabel.name}` : t("sélectionné")}`, clear: { object_id: null } });
   if (filters.created_from) chips.push({ label: `Depuis le ${filters.created_from}`, clear: { created_from: null } });
   if (filters.created_to) chips.push({ label: `Jusqu'au ${filters.created_to}`, clear: { created_to: null } });
   Object.entries(filters.meta ?? {}).forEach(([k, v]) => {
@@ -135,10 +136,10 @@ export default function DocumentsPage() {
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="text-xl font-semibold tracking-tight">
-              {activeView?.name ?? currentFolder?.name ?? (filters.q ? "Résultats de recherche" : "Tous les documents")}
+              {activeView?.name ?? currentFolder?.name ?? (filters.q ? "Résultats de recherche" : t("Tous les documents"))}
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              {data ? `${data.total.toLocaleString("fr-FR")} document(s)` : "Chargement…"}
+              {data ? t("{n} document(s)", { n: data.total.toLocaleString(locale) }) : t("Chargement…")}
               {currentFolder && ` · dossier « ${currentFolder.name} », sous-dossiers inclus`}
               {activeView && (activeView.scope === "tenant" ? " · vue partagée" : " · vue personnelle")}
             </p>
@@ -150,12 +151,12 @@ export default function DocumentsPage() {
                 filter: { folder_id: filters.folder_id, document_type_id: filters.document_type_id, tag: filters.tag },
                 label: [currentFolder && `dossier « ${currentFolder.name} »`, filters.document_type_id && `type « ${types.find((t) => t.id === filters.document_type_id)?.name ?? ""} »`, filters.tag && `#${filters.tag}`].filter(Boolean).join(" · "),
               })}>
-                <Share2 /> Partager ce filtre
+                <Share2 /> {t("Partager ce filtre")}
               </Button>
             )}
             {can("document:create") && (
               <Button onClick={() => setUploadOpen(true)}>
-                <Upload /> Déposer
+                <Upload /> {t("Déposer")}
               </Button>
             )}
           </div>
@@ -168,27 +169,27 @@ export default function DocumentsPage() {
             <form className="relative min-w-[220px] flex-1" onSubmit={(e) => { e.preventDefault(); setFilters({ q: search.trim() || null, sort: search.trim() ? "relevance" : "created_at" }); }}>
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9 pr-8"
-                     placeholder="Rechercher dans le contenu OCR, le titre, le nom de fichier…" aria-label="Rechercher" />
+                     placeholder={t("Rechercher dans le contenu OCR, le titre, le nom de fichier…")} aria-label={t("Rechercher")} />
               {filters.q && (
-                <button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground" aria-label="Effacer"
+                <button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground" aria-label={t("Effacer")}
                         onClick={() => setFilters({ q: null, sort: "created_at" })}>
                   <X className="size-4" />
                 </button>
               )}
             </form>
-            <Select className="w-auto min-w-[160px]" value={filters.document_type_id ?? ""} onChange={(e) => setFilters({ document_type_id: e.target.value || null })} aria-label="Type">
-              <option value="">Tous les types</option>
+            <Select className="w-auto min-w-[160px]" value={filters.document_type_id ?? ""} onChange={(e) => setFilters({ document_type_id: e.target.value || null })} aria-label={t("Type")}>
+              <option value="">{t("Tous les types")}</option>
               {types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
             </Select>
-            <Select className="w-auto min-w-[150px]" value={filters.status ?? ""} onChange={(e) => setFilters({ status: (e.target.value || null) as DocumentFilters["status"] })} aria-label="Statut">
-              <option value="">Tous les statuts</option>
+            <Select className="w-auto min-w-[150px]" value={filters.status ?? ""} onChange={(e) => setFilters({ status: (e.target.value || null) as DocumentFilters["status"] })} aria-label={t("Statut")}>
+              <option value="">{t("Tous les statuts")}</option>
               {Object.entries(STATUS_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </Select>
             <Button variant="outline" onClick={() => setAdvancedOpen(true)}>
-              <SlidersHorizontal /> Filtres
+              <SlidersHorizontal /> {t("Filtres")}
               {countFilters(filters) > 0 && <Badge tone="blue">{countFilters(filters)}</Badge>}
             </Button>
-            {isFetching && !isLoading && <span className="text-xs text-muted-foreground">Actualisation…</span>}
+            {isFetching && !isLoading && <span className="text-xs text-muted-foreground">{t("Actualisation…")}</span>}
           </div>
           {chips.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 border-b bg-muted/30 px-3 py-2">
@@ -200,7 +201,7 @@ export default function DocumentsPage() {
               ))}
               <button className="text-xs text-primary hover:underline"
                       onClick={() => setFilters({ tag: null, mine: false, object_id: null, created_from: null, created_to: null, meta: {}, attention: false, binder: null })}>
-                Tout effacer
+                {t("Tout effacer")}
               </button>
             </div>
           )}
@@ -208,9 +209,9 @@ export default function DocumentsPage() {
           {data && data.total === 0 ? (
             <EmptyState
               icon={FileStack}
-              title={hasActiveFilters(params) ? "Aucun résultat" : "Aucun document ici"}
-              description={hasActiveFilters(params) ? "Essayez d'autres mots-clés ou retirez des filtres." : "Déposez des fichiers : ils seront analysés et indexés automatiquement."}
-              action={!hasActiveFilters(params) && can("document:create") ? <Button onClick={() => setUploadOpen(true)}><Upload /> Déposer</Button> : undefined}
+              title={hasActiveFilters(params) ? "Aucun résultat" : t("Aucun document ici")}
+              description={hasActiveFilters(params) ? "Essayez d'autres mots-clés ou retirez des filtres." : t("Déposez des fichiers : ils seront analysés et indexés automatiquement.")}
+              action={!hasActiveFilters(params) && can("document:create") ? <Button onClick={() => setUploadOpen(true)}><Upload /> {t("Déposer")}</Button> : undefined}
             />
           ) : (
             <>
@@ -222,13 +223,13 @@ export default function DocumentsPage() {
                       kind: "documents",
                       documents: (data?.items ?? []).filter((d) => selected.has(d.id)).map((d) => ({ id: d.id, title: d.title })),
                     })}>
-                      <Share2 /> Partager à l'extérieur
+                      <Share2 /> {t("Partager à l'extérieur")}
                     </Button>
                   )}
-                  <Button size="sm" variant="outline" onClick={() => setMailIds([...selected])}><Mail /> Envoyer par e-mail</Button>
+                  <Button size="sm" variant="outline" onClick={() => setMailIds([...selected])}><Mail /> {t("Envoyer par e-mail")}</Button>
                   {selected.size >= 2 && selected.size <= 4 && (
-                    <Button size="sm" variant="outline" onClick={() => navigate(`/compare?ids=${[...selected].join(",")}`)}><Columns2 /> Afficher côte à côte</Button>)}
-                  <button className="text-xs text-primary hover:underline" onClick={() => setSelected(new Set())}>Désélectionner</button>
+                    <Button size="sm" variant="outline" onClick={() => navigate(`/compare?ids=${[...selected].join(",")}`)}><Columns2 /> {t("Afficher côte à côte")}</Button>)}
+                  <button className="text-xs text-primary hover:underline" onClick={() => setSelected(new Set())}>{t("Désélectionner")}</button>
                 </div>
               )}
               <DocumentTable
@@ -242,16 +243,16 @@ export default function DocumentsPage() {
                 onSort={(f) => setFilters({ sort: f, order: filters.sort === f && filters.order === "desc" ? "asc" : "desc" })}
                 rowActions={(d) => (
                   <>
-                    <DropdownItem onSelect={() => navigate(`/documents/${d.id}`)}><Eye /> Ouvrir</DropdownItem>
+                    <DropdownItem onSelect={() => navigate(`/documents/${d.id}`)}><Eye /> {t("Ouvrir")}</DropdownItem>
                     {can("document:download") && (
                       <DropdownItem onSelect={() => downloadFile(`/documents/${d.id}/download`, d.file_name).catch((e) => toast.error(e.message))}>
-                        <Download /> Télécharger
+                        <Download /> {t("Télécharger")}
                       </DropdownItem>
                     )}
                     {can("document:delete") && (
                       <>
                         <DropdownSeparator />
-                        <DropdownItem destructive onSelect={() => trash(d.id)}><Trash2 /> Mettre à la corbeille</DropdownItem>
+                        <DropdownItem destructive onSelect={() => trash(d.id)}><Trash2 /> {t("Mettre à la corbeille")}</DropdownItem>
                       </>
                     )}
                   </>
@@ -274,7 +275,7 @@ export default function DocumentsPage() {
         <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-primary/10 backdrop-blur-[1px]">
           <div className="rounded-2xl border-2 border-dashed border-primary bg-card px-10 py-8 text-center shadow-xl">
             <Upload className="mx-auto mb-2 size-8 text-primary" />
-            <div className="font-semibold">Déposez vos fichiers</div>
+            <div className="font-semibold">{t("Déposez vos fichiers")}</div>
             <div className="text-sm text-muted-foreground">Ils seront lus (OCR) et leurs métadonnées détectées automatiquement.</div>
           </div>
         </div>

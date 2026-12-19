@@ -53,54 +53,56 @@ import { GlobalSearch } from "@/features/GlobalSearch";
 import { Logo } from "@/components/Logo";
 import { NotificationBell } from "@/features/NotificationBell";
 import { ServiceSwitcher } from "@/features/ServiceSwitcher";
+import { LanguageSwitch } from "@/features/LanguageSwitch";
 import { SupportButton } from "@/features/support/SupportButton";
 import { ForcePasswordDialog } from "@/features/ForcePasswordDialog";
 import { useFeatures } from "@/hooks/features";
+import { t } from "@/i18n";
 
 type NavItem = { to: string; label: string; icon: typeof LayoutDashboard; perm?: string; soon?: boolean; module?: string };
 
 const NAV: { section: string; items: NavItem[] }[] = [
   {
-    section: "Espace documentaire",
+    section: t("Espace documentaire"),
     items: [
-      { to: "/", label: "Tableau de bord", icon: LayoutDashboard },
-      { to: "/documents", label: "Documents", icon: FolderTree, perm: "document:read" },
-      { to: "/objects", label: "Référentiels", icon: Boxes, perm: "business_object:read" },
-      { to: "/validation", label: "Validation", icon: ClipboardCheck, perm: "metadata:validate" },
-      { to: "/processing", label: "Traitements", icon: Cpu, perm: "processing:read" },
-      { to: "/shares", label: "Partages externes", icon: Share2, perm: "document:share", module: "sharing" },
-      { to: "/binders", label: "Classeurs", icon: FolderArchive, perm: "document:read" },
-      { to: "/requests", label: "Demandes d'info", icon: MessageCircleQuestion, perm: "document:read" },
-      { to: "/signatures", label: "Signatures", icon: FileSignature, perm: "document:read", module: "signature" },
-      { to: "/trash", label: "Corbeille", icon: Trash2, perm: "document:delete" },
+      { to: "/", label: t("Tableau de bord"), icon: LayoutDashboard },
+      { to: "/documents", label: t("Documents"), icon: FolderTree, perm: "document:read" },
+      { to: "/objects", label: t("Référentiels"), icon: Boxes, perm: "business_object:read" },
+      { to: "/validation", label: t("Validation"), icon: ClipboardCheck, perm: "metadata:validate" },
+      { to: "/processing", label: t("Traitements"), icon: Cpu, perm: "processing:read" },
+      { to: "/shares", label: t("Partages externes"), icon: Share2, perm: "document:share", module: "sharing" },
+      { to: "/binders", label: t("Classeurs"), icon: FolderArchive, perm: "document:read" },
+      { to: "/requests", label: t("Demandes d'info"), icon: MessageCircleQuestion, perm: "document:read" },
+      { to: "/signatures", label: t("Signatures"), icon: FileSignature, perm: "document:read", module: "signature" },
+      { to: "/trash", label: t("Corbeille"), icon: Trash2, perm: "document:delete" },
     ],
   },
   {
-    section: "Intelligence",
+    section: t("Intelligence"),
     items: [
-      { to: "/victor", label: "Victor", icon: Sparkles, perm: "ai_assistant:read", module: "victor" },
-      { to: "/lina", label: "Assistant Lina", icon: Bot, perm: "ai_assistant:read", module: "ai" },
-      { to: "/tasks", label: "Mes tâches", icon: ListChecks, perm: "workflow:read", module: "workflows" },
-      { to: "/reports", label: "Reporting", icon: BarChart3, perm: "report:read", module: "reporting" },
-      { to: "/support", label: "Support", icon: LifeBuoy, module: "support" },
-      { to: "/licences", label: "Licences", icon: BadgeEuro },
+      { to: "/victor", label: t("Victor"), icon: Sparkles, perm: "ai_assistant:read", module: "victor" },
+      { to: "/lina", label: t("Assistant Lina"), icon: Bot, perm: "ai_assistant:read", module: "ai" },
+      { to: "/tasks", label: t("Mes tâches"), icon: ListChecks, perm: "workflow:read", module: "workflows" },
+      { to: "/reports", label: t("Reporting"), icon: BarChart3, perm: "report:read", module: "reporting" },
+      { to: "/support", label: t("Support"), icon: LifeBuoy, module: "support" },
+      { to: "/licences", label: t("Licences"), icon: BadgeEuro },
     ],
   },
   {
-    section: "Administration",
+    section: t("Administration"),
     items: [
-      { to: "/admin/document-types", label: "Types documentaires", icon: Shapes, perm: "document_type:read" },
-      { to: "/admin/workflows", label: "Workflows", icon: GitBranch, perm: "workflow:read", module: "workflows" },
-      { to: "/admin/automation", label: "Événements & règles", icon: Zap, perm: "tenant_settings:administer" },
-      { to: "/admin/integrations", label: "Intégrations", icon: Plug, perm: "connector:read" },
-      { to: "/admin/groups", label: "Groupes de sécurité", icon: ShieldCheck, perm: "group:read" },
-      { to: "/admin/services", label: "Services", icon: Building2, perm: "service:read" },
-      { to: "/admin/ai", label: "Intelligence IA", icon: BrainCircuit, perm: "prompt:read" },
-      { to: "/admin/object-types", label: "Types d'objets", icon: Blocks, perm: "object_type:update" },
-      { to: "/admin/users", label: "Utilisateurs & rôles", icon: Users, perm: "user:read" },
-      { to: "/admin/audit", label: "Journal d'audit", icon: ScrollText, perm: "audit:read" },
-      { to: "/admin/logs", label: "Événements & logs", icon: Activity, perm: "audit:read" },
-      { to: "/admin/retention", label: "Conservation", icon: Archive, perm: "tenant_settings:administer" },
+      { to: "/admin/document-types", label: t("Types documentaires"), icon: Shapes, perm: "document_type:read" },
+      { to: "/admin/workflows", label: t("Workflows"), icon: GitBranch, perm: "workflow:read", module: "workflows" },
+      { to: "/admin/automation", label: t("Événements & règles"), icon: Zap, perm: "tenant_settings:administer" },
+      { to: "/admin/integrations", label: t("Intégrations"), icon: Plug, perm: "connector:read" },
+      { to: "/admin/groups", label: t("Groupes de sécurité"), icon: ShieldCheck, perm: "group:read" },
+      { to: "/admin/services", label: t("Services"), icon: Building2, perm: "service:read" },
+      { to: "/admin/ai", label: t("Intelligence IA"), icon: BrainCircuit, perm: "prompt:read" },
+      { to: "/admin/object-types", label: t("Types d'objets"), icon: Blocks, perm: "object_type:update" },
+      { to: "/admin/users", label: t("Utilisateurs & rôles"), icon: Users, perm: "user:read" },
+      { to: "/admin/audit", label: t("Journal d'audit"), icon: ScrollText, perm: "audit:read" },
+      { to: "/admin/logs", label: t("Événements & logs"), icon: Activity, perm: "audit:read" },
+      { to: "/admin/retention", label: t("Conservation"), icon: Archive, perm: "tenant_settings:administer" },
     ],
   },
 ];
@@ -123,7 +125,7 @@ function NavEntry({ item }: { item: NavItem }) {
       <span className="truncate">{item.label}</span>
       {item.soon && (
         <span className="ml-auto rounded bg-white/10 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-sidebar-muted">
-          À venir
+          {t("À venir")}
         </span>
       )}
     </NavLink>
@@ -184,7 +186,7 @@ export function AppShell() {
               </button>
             </DropdownTrigger>
             <DropdownContent align="start">
-              <DropdownLabel>Organisations</DropdownLabel>
+              <DropdownLabel>{t("Organisations")}</DropdownLabel>
               {session.tenants.map((t) => (
                 <DropdownItem key={t.id} onSelect={() => t.id !== session.tenant?.id && switchTenant(t.id)}>
                   <Building2 /> {t.name}
@@ -216,18 +218,18 @@ export function AppShell() {
           {isPlatform && (
             <div>
               <div className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-sidebar-muted">
-                Pilot · Plateforme
+                {t("Pilot · Plateforme")}
               </div>
-              <NavEntry item={{ to: "/platform", label: "Tenants & plans", icon: Waypoints }} />
-              <NavEntry item={{ to: "/platform/commerce", label: "Licences & facturation", icon: BadgeEuro }} />
-              <NavEntry item={{ to: "/platform/support", label: "Support", icon: LifeBuoy }} />
-              <NavEntry item={{ to: "/platform/staff", label: "Équipe plateforme", icon: ShieldCheck }} />
-              <NavEntry item={{ to: "/platform/logs", label: "Événements & logs", icon: Activity }} />
+              <NavEntry item={{ to: "/platform", label: t("Tenants & plans"), icon: Waypoints }} />
+              <NavEntry item={{ to: "/platform/commerce", label: t("Licences & facturation"), icon: BadgeEuro }} />
+              <NavEntry item={{ to: "/platform/support", label: t("Support"), icon: LifeBuoy }} />
+              <NavEntry item={{ to: "/platform/staff", label: t("Équipe plateforme"), icon: ShieldCheck }} />
+              <NavEntry item={{ to: "/platform/logs", label: t("Événements & logs"), icon: Activity }} />
             </div>
           )}
         </nav>
         <div className="border-t border-white/10 px-3 py-3">
-          <NavEntry item={{ to: "/settings", label: "Paramètres", icon: Settings }} />
+          <NavEntry item={{ to: "/settings", label: t("Paramètres"), icon: Settings }} />
         </div>
       </aside>
 
@@ -236,11 +238,12 @@ export function AppShell() {
           {session.tenant ? <GlobalSearch /> : <div className="flex-1" />}
           <div className="ml-auto flex items-center gap-1">
             {session.tenant && <ServiceSwitcher />}
+            <LanguageSwitch className="hidden sm:flex" />
             {session.tenant && hasModule("support") && <SupportButton />}
             {session.tenant && <NotificationBell />}
             <button
               className="rounded-md p-2 text-muted-foreground hover:bg-muted"
-              aria-label="Changer de thème"
+              aria-label={t("Changer de thème")}
               onClick={() => setTheme(theme === "light" ? "dark" : theme === "dark" ? "system" : "light")}
               title={`Thème : ${theme}`}
             >
@@ -248,7 +251,7 @@ export function AppShell() {
             </button>
             <DropdownMenu>
               <DropdownTrigger asChild>
-                <button className="flex items-center gap-2 rounded-md py-1 pl-1 pr-2 hover:bg-muted" aria-label="Menu utilisateur">
+                <button className="flex items-center gap-2 rounded-md py-1 pl-1 pr-2 hover:bg-muted" aria-label={t("Menu utilisateur")}>
                   <div className="flex size-8 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
                     {initials(session.user.full_name)}
                   </div>
@@ -260,11 +263,11 @@ export function AppShell() {
               </DropdownTrigger>
               <DropdownContent>
                 <DropdownItem onSelect={() => navigate("/settings")}>
-                  <Settings /> Paramètres du compte
+                  <Settings /> {t("Paramètres du compte")}
                 </DropdownItem>
                 <DropdownSeparator />
                 <DropdownItem onSelect={logout} destructive>
-                  <LogOut /> Se déconnecter
+                  <LogOut /> {t("Se déconnecter")}
                 </DropdownItem>
               </DropdownContent>
             </DropdownMenu>

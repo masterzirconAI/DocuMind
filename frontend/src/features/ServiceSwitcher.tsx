@@ -6,6 +6,7 @@ import { DropdownContent, DropdownItem, DropdownLabel, DropdownMenu, DropdownSep
 import { useServiceStore } from "@/stores/service";
 import { useSessionStore } from "@/stores/session";
 import { cn } from "@/utils/format";
+import { t } from "@/i18n";
 
 export interface MyService { id: string; code: string; name: string; description: string | null }
 
@@ -38,16 +39,16 @@ export function ServiceSwitcher() {
       <DropdownTrigger asChild>
         <button className={cn("flex max-w-[11rem] items-center gap-1.5 rounded-md border px-2 py-1.5 text-xs font-medium hover:bg-muted sm:max-w-[14rem]",
                               current ? "border-primary/40 bg-primary/5 text-primary" : "text-muted-foreground")}
-                aria-label="Service actif" data-testid="service-switcher">
+                aria-label={t("Service actif")} data-testid="service-switcher">
           {current ? <Building2 className="size-3.5 shrink-0" /> : <Globe2 className="size-3.5 shrink-0" />}
-          <span className="truncate">{current ? current.name : "Tous les services"}</span>
+          <span className="truncate">{current ? current.name : t("Tous les services")}</span>
           <ChevronDown className="size-3 shrink-0" />
         </button>
       </DropdownTrigger>
       <DropdownContent align="end" className="w-60">
-      <DropdownLabel>Service de travail</DropdownLabel>
+      <DropdownLabel>{t("Service de travail")}</DropdownLabel>
       <DropdownItem onSelect={() => change(null)}>
-        <Globe2 /> <span className="flex-1">Espace commun</span>{!current && <Check className="size-3.5" />}
+        <Globe2 /> <span className="flex-1">{t("Espace commun")}</span>{!current && <Check className="size-3.5" />}
       </DropdownItem>
       <DropdownSeparator />
       {services.map((s) => (
@@ -74,7 +75,7 @@ export function ActiveServiceNotice() {
   return (
     <p className="flex items-center gap-2 rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-xs text-primary" data-testid="active-service-notice">
       <Building2 className="size-3.5 shrink-0" />
-      <span>Vous travaillez dans le service <strong>{current.name}</strong> : vous voyez l'espace commun et ce service ; les nouveaux documents et dossiers lui sont rattachés.</span>
+      <span>{t("Vous travaillez dans le service")} <strong>{current.name}</strong> : vous voyez l'espace commun et ce service ; les nouveaux documents et dossiers lui sont rattachés.</span>
     </p>
   );
 }
@@ -85,7 +86,7 @@ export function ServiceBadge({ serviceId }: { serviceId: string | null | undefin
   const s = data.find((x) => x.id === serviceId);
   return (
     <span className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/5 px-2 py-0.5 text-[11px] font-medium text-primary">
-      <Building2 className="size-3" />{s?.name ?? "Service"}
+      <Building2 className="size-3" />{s?.name ?? t("Service")}
     </span>
   );
 }

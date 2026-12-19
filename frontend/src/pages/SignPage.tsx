@@ -5,6 +5,7 @@ import { API_BASE } from "@/api/client";
 import { LogoMark } from "@/components/Logo";
 import { Badge, Button, Card, Field, Input, Spinner, Textarea } from "@/components/ui/primitives";
 import { formatDateTime } from "@/utils/format";
+import { t } from "@/i18n";
 
 interface View {
   title: string; message: string | null; status: string; document_title: string; requested_by: string | null;
@@ -21,10 +22,10 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 const CLOSED: Record<string, string> = {
-  completed: "Ce document a été signé par toutes les parties.",
-  declined: "Cette demande de signature a été refusée.",
-  cancelled: "Cette demande de signature a été annulée par son auteur.",
-  expired: "Cette demande de signature a expiré.",
+  completed: t("Ce document a été signé par toutes les parties."),
+  declined: t("Cette demande de signature a été refusée."),
+  cancelled: t("Cette demande de signature a été annulée par son auteur."),
+  expired: t("Cette demande de signature a expiré."),
 };
 
 /** Signer side: no account — the personal link is the proof of identity (simple electronic signature). */
@@ -80,10 +81,10 @@ export default function SignPage() {
         <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3 sm:px-6">
           <LogoMark className="size-8" />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold">{view?.title ?? "Signature électronique"}</p>
-            <p className="truncate text-xs text-muted-foreground">{view?.requested_by ? `Demandée par ${view.requested_by}` : "DocuMind AI"}</p>
+            <p className="truncate text-sm font-semibold">{view?.title ?? t("Signature électronique")}</p>
+            <p className="truncate text-xs text-muted-foreground">{view?.requested_by ? `Demandée par ${view.requested_by}` : t("DocuMind AI")}</p>
           </div>
-          <span className="hidden items-center gap-1 text-xs text-muted-foreground sm:flex"><ShieldCheck className="size-4" /> Lien personnel et sécurisé</span>
+          <span className="hidden items-center gap-1 text-xs text-muted-foreground sm:flex"><ShieldCheck className="size-4" /> {t("Lien personnel et sécurisé")}</span>
         </div>
       </header>
 
@@ -94,9 +95,9 @@ export default function SignPage() {
       ) : done ? (
         <Card className="mx-auto mt-10 max-w-lg p-8 text-center">
           {done === "signed" ? <CheckCircle2 className="mx-auto size-12 text-success" /> : <XCircle className="mx-auto size-12 text-destructive" />}
-          <h1 className="mt-3 text-lg font-semibold">{done === "signed" ? "Merci, votre signature est enregistrée" : "Votre refus a été transmis"}</h1>
+          <h1 className="mt-3 text-lg font-semibold">{done === "signed" ? "Merci, votre signature est enregistrée" : t("Votre refus a été transmis")}</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            {done === "signed" ? "Lorsque toutes les parties auront signé, la version signée avec son certificat sera conservée par l'émetteur." : "L'émetteur de la demande en est informé."}
+            {done === "signed" ? "Lorsque toutes les parties auront signé, la version signée avec son certificat sera conservée par l'émetteur." : t("L'émetteur de la demande en est informé.")}
           </p>
         </Card>
       ) : (
@@ -125,21 +126,21 @@ export default function SignPage() {
             ) : view.signer.status !== "pending" ? (
               <Card className="p-5 text-sm">Vous avez déjà répondu à cette demande{view.signer.signed_at ? ` (signé le ${formatDateTime(view.signer.signed_at)})` : ""}.</Card>
             ) : !view.my_turn ? (
-              <Card className="p-5 text-sm">Les signataires précédents doivent signer avant vous. Vous recevrez un e-mail lorsque ce sera votre tour.</Card>
+              <Card className="p-5 text-sm">{t("Les signataires précédents doivent signer avant vous. Vous recevrez un e-mail lorsque ce sera votre tour.")}</Card>
             ) : declining ? (
               <Card className="space-y-3 p-5">
-                <Field label="Motif du refus" htmlFor="reason"><Textarea id="reason" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+                <Field label={t("Motif du refus")} htmlFor="reason"><Textarea id="reason" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
                 {formError && <p className="text-xs text-destructive" role="alert">{formError}</p>}
                 <div className="flex gap-2">
-                  <Button variant="outline" onClick={() => setDeclining(false)}>Retour</Button>
-                  <Button variant="destructive" disabled={busy || reason.trim().length < 3} onClick={decline}>Refuser de signer</Button>
+                  <Button variant="outline" onClick={() => setDeclining(false)}>{t("Retour")}</Button>
+                  <Button variant="destructive" disabled={busy || reason.trim().length < 3} onClick={decline}>{t("Refuser de signer")}</Button>
                 </div>
               </Card>
             ) : (
               <Card className="space-y-4 p-5">
-                <Field label="Votre nom complet" htmlFor="typed"><Input id="typed" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" /></Field>
+                <Field label={t("Votre nom complet")} htmlFor="typed"><Input id="typed" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" /></Field>
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between"><span className="text-sm font-medium">Votre signature <span className="font-normal text-muted-foreground">(facultatif)</span></span></div>
+                  <div className="flex items-center justify-between"><span className="text-sm font-medium">{t("Votre signature")} <span className="font-normal text-muted-foreground">(facultatif)</span></span></div>
                   <SignaturePad onChange={setDrawn} />
                 </div>
                 <label className="flex items-start gap-2 text-xs leading-relaxed">
@@ -148,7 +149,7 @@ export default function SignPage() {
                 </label>
                 {formError && <p className="text-xs text-destructive" role="alert">{formError}</p>}
                 <Button className="w-full" size="lg" disabled={busy} onClick={sign}>{busy ? <Spinner className="size-4" /> : <FileSignature />} Signer le document</Button>
-                <button className="w-full text-center text-xs text-muted-foreground underline-offset-2 hover:underline" onClick={() => setDeclining(true)}>Refuser de signer</button>
+                <button className="w-full text-center text-xs text-muted-foreground underline-offset-2 hover:underline" onClick={() => setDeclining(true)}>{t("Refuser de signer")}</button>
                 <div className="flex flex-wrap gap-1 border-t pt-3 text-[11px] text-muted-foreground">
                   <Badge tone="outline">Signature électronique simple (eIDAS)</Badge>
                   <span className="break-all">Empreinte : {view.document_sha256.slice(0, 24)}…</span>
@@ -214,10 +215,10 @@ function SignaturePad({ onChange }: { onChange: (png: string | null) => void }) 
   };
   return (
     <div className="relative">
-      <canvas ref={canvas} aria-label="Zone de signature" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerLeave={up}
+      <canvas ref={canvas} aria-label={t("Zone de signature")} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerLeave={up}
               className="h-32 w-full touch-none rounded-md border border-dashed bg-white" />
       <button type="button" onClick={clear} className="absolute right-2 top-2 flex items-center gap-1 rounded bg-white/90 px-1.5 py-0.5 text-[11px] text-muted-foreground hover:text-foreground">
-        <Eraser className="size-3" /> Effacer
+        <Eraser className="size-3" /> {t("Effacer")}
       </button>
     </div>
   );

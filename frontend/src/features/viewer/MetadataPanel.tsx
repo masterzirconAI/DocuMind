@@ -8,6 +8,7 @@ import type { DocumentDetail, DocumentType } from "@/types/api";
 import { cn } from "@/utils/format";
 import { Button } from "@/components/ui/primitives";
 import { FieldEditor } from "@/features/objects/FieldEditor";
+import { t } from "@/i18n";
 
 
 export function MetadataPanel({ doc, type }: { doc: DocumentDetail; type?: DocumentType }) {
@@ -39,7 +40,7 @@ export function MetadataPanel({ doc, type }: { doc: DocumentDetail; type?: Docum
     try {
       const values = Object.fromEntries(changed.map((m) => [m.technical_name, draft[m.technical_name] ?? null]));
       await api(`/documents/${doc.id}/metadata`, { method: "PUT", body: { values, validate_fields: validate } });
-      toast.success(validate.length ? "Métadonnées validées" : "Métadonnées enregistrées");
+      toast.success(validate.length ? "Métadonnées validées" : t("Métadonnées enregistrées"));
       invalidate();
     } catch (e) {
       if (e instanceof ApiError && Array.isArray(e.details)) {
@@ -72,7 +73,7 @@ export function MetadataPanel({ doc, type }: { doc: DocumentDetail; type?: Docum
                 {m.required && <span className="text-destructive">*</span>}
                 {m.source === "object" && (
                   <span className="inline-flex items-center gap-0.5 text-teal-600 dark:text-teal-400" title={m.source_text ?? undefined}>
-                    <Boxes className="size-3" /> Référentiel
+                    <Boxes className="size-3" /> {t("Référentiel")}
                   </span>
                 )}
                 {m.source === "ai" && (
@@ -82,16 +83,16 @@ export function MetadataPanel({ doc, type }: { doc: DocumentDetail; type?: Docum
                 )}
                 <span className="ml-auto inline-flex items-center gap-1 text-muted-foreground">
                   {m.validation_status === "completed" ? (
-                    <><CheckCircle2 className="size-3 text-success" /> Validé</>
+                    <><CheckCircle2 className="size-3 text-success" /> {t("Validé")}</>
                   ) : (
-                    <><Circle className="size-3" /> Non validé</>
+                    <><Circle className="size-3" /> {t("Non validé")}</>
                   )}
                 </span>
               </div>
               {masked ? (
                 <button className="flex h-9 w-full items-center gap-2 rounded-md border border-dashed px-3 text-xs text-muted-foreground"
                         onClick={() => setRevealed((s) => new Set(s).add(m.technical_name))}>
-                  <EyeOff className="size-3.5" /> Champ sensible — cliquer pour afficher
+                  <EyeOff className="size-3.5" /> {t("Champ sensible — cliquer pour afficher")}
                 </button>
               ) : (
                 <FieldEditor def={{ data_type: m.data_type, allowed_values: def?.allowed_values, validation_rules: def?.validation_rules ?? {} }}
@@ -106,11 +107,11 @@ export function MetadataPanel({ doc, type }: { doc: DocumentDetail; type?: Docum
       {editable && (
         <div className={cn("flex flex-wrap justify-end gap-2 border-t bg-muted/30 px-5 py-3")}>
           <Button variant="outline" size="sm" disabled={!changed.length} loading={saving} onClick={() => submit([])}>
-            Enregistrer
+            {t("Enregistrer")}
           </Button>
           {can("metadata:validate") && (
             <Button size="sm" loading={saving} disabled={!toValidate.length} onClick={() => submit(toValidate)}>
-              <ShieldCheck /> Enregistrer et valider
+              <ShieldCheck /> {t("Enregistrer et valider")}
             </Button>
           )}
         </div>
