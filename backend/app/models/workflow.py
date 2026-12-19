@@ -15,7 +15,7 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, ForeignKeyConstraint, Index, Integer, String, Text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -38,8 +38,12 @@ class TaskStatus(str, enum.Enum):
 
 class WorkflowDefinition(UUIDPk, Timestamps, TenantScoped, Base):
     __tablename__ = "workflow_definitions"
-    __table_args__ = (Index("ix_workflow_definitions_created_by_fk", "created_by"),)
+    __table_args__ = (
+        Index("ix_workflow_definitions_created_by_fk", "created_by"),
+        ForeignKeyConstraint(["tenant_id", "service_id"], ["tenant_services.tenant_id", "tenant_services.id"], ondelete="RESTRICT"),
+    )
 
+    service_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True, index=True)
     name: Mapped[str] = mapped_column(String(160), nullable=False)
     description: Mapped[str | None] = mapped_column(String(1000))
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
