@@ -10,7 +10,7 @@ from __future__ import annotations
 import enum
 import uuid
 
-from sqlalchemy import Boolean, Computed, Enum, ForeignKey, Index, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, Computed, Enum, ForeignKey, ForeignKeyConstraint, Index, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -25,8 +25,12 @@ class ObjectStatus(str, enum.Enum):
 
 class ObjectType(UUIDPk, Timestamps, TenantScoped, Base):
     __tablename__ = "object_types"
-    __table_args__ = (UniqueConstraint("tenant_id", "code"),)
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "code"),
+        ForeignKeyConstraint(["tenant_id", "service_id"], ["tenant_services.tenant_id", "tenant_services.id"], ondelete="RESTRICT"),
+    )
 
+    service_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True, index=True)
     code: Mapped[str] = mapped_column(String(60), nullable=False)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     description: Mapped[str | None] = mapped_column(String(1000))
@@ -48,9 +52,11 @@ class BusinessObject(UUIDPk, Timestamps, TenantScoped, Base):
     __tablename__ = "business_objects"
     __table_args__ = (
         UniqueConstraint("tenant_id", "object_type_id", "code"),
+        ForeignKeyConstraint(["tenant_id", "service_id"], ["tenant_services.tenant_id", "tenant_services.id"], ondelete="RESTRICT"),
         Index("ix_business_objects_search", "search_vector", postgresql_using="gin"),
     )
 
+    service_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True, index=True)
     object_type_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("object_types.id", ondelete="RESTRICT"), nullable=False, index=True
     )
