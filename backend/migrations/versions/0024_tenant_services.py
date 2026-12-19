@@ -30,6 +30,7 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["tenant_id"], ["tenants.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("tenant_id", "code", name="uq_tenant_services_tenant_code"),
+        sa.UniqueConstraint("tenant_id", "id", name="uq_tenant_services_tenant_id_id"),
     )
     op.create_index("ix_tenant_services_tenant_id", "tenant_services", ["tenant_id"])
     op.create_index("ix_tenant_services_tenant_active", "tenant_services", ["tenant_id", "is_active"])
@@ -42,7 +43,7 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
         sa.Column("tenant_id", sa.UUID(), nullable=False),
-        sa.ForeignKeyConstraint(["service_id"], ["tenant_services.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["tenant_id", "service_id"], ["tenant_services.tenant_id", "tenant_services.id"], ondelete="CASCADE"),
         sa.ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="CASCADE"),
         sa.ForeignKeyConstraint(["tenant_id"], ["tenants.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
