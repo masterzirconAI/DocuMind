@@ -27,6 +27,17 @@ const RoadmapPage = lazy(() => import("@/pages/RoadmapPage"));
 const AIPage = lazy(() => import("@/pages/AIPage"));
 const ObjectsPage = lazy(() => import("@/pages/ObjectsPage"));
 const ObjectTypesPage = lazy(() => import("@/pages/ObjectTypesPage"));
+const ReportsPage = lazy(() => import("@/pages/ReportsPage"));
+const VictorPage = lazy(() => import("@/pages/VictorPage"));
+const SupportPage = lazy(() => import("@/pages/SupportPage"));
+const LicencesPage = lazy(() => import("@/pages/LicencesPage"));
+const LogsPage = lazy(() => import("@/pages/LogsPage"));
+const RequestsPage = lazy(() => import("@/pages/RequestsPage"));
+const GroupsPage = lazy(() => import("@/pages/GroupsPage"));
+const AutomationPage = lazy(() => import("@/pages/AutomationPage"));
+const IntegrationsPage = lazy(() => import("@/pages/IntegrationsPage"));
+const PilotCommercePage = lazy(() => import("@/pages/PilotCommercePage"));
+const PilotSupportPage = lazy(() => import("@/pages/PilotSupportPage"));
 
 function FullScreenLoader() {
   return (
@@ -95,6 +106,18 @@ export const router = createBrowserRouter([
           { path: "/admin/users", element: s(<RequirePerm perm="user:read"><UsersPage /></RequirePerm>) },
           { path: "/admin/audit", element: s(<RequirePerm perm="audit:read"><AuditPage /></RequirePerm>) },
           { path: "/platform", element: s(<RequirePlatform><PlatformPage /></RequirePlatform>) },
+          { path: "/platform/commerce", element: s(<RequirePlatform><PilotCommercePage /></RequirePlatform>) },
+          { path: "/platform/support", element: s(<RequirePlatform><PilotSupportPage /></RequirePlatform>) },
+          { path: "/platform/logs", element: s(<RequirePlatform><LogsPage platform /></RequirePlatform>) },
+          { path: "/reports", element: s(<RequirePerm perm="report:read"><ReportsPage /></RequirePerm>) },
+          { path: "/victor", element: s(<RequirePerm perm="ai_assistant:read"><VictorPage /></RequirePerm>) },
+          { path: "/support", element: s(<SupportPage />) },
+          { path: "/licences", element: s(<LicencesPage />) },
+          { path: "/requests", element: s(<RequirePerm perm="document:read"><RequestsPage /></RequirePerm>) },
+          { path: "/admin/logs", element: s(<RequirePerm perm="audit:read"><LogsPage /></RequirePerm>) },
+          { path: "/admin/groups", element: s(<RequirePerm perm="group:read"><GroupsPage /></RequirePerm>) },
+          { path: "/admin/automation", element: s(<RequirePerm perm="tenant_settings:administer"><AutomationPage /></RequirePerm>) },
+          { path: "/admin/integrations", element: s(<RequirePerm perm="connector:read"><IntegrationsPage /></RequirePerm>) },
           { path: "/settings", element: s(<SettingsPage />) },
           { path: "/roadmap", element: s(<RoadmapPage />) },
           { path: "*", element: <Navigate to="/" replace /> },

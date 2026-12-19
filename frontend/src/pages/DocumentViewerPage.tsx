@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Bot, Download, Share2, Lock, MoreHorizontal, Pencil, RotateCcw, Scissors, Trash2, Unlock, XCircle } from "lucide-react";
+import { ArrowLeft, Bot, Download, Share2, Lock, Mail, MessageCircleQuestion, MoreHorizontal, PauseCircle, Pencil, PlayCircle, RotateCcw, Scissors, Trash2, Unlock, XCircle } from "lucide-react";
+import { MailDialog, ReasonDialog, RequestDialog } from "@/features/documents/DocumentActionDialogs";
+import { CommentsPanel, HistoryPanel, RequestsPanel } from "@/features/viewer/CollabPanels";
 import { toast } from "sonner";
 import { api, downloadFile } from "@/api/client";
 import { useDocument, useDocumentTypes, useFolders, useInvalidateDocs } from "@/hooks/queries";
@@ -23,6 +25,9 @@ const TABS = [
   { id: "objects", label: "Objets liés" },
   { id: "text", label: "Texte" },
   { id: "workflows", label: "Circuits" },
+  { id: "comments", label: "Notes & discussions" },
+  { id: "requests", label: "Demandes" },
+  { id: "history", label: "Historique" },
   { id: "processing", label: "Traitement" },
   { id: "versions", label: "Versions" },
   { id: "relations", label: "Relations" },
@@ -41,6 +46,9 @@ export default function DocumentViewerPage() {
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("metadata");
   const [editOpen, setEditOpen] = useState(false);
   const [confirmTrash, setConfirmTrash] = useState(false);
+  const [mailing, setMailing] = useState(false);
+  const [requesting, setRequesting] = useState(false);
+  const [reasonKind, setReasonKind] = useState<"reject" | "hold" | null>(null);
   const [form, setForm] = useState({ title: "", folder: "", type: "", tags: "" });
   const [busy, setBusy] = useState(false);
   const [shareTarget, setShareTarget] = useState<ShareTarget | null>(null);
@@ -162,8 +170,18 @@ export default function DocumentViewerPage() {
                         <Scissors /> Découper le PDF
                       </DropdownItem>
                     )}
+                    <DropdownItem onSelect={() => setMailing(true)}><Mail /> Envoyer par e-mail</DropdownItem>
+                    <DropdownItem onSelect={() => setRequesting(true)}><MessageCircleQuestion /> Demander une information</DropdownItem>
+                    {can("document:update") && !doc.on_hold && doc.status !== "rejected" && (
+                      <DropdownItem onSelect={() => setReasonKind("hold")}><PauseCircle /> Mettre en attente</DropdownItem>
+                    )}
+                    {can("document:update") && (doc.on_hold || doc.status === "rejected") && (
+                      <DropdownItem onSelect={() => run(() => api(`/documents/${doc.id}/release`, { method: "POST" }), doc.on_hold ? "Mise en attente levée" : "Document rouvert")}>
+                        <PlayCircle /> {doc.on_hold ? "Lever la mise en attente" : "Rouvrir"}
+                      </DropdownItem>
+                    )}
                     {can("document:validate") && doc.status === "pending_validation" && (
-                      <DropdownItem onSelect={() => run(() => api(`/documents/${doc.id}/reject`, { method: "POST" }), "Document rejeté")}>
+                      <DropdownItem onSelect={() => setReasonKind("reject")}>
                         <XCircle /> Rejeter
                       </DropdownItem>
                     )}
@@ -184,6 +202,16 @@ export default function DocumentViewerPage() {
       </div>
 
       {!doc.deleted_at && <SplitBanner doc={doc} />}
+      {doc.status_reason && (
+        <div className={cn("mb-4 rounded-lg border px-4 py-3 text-sm", doc.status_reason_kind === "rejected" ? "border-destructive/30 bg-destructive/5" : "border-warning/30 bg-warning/5")}>
+          <strong>{doc.status_reason_kind === "rejected" ? "Refusé" : "En attente"}</strong>
+          {doc.status_reason_by_name && <> par {doc.status_reason_by_name}</>} — {doc.status_reason}
+          {doc.follow_up_at && <span className="ml-2 text-xs text-muted-foreground">Prochaine relance : {new Date(doc.follow_up_at).toLocaleDateString("fr-FR")}{doc.follow_up_count ? ` (${doc.follow_up_count} relance(s) envoyée(s))` : ""}</span>}
+        </div>
+      )}
+      {mailing && <MailDialog ids={[doc.id]} onClose={() => setMailing(false)} />}
+      {requesting && <RequestDialog docId={doc.id} onClose={() => setRequesting(false)} />}
+      {reasonKind && <ReasonDialog docId={doc.id} kind={reasonKind} onClose={() => setReasonKind(null)} onDone={() => { setReasonKind(null); invalidate(); }} />}
       {!doc.deleted_at && <AIBar doc={doc} />}
       <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_420px]">
         <Card className="min-h-[50vh] overflow-hidden">
@@ -211,6 +239,9 @@ export default function DocumentViewerPage() {
             {tab === "objects" && <ObjectsPanel doc={doc} />}
             {tab === "text" && <TextPanel doc={doc} />}
             {tab === "workflows" && <WorkflowPanel doc={doc} />}
+            {tab === "comments" && <CommentsPanel docId={doc.id} />}
+            {tab === "requests" && <RequestsPanel docId={doc.id} />}
+            {tab === "history" && <HistoryPanel docId={doc.id} />}
             {tab === "processing" && <ProcessingPanel doc={doc} />}
             {tab === "versions" && <VersionsPanel doc={doc} />}
             {tab === "relations" && <RelationsPanel doc={doc} />}

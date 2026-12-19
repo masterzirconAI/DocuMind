@@ -1,6 +1,6 @@
 # PROJECT_STATUS — SmartGED (DocuMind AI)
 
-_Dernière mise à jour : 18 décembre 2026 — v0.8 : workflows (phase 5) + partage externe_
+_Dernière mise à jour : 19 décembre 2026 — v0.9 : connecteurs/API/webhooks (phase 6), console Pilote, licences & facturation, support, Victor, matrice d'accès, groupes de sécurité, designer d'états, gestionnaires d'événements, reporting, motifs & relances, demandes d'information, envoi par e-mail, journaux d'événements, nouveau logo_
 
 Dépôt : https://github.com/masterzirconAI/DocuMind (branches `main`, `dev`) — miroir historique : yassineelhif5-pixel/SmartGED
 
@@ -43,11 +43,26 @@ Dépôt : https://github.com/masterzirconAI/DocuMind (branches `main`, `dev`) �
 | Workflows : circuits multi-étapes (utilisateur ou rôle, « un seul » / « tous »), déclenchement manuel ou automatique à la publication avec conditions sur métadonnées, délais, rappels, escalade | ✅ | ✅ concepteur, « Mes tâches », onglet « Circuits » | ✅ |
 | Notifications dans l'application (cloche) + e-mail si SMTP configuré | ✅ | ✅ | ✅ |
 | Partage externe par lien sécurisé : 1 document, plusieurs (espace avec recherche/filtre) ou filtre dynamique (dossier, type, tag) ; permission `document:share` accordée par l'admin ; expiration, mot de passe, lecture seule, journal d'accès, révocation | ✅ | ✅ sélection multiple, page « Partages externes », portail destinataire `/s/<lien>` | ✅ |
+| Connecteurs d'import : boîte e-mail IMAP (expéditeurs/domaines autorisés, pré-classement, centre de validation), SharePoint (Graph), dossier surveillé ; API par clés `dmk_` ; webhooks signés HMAC avec relances | ✅ | ✅ page « Intégrations » | ✅ |
+| Console Pilote : packs, licences supplémentaires, modules/composants par tenant, accès et mots de passe des utilisateurs, connecteurs pour un/plusieurs/tous les tenants | ✅ | ✅ « Gérer » sur chaque tenant, « Licences & facturation » | ✅ |
+| Demandes de licence : utilisateur → admin → Pilote, coût annuel calculé, ligne de facturation ; grille de prix par module (par utilisateur ou par organisation) | ✅ | ✅ pages « Licences » et Pilote | ✅ |
+| Support : icône « signaler un problème » avec pré-synthèse éditable des erreurs récentes, tickets, file Pilote par tenant (ouverts/fermés), consultation tracée du contenu | ✅ | ✅ | ✅ |
+| Victor, orchestrateur IA : recherche, comptage, rapports, création de filtres — strictement dans les droits de l'utilisateur | ✅ | ✅ page Victor | ✅ |
+| Matrice d'accès par type de document (rôles + groupes de sécurité), filtres partagés avec utilisateurs/rôles/groupes, droit de téléchargement par rôle | ✅ | ✅ page « Groupes de sécurité » | ✅ |
+| Classeurs par mot-clé primaire, règles de nommage automatiques, unicité par checksum (avertir / refuser), lookup de métadonnée vers une classe de référence ou un autre type de document, OCR par tenant et par type | ✅ | partiel (API complète, éditeur de type à enrichir) | ✅ |
+| Workflows à états (designer : états, transitions, qui a le droit, conditions, commentaire obligatoire, modèle d'e-mail par étape) ; gestionnaires d'événements (création, modification, ouverture, suppression…) avec conditions et actions | ✅ | ✅ page « Événements & règles » ; designer graphique d'états à faire | ✅ |
+| Reporting : rapports personnels, rapports d'organisation (admin, lecture seule pour les utilisateurs), partage soumis à validation de l'admin (re-validation après modification), 2 dimensions, somme/moyenne de métadonnée, rapports de workflow, export CSV, calcul avec les droits du lecteur | ✅ | ✅ page « Reporting » avec aperçu en direct | ✅ |
+| Motif obligatoire pour tout refus ou mise en attente (document, tâche, état) ; filtre intégré « Refusés ou en attente » ; règle de relance avec escalade aux admins | ✅ | ✅ bandeau motif, menu document, réglage de la relance | ✅ |
+| Demandes d'information à un collègue (pour info / demande de complément, échéance, relance) | ✅ | ✅ page « Demandes d'info », onglet document | ✅ |
+| Envoi par e-mail d'un ou plusieurs documents : pièce jointe ou lien externe, message pré-rempli selon l'étape du workflow | ✅ | ✅ menu document et sélection multiple | ✅ |
+| Notes (privées ou partagées), discussions avec mentions, historique des modifications, changement de propriétaire | ✅ | ✅ onglets du document | ✅ |
+| Événements & logs : console admin (audit, traitements, règles, webhooks, connecteurs, partages, notifications) avec filtres et purge des journaux opérationnels ; vue Pilote regroupée par tenant. L'audit reste infalsifiable et non purgeable | ✅ | ✅ | ✅ |
+| Changement de mot de passe imposé après réinitialisation ; navigation masquée selon les modules du tenant ; logo | ✅ | ✅ | — |
 | Schéma PostgreSQL dédié (`DOCUMIND_DB_SCHEMA`) + migrations SQL Supabase | ✅ | — | ✅ base vierge |
 
 ## Tests
 
-- Backend : **71/71** (dont 6 sur les workflows et 4 sur le partage externe)
+- Backend : **96/96** sur PostgreSQL réel (workflows, partage, intégrations, Pilote, licences/support, matrice d'accès & Victor, nommage, designer & règles, reporting, motifs/relances/demandes/e-mail, collaboration & logs)
 - Ancien total backend : 27/27 (`pytest`) sur PostgreSQL réel — dont 7 tests d'isolation inter-tenant (lecture, écriture, RLS sans filtre applicatif, en-tête forgé, audit immuable).
 - Frontend : **10/10** (Vitest), `tsc` strict sans erreur, build de production OK.
 - Parcours bout-en-bout vérifié dans Chrome headless avec worker Celery réel : connexion → dépôt de 3 fichiers (PDF texte, PDF scanné, texte) → OCR → recherche sur le texte du PDF scanné → saisie et validation des métadonnées → publication. Aucune erreur console.
@@ -57,13 +72,12 @@ Dépôt : https://github.com/masterzirconAI/DocuMind (branches `main`, `dev`) �
 
 ## Problèmes connus / limites
 
-- **Supabase provisionné** (projet `gfndyqtkvfcdmnpugwdk`, révision 0009, 48 tables, pgvector dans le schéma `extensions`). Isolation vérifiée en tant que `smartged_app`, advisors sécurité sans alerte. Reste à activer le login de `smartged_app` avec votre mot de passe et à brancher l'API dessus.
+- **Supabase à jour** (projet `gfndyqtkvfcdmnpugwdk`, révision 0019, 64 tables, pgvector dans le schéma `extensions`). Isolation vérifiée en tant que `smartged_app`, advisors sécurité sans alerte. Reste à activer le login de `smartged_app` avec votre mot de passe et à brancher l'API dessus.
 - Les vues partagées ne mémorisent pas encore la sélection de colonnes du tableau.
 - **IA testée sans vraie clé** : adaptateurs vérifiés sur les formats de réponse officiels (transport HTTP simulé) et parcours navigateur avec un LLM local de test. Un essai avec une clé réelle reste à faire.
 - Recherche vectorielle exacte (pas d'index HNSW) : adaptée jusqu'à quelques centaines de milliers de passages par organisation ; un index par dimension sera ajouté au besoin.
 - Lina n'est pas encore en streaming (réponse affichée d'un bloc).
 - Partage externe : sans SMTP, le lien est affiché à l'auteur pour envoi manuel (jamais « envoyé » à tort). En lecture seule, le visualiseur PDF du navigateur reste techniquement capable d'imprimer.
-- Les groupes ne sont pas encore éditables dans l'interface (les workflows acceptent déjà les groupes côté API).
 - Découpage : PDF uniquement (pas les TIFF multipages). La détection IA lit un extrait de chaque page (900 caractères), pas la page entière.
 - Pas de tarifs IA préremplis : à saisir par le Super Admin (sinon 1 crédit / 1 000 tokens).
 
@@ -93,7 +107,7 @@ Dépôt : https://github.com/masterzirconAI/DocuMind (branches `main`, `dev`) �
 
 ## Prochaines étapes
 
-1. Brancher une vraie clé IA et calibrer le seuil de confiance sur des documents réels.
-2. Phase 6 : connecteurs (boîte e-mail, SharePoint/OneDrive, Google Drive, dossier surveillé), API publique et webhooks.
+1. Frontend restant : designer graphique des workflows à états (canvas), éditeur de type enrichi (OCR, nommage, classeur, lookup), page Classeurs, glisser-déposer sur la liste, accueil « en attente de moi » unifié (tâches + demandes + documents), visionneuse côte à côte multi-documents et panneau flottant, matrice des rôles, partage de filtres (audience) dans la barre des vues.
+2. Brancher une vraie clé IA et un SMTP réel ; calibrer sur des documents réels.
 3. Brancher l'API sur Supabase (login `smartged_app`, Session pooler).
-4. ACL au niveau dossier / document.
+4. ACL au niveau dossier / document ; SSO / MFA.

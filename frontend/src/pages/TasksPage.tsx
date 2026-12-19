@@ -22,7 +22,7 @@ export default function TasksPage() {
   const { data: tasks = [], isLoading } = useQuery({
     queryKey: ["workflow-tasks", tab], queryFn: () => api<WorkflowTaskT[]>("/workflows/tasks", { query: { status: tab } }),
   });
-  const [decision, setDecision] = useState<{ task: WorkflowTaskT; approve: boolean } | null>(null);
+  const [decision, setDecision] = useState<{ task: WorkflowTaskT; approve: boolean; hold?: boolean } | null>(null);
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -31,9 +31,9 @@ export default function TasksPage() {
     setBusy(true);
     try {
       await api(`/workflows/tasks/${decision.task.id}/decision`, {
-        method: "POST", body: { decision: decision.approve ? "approve" : "reject", comment: comment || null },
+        method: "POST", body: { decision: decision.hold ? "hold" : decision.approve ? "approve" : "reject", comment: comment || null },
       });
-      toast.success(decision.approve ? "Approuvé" : "Refusé");
+      toast.success(decision.hold ? "Mis en attente" : decision.approve ? "Approuvé" : "Refusé");
       setDecision(null);
       setComment("");
       qc.invalidateQueries({ queryKey: ["workflow-tasks"] });
@@ -86,6 +86,7 @@ export default function TasksPage() {
               )}
               {t.status === "pending" && (
                 <div className="flex gap-2">
+                  <Button size="sm" variant="ghost" onClick={() => setDecision({ task: t, approve: false, hold: true })}>Mettre en attente</Button>
                   <Button size="sm" variant="outline" onClick={() => setDecision({ task: t, approve: false })}><X /> Refuser</Button>
                   <Button size="sm" onClick={() => setDecision({ task: t, approve: true })}><Check /> Approuver</Button>
                 </div>
@@ -95,19 +96,19 @@ export default function TasksPage() {
         </div>
       )}
       <Dialog open={!!decision} onOpenChange={(o) => !o && setDecision(null)}
-              title={decision?.approve ? "Approuver" : "Refuser"}
+              title={decision?.hold ? "Mettre en attente" : decision?.approve ? "Approuver" : "Refuser"}
               footer={<>
                 <Button variant="outline" onClick={() => setDecision(null)}>Annuler</Button>
-                <Button loading={busy} variant={decision?.approve ? "default" : "destructive"}
+                <Button loading={busy} variant={decision?.approve || decision?.hold ? "default" : "destructive"}
                         disabled={!decision?.approve && !comment.trim()} onClick={submit}>
-                  {decision?.approve ? "Approuver" : "Refuser"}
+                  {decision?.hold ? "Mettre en attente" : decision?.approve ? "Approuver" : "Refuser"}
                 </Button>
               </>}>
         {decision && (
           <div className="space-y-3 text-sm">
             <p><strong>{decision.task.document?.title}</strong> — {decision.task.workflow}, étape « {decision.task.step_name} »</p>
             <Textarea rows={4} value={comment} onChange={(e) => setComment(e.target.value)} aria-label="Commentaire"
-                      placeholder={decision.approve ? "Commentaire (facultatif)" : "Motif du refus (obligatoire)"} />
+                      placeholder={decision.approve ? "Commentaire (facultatif)" : decision.hold ? "Motif de la mise en attente (obligatoire)" : "Motif du refus (obligatoire)"} />
           </div>
         )}
       </Dialog>

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Download, Eye, FileStack, Search, Share2, SlidersHorizontal, Trash2, Upload, X } from "lucide-react";
+import { Download, Eye, FileStack, Search, Share2, SlidersHorizontal, Trash2, Upload, X, Mail } from "lucide-react";
+import { MailDialog } from "@/features/documents/DocumentActionDialogs";
 import { toast } from "sonner";
 import { api, downloadFile } from "@/api/client";
 import { useDocuments, useDocumentTypes, useFolders, useInvalidateDocs, useObjects, useViews } from "@/hooks/queries";
@@ -37,6 +38,7 @@ export default function DocumentsPage() {
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [shareTarget, setShareTarget] = useState<ShareTarget | null>(null);
+  const [mailIds, setMailIds] = useState<string[] | null>(null);
   const defaultApplied = useRef(false);
 
   useEffect(() => setSearch(filters.q ?? ""), [filters.q]);
@@ -206,6 +208,7 @@ export default function DocumentsPage() {
                       <Share2 /> Partager à l'extérieur
                     </Button>
                   )}
+                  <Button size="sm" variant="outline" onClick={() => setMailIds([...selected])}><Mail /> Envoyer par e-mail</Button>
                   <button className="text-xs text-primary hover:underline" onClick={() => setSelected(new Set())}>Désélectionner</button>
                 </div>
               )}
@@ -244,6 +247,7 @@ export default function DocumentsPage() {
         </Card>
       </div>
 
+      {mailIds && <MailDialog ids={mailIds} onClose={() => setMailIds(null)} />}
       <ShareDialog target={shareTarget} onClose={() => { setShareTarget(null); setSelected(new Set()); }} />
       <UploadDialog open={uploadOpen} onOpenChange={setUploadOpen} defaultFolder={filters.folder_id ?? null} />
       <AdvancedFilters open={advancedOpen} onOpenChange={setAdvancedOpen} value={filters} onApply={(f) => setFilters(f)} />

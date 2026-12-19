@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Building2, HardDrive, Pause, Play, Plus, Users } from "lucide-react";
+import { Building2, HardDrive, Pause, Play, Plus, Settings2, Users } from "lucide-react";
+import { TenantManager } from "@/features/pilot/TenantManager";
 import { toast } from "sonner";
 import { api } from "@/api/client";
 import { useSessionStore } from "@/stores/session";
@@ -19,6 +20,7 @@ export default function PlatformPage() {
   const [selected, setSelected] = useState<string | null>(null);
   const detail = useQuery({ queryKey: ["platform-tenant", selected], queryFn: () => api<TenantDetail>(`/platform/tenants/${selected}`), enabled: !!selected });
   const [open, setOpen] = useState(false);
+  const [managing, setManaging] = useState(false);
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({ name: "", slug: "", plan_code: "business", admin_email: "", admin_full_name: "", admin_password: "" });
 
@@ -114,6 +116,7 @@ export default function PlatformPage() {
                 <div className="flex flex-wrap gap-1">{detail.data.modules?.map((x) => <Badge key={x} tone="blue">{x}</Badge>)}</div>
               </div>
               <div className="text-xs text-muted-foreground">Documents : {detail.data.usage?.documents ?? 0} · Crédits IA mensuels : {detail.data.quotas?.ai_credits_monthly?.toLocaleString("fr-FR")}</div>
+              <Button size="sm" onClick={() => setManaging(true)}><Settings2 /> Gérer pack, licences, modules, utilisateurs</Button>
               {canAdmin && (
                 detail.data.status === "active" ? (
                   <Button variant="outline" size="sm" onClick={() => setStatus(detail.data!.id, "suspended")}><Pause /> Suspendre</Button>
@@ -145,6 +148,7 @@ export default function PlatformPage() {
           </div>
         </div>
       </Dialog>
+      {managing && detail.data && <TenantManager tenant={detail.data} canAdmin={canAdmin} onClose={() => { setManaging(false); detail.refetch(); }} />}
     </>
   );
 }

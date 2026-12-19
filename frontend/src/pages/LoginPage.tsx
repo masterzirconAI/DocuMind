@@ -1,3 +1,4 @@
+import { Logo } from "@/components/Logo";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -45,11 +46,8 @@ export function LoginPage() {
       <div className="relative hidden overflow-hidden bg-sidebar p-12 text-sidebar-foreground lg:flex lg:flex-col">
         <div className="absolute inset-0 opacity-[0.15] [background-image:radial-gradient(circle_at_1px_1px,white_1px,transparent_0)] [background-size:24px_24px]" />
         <div className="absolute -right-32 -top-32 size-[28rem] rounded-full bg-blue-500/20 blur-3xl" />
-        <div className="relative flex items-center gap-2.5">
-          <img src="/favicon.svg" alt="" className="size-9" />
-          <span className="text-lg font-semibold text-white">
-            DocuMind <span className="text-blue-300">AI</span>
-          </span>
+        <div className="relative">
+          <Logo markClassName="size-9" className="[&>span:last-child]:text-lg" />
         </div>
         <div className="relative mt-auto max-w-lg">
           <h1 className="text-4xl font-semibold leading-tight tracking-tight text-white">

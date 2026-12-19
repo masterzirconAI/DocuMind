@@ -13,7 +13,15 @@ import {
   GitBranch,
   ListChecks,
   Share2,
-  Inbox,
+  Activity,
+  BadgeEuro,
+  BarChart3,
+  LifeBuoy,
+  MessageCircleQuestion,
+  Plug,
+  ShieldCheck,
+  Sparkles,
+  Zap,
   LayoutDashboard,
   LogOut,
   Monitor,
@@ -40,9 +48,13 @@ import {
   DropdownTrigger,
 } from "@/components/ui/overlay";
 import { GlobalSearch } from "@/features/GlobalSearch";
+import { Logo } from "@/components/Logo";
 import { NotificationBell } from "@/features/NotificationBell";
+import { SupportButton } from "@/features/support/SupportButton";
+import { ForcePasswordDialog } from "@/features/ForcePasswordDialog";
+import { useFeatures } from "@/hooks/features";
 
-type NavItem = { to: string; label: string; icon: typeof LayoutDashboard; perm?: string; soon?: boolean };
+type NavItem = { to: string; label: string; icon: typeof LayoutDashboard; perm?: string; soon?: boolean; module?: string };
 
 const NAV: { section: string; items: NavItem[] }[] = [
   {
@@ -53,27 +65,35 @@ const NAV: { section: string; items: NavItem[] }[] = [
       { to: "/objects", label: "Référentiels", icon: Boxes, perm: "business_object:read" },
       { to: "/validation", label: "Validation", icon: ClipboardCheck, perm: "metadata:validate" },
       { to: "/processing", label: "Traitements", icon: Cpu, perm: "processing:read" },
-      { to: "/shares", label: "Partages externes", icon: Share2, perm: "document:share" },
+      { to: "/shares", label: "Partages externes", icon: Share2, perm: "document:share", module: "sharing" },
+      { to: "/requests", label: "Demandes d'info", icon: MessageCircleQuestion, perm: "document:read" },
       { to: "/trash", label: "Corbeille", icon: Trash2, perm: "document:delete" },
     ],
   },
   {
     section: "Intelligence",
     items: [
-      { to: "/lina", label: "Assistant Lina", icon: Bot, perm: "ai_assistant:read" },
-      { to: "/tasks", label: "Mes tâches", icon: ListChecks, perm: "workflow:read" },
-      { to: "/roadmap#ingestion", label: "Ingestion Hub", icon: Inbox, soon: true },
+      { to: "/victor", label: "Victor", icon: Sparkles, perm: "ai_assistant:read", module: "victor" },
+      { to: "/lina", label: "Assistant Lina", icon: Bot, perm: "ai_assistant:read", module: "ai" },
+      { to: "/tasks", label: "Mes tâches", icon: ListChecks, perm: "workflow:read", module: "workflows" },
+      { to: "/reports", label: "Reporting", icon: BarChart3, perm: "report:read", module: "reporting" },
+      { to: "/support", label: "Support", icon: LifeBuoy, module: "support" },
+      { to: "/licences", label: "Licences", icon: BadgeEuro },
     ],
   },
   {
     section: "Administration",
     items: [
       { to: "/admin/document-types", label: "Types documentaires", icon: Shapes, perm: "document_type:read" },
-      { to: "/admin/workflows", label: "Workflows", icon: GitBranch, perm: "workflow:read" },
+      { to: "/admin/workflows", label: "Workflows", icon: GitBranch, perm: "workflow:read", module: "workflows" },
+      { to: "/admin/automation", label: "Événements & règles", icon: Zap, perm: "tenant_settings:administer" },
+      { to: "/admin/integrations", label: "Intégrations", icon: Plug, perm: "connector:read" },
+      { to: "/admin/groups", label: "Groupes de sécurité", icon: ShieldCheck, perm: "group:read" },
       { to: "/admin/ai", label: "Intelligence IA", icon: BrainCircuit, perm: "prompt:read" },
       { to: "/admin/object-types", label: "Types d'objets", icon: Blocks, perm: "object_type:update" },
       { to: "/admin/users", label: "Utilisateurs & rôles", icon: Users, perm: "user:read" },
       { to: "/admin/audit", label: "Journal d'audit", icon: ScrollText, perm: "audit:read" },
+      { to: "/admin/logs", label: "Événements & logs", icon: Activity, perm: "audit:read" },
     ],
   },
 ];
@@ -111,6 +131,7 @@ export function AppShell() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const isPlatform = session.platform_capabilities.includes("platform:read");
+  const hasModule = useFeatures();
 
   const switchTenant = async (tenantId: string) => {
     try {
@@ -138,10 +159,7 @@ export function AppShell() {
     <div className="flex h-full">
       <aside className="hidden w-64 shrink-0 flex-col bg-sidebar text-sidebar-foreground md:flex">
         <Link to="/" className="flex h-14 items-center gap-2.5 px-5">
-          <img src="/favicon.svg" alt="" className="size-7" />
-          <span className="text-[15px] font-semibold tracking-tight text-white">
-            DocuMind <span className="text-blue-300">AI</span>
-          </span>
+          <Logo />
         </Link>
 
         {session.tenant && (
@@ -173,7 +191,7 @@ export function AppShell() {
         <nav className="scrollbar-thin flex-1 space-y-5 overflow-y-auto px-3 pb-4">
           {session.tenant &&
             NAV.map((group) => {
-              const items = group.items.filter((i) => !i.perm || can(i.perm));
+              const items = group.items.filter((i) => (!i.perm || can(i.perm)) && hasModule(i.module));
               if (!items.length) return null;
               return (
                 <div key={group.section}>
@@ -194,6 +212,9 @@ export function AppShell() {
                 Pilot · Plateforme
               </div>
               <NavEntry item={{ to: "/platform", label: "Tenants & plans", icon: Waypoints }} />
+              <NavEntry item={{ to: "/platform/commerce", label: "Licences & facturation", icon: BadgeEuro }} />
+              <NavEntry item={{ to: "/platform/support", label: "Support", icon: LifeBuoy }} />
+              <NavEntry item={{ to: "/platform/logs", label: "Événements & logs", icon: Activity }} />
             </div>
           )}
         </nav>
@@ -206,6 +227,7 @@ export function AppShell() {
         <header className="flex h-14 shrink-0 items-center gap-4 border-b bg-card px-4 md:px-6">
           {session.tenant ? <GlobalSearch /> : <div className="flex-1" />}
           <div className="ml-auto flex items-center gap-1">
+            {session.tenant && hasModule("support") && <SupportButton />}
             {session.tenant && <NotificationBell />}
             <button
               className="rounded-md p-2 text-muted-foreground hover:bg-muted"
@@ -244,6 +266,7 @@ export function AppShell() {
             <Outlet />
           </div>
         </main>
+        {session.user.must_change_password && <ForcePasswordDialog />}
       </div>
     </div>
   );

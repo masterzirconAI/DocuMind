@@ -8,8 +8,10 @@ import "@/styles/globals.css";
 import { router } from "@/routes";
 import { ApiError } from "@/api/client";
 import { applyTheme, useUiStore } from "@/stores/session";
+import { installErrorCapture } from "@/stores/errors";
 
 applyTheme(useUiStore.getState().theme);
+installErrorCapture();
 
 const queryClient = new QueryClient({
   defaultOptions: {

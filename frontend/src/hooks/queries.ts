@@ -130,3 +130,12 @@ export function useObjects(params: { object_type_id?: string; type_code?: string
 }
 export const useDocumentObjects = (id: string) =>
   useQuery({ queryKey: ["document-objects", id], queryFn: () => api<ObjectLink[]>(`/documents/${id}/objects`) });
+
+export interface SecurityGroup {
+  id: string;
+  name: string;
+  description: string | null;
+  document_type_scope: string[] | null;
+  members: { id: string; full_name: string; email: string }[];
+}
+export const useGroups = () => useQuery({ queryKey: ["groups"], queryFn: () => api<SecurityGroup[]>("/groups") });

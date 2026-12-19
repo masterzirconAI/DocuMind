@@ -103,6 +103,12 @@ export interface DocumentType {
 
 export interface DocumentSummary {
   id: UUID;
+  on_hold?: boolean;
+  status_reason?: string | null;
+  status_reason_kind?: "rejected" | "on_hold" | null;
+  status_reason_by_name?: string | null;
+  follow_up_at?: string | null;
+  follow_up_count?: number;
   title: string;
   file_name: string;
   original_file_name: string;
