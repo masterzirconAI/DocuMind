@@ -1,6 +1,6 @@
 # PROJECT_STATUS — SmartGED (DocuMind AI)
 
-_Dernière mise à jour : 19 décembre 2026 — v1.0 : réponses de Lina et Victor en direct, aperçu Word/Excel/PowerPoint/TIFF, signature électronique, multiservices et socles métier (PR n°1 fusionnée), certification documentaire, interface en anglais, version mobile, tests de bout en bout en CI_
+_Dernière mise à jour : 19 décembre 2026 — v1.1 : agents IA spécialisés, gestion de projet IA, connecteurs S3 / Azure Blob / Google Drive / SFTP, compte Pilote initial. v1.0 : réponses de Lina et Victor en direct, aperçu Word/Excel/PowerPoint/TIFF, signature électronique, multiservices et socles métier (PR n°1 fusionnée), certification documentaire, interface en anglais, version mobile, tests de bout en bout en CI_
 
 Dépôt : https://github.com/masterzirconAI/DocuMind (branches `main`, `dev`) — miroir historique : yassineelhif5-pixel/SmartGED
 
@@ -79,13 +79,17 @@ Dépôt : https://github.com/masterzirconAI/DocuMind (branches `main`, `dev`) �
 | Changement de mot de passe imposé après réinitialisation ; navigation masquée selon les modules du tenant ; logo | ✅ | ✅ | — |
 | Schéma PostgreSQL dédié (`DOCUMIND_DB_SCHEMA`) + migrations SQL Supabase | ✅ | — | ✅ base vierge |
 | Déploiement : image unique API/worker/planificateur (rôle en argument), compose de production avec HTTPS automatique, sauvegardes, mises à jour et retour arrière par tag, CI qui publie les images sur GHCR, déploiement SSH manuel | ✅ | ✅ image nginx | ✅ configs validées, rôles testés |
+| **Agents IA spécialisés** (partie 13) : 9 agents fournis (Lina, chef de projet, Scrum Master, PMO, architecte, tech lead, business analyst, QA, expert documentaire) + agents personnalisés (prompt, fournisseur, modèle, outils, sources, rôles autorisés, quotas mensuels de crédits et quotidiens par utilisateur) ; boucle outil (recherche, lecture, questions documentaires, rapports, analyse projet, capacité) filtrée par permissions et modules ; toute action qui modifie (créer tâche / risque, changer un statut, créer une vue) attend la confirmation de l'utilisateur | ✅ | ✅ page « Agents IA » (catalogue, discussion, cartes Confirmer / Refuser, éditeur admin) | ✅ |
+| **Gestion de projet IA** (partie 14) : projets cycle en V / Scrum / Kanban / hybride, membres et rôles, épopées, stories, tâches, anomalies, livrables, dépendances (cycles refusés, « terminé » bloqué tant qu'une dépendance est ouverte), jalons, sprints (démarrage, clôture avec report, revue, rétrospective), vélocité, burndown, risques (matrice probabilité × impact), affectations et capacité multi-projets (surcharges), daily, analyse de santé et prévision de fin, portefeuille, « mes tâches » | ✅ | ✅ portefeuille, carte de capacité, projet en 6 onglets (vue d'ensemble, tableau Kanban glisser-déposer, backlog & sprints, planning Gantt, risques, équipe) | ✅ |
+| **Connecteurs** Amazon S3 (signature SigV4), Azure Blob (SAS), Google Drive (compte de service, Google Docs exportés en PDF), SFTP (empreinte de clé hôte obligatoire, mot de passe ou clé privée, déplacement après import) | ✅ | ✅ page Intégrations | ✅ dont vrai serveur SSH de test |
+| **Compte Pilote initial** : e-mail pré-rempli (`yassine.elhif@zirconai.fr`) dans le modèle de production, mot de passe fort généré par `deploy/generate-secrets.sh`, jamais dans Git | ✅ | — | ✅ |
 
 ## Tests
 
 - Correctifs trouvés par les tests de bout en bout : dépendance `packaging` manquante (le dépôt de documents aurait échoué dans l'image Docker) ; déconnexion de toutes les sessions lors de deux rafraîchissements simultanés.
 
-- Backend : **121/121** sur PostgreSQL réel (dont multiservices, partages liés au service, certification, signature, aperçus, streaming)
-- Frontend : **19** tests unitaires (Vitest) et **7 parcours Playwright** exécutés en CI sur la pile complète (connexion, langue, documents, signature externe, services, mobile)
+- Backend : **137/137** sur PostgreSQL réel (dont agents IA, gestion de projet, connecteurs cloud et SFTP, multiservices, certification, signature, aperçus, streaming)
+- Frontend : **20** tests unitaires (Vitest) et **8 parcours Playwright** exécutés en CI sur la pile complète (connexion, langue, documents, signature externe, services, projets Kanban, mobile)
 - Ancien total backend (v0.9) : 103/103 (workflows, partage, intégrations, Pilote, licences/support, matrice d'accès & Victor, nommage, designer & règles, reporting, motifs/relances/demandes/e-mail, collaboration & logs)
 - Ancien total backend : 27/27 (`pytest`) sur PostgreSQL réel — dont 7 tests d'isolation inter-tenant (lecture, écriture, RLS sans filtre applicatif, en-tête forgé, audit immuable).
 - `tsc` strict sans erreur, build de production OK.
@@ -98,12 +102,14 @@ Dépôt : https://github.com/masterzirconAI/DocuMind (branches `main`, `dev`) �
 
 ## Problèmes connus / limites
 
-- **Supabase à jour** (projet `gfndyqtkvfcdmnpugwdk`, révision 0032, 74 tables, pgvector dans le schéma `extensions`). Isolation vérifiée en tant que `smartged_app`, advisors sécurité sans alerte. Reste à activer le login de `smartged_app` avec votre mot de passe et à brancher l'API dessus.
+- **Supabase à jour** (projet `gfndyqtkvfcdmnpugwdk`, révision 0033, 84 tables, pgvector dans le schéma `extensions`). Isolation vérifiée en tant que `smartged_app`, advisors sécurité sans alerte. Reste à activer le login de `smartged_app` avec votre mot de passe et à brancher l'API dessus.
 - Les vues partagées ne mémorisent pas encore la sélection de colonnes du tableau.
 - **IA testée sans vraie clé** : adaptateurs vérifiés sur les formats de réponse officiels (transport HTTP simulé) et parcours navigateur avec un LLM local de test. Un essai avec une clé réelle reste à faire.
 - Recherche vectorielle exacte (pas d'index HNSW) : adaptée jusqu'à quelques centaines de milliers de passages par organisation ; un index par dimension sera ajouté au besoin.
 - Partage externe : sans SMTP, le lien est affiché à l'auteur pour envoi manuel (jamais « envoyé » à tort). En lecture seule, le visualiseur PDF du navigateur reste techniquement capable d'imprimer.
 - Découpage : PDF uniquement (pas les TIFF multipages). La détection IA lit un extrait de chaque page (900 caractères), pas la page entière.
+- Agents IA et analyse de projet testés avec un LLM local de test (pas encore avec une vraie clé).
+- Gantt : dates de début déduites (échéance − estimation) quand elles ne sont pas saisies ; pas de chemin critique calculé.
 - Pas de tarifs IA préremplis : à saisir par le Super Admin (sinon 1 crédit / 1 000 tokens).
 
 - Pas encore de SSO (Entra ID, SAML) ni MFA (bloc sécurité, en dernier).
@@ -127,6 +133,8 @@ Dépôt : https://github.com/masterzirconAI/DocuMind (branches `main`, `dev`) �
 - **ADR-016** Le contexte de service est explicite (en-tête `X-Service-ID` contrôlé : service actif et utilisateur affecté) ; sans en-tête, seul l'espace commun est visible. Les partages publics mémorisent leur service et n'exposent jamais davantage.
 - **ADR-018** Rotation des jetons de rafraîchissement avec délai de grâce de 30 s : une réutilisation immédiate (deux onglets, rechargement) est refusée sans déconnexion ; au-delà, elle est traitée comme un vol et révoque toutes les sessions.
 - **ADR-017** Traduction : le texte français sert de clé, l'anglais retombe sur le français si une entrée manque ; changer de langue recharge la page.
+- **ADR-019** Un agent IA ne modifie jamais rien seul : les outils qui écrivent produisent une action en attente que l'utilisateur confirme ; chaque outil est filtré par les permissions de l'utilisateur et les modules de l'organisation.
+- **ADR-020** Aucun mot de passe par défaut dans le code : le compte Pilote initial vient de l'environnement (mot de passe fort généré sur le serveur), en local il est créé avec changement obligatoire à la première connexion.
 - **ADR-009** Sur Supabase, schéma `smartged` non exposé à PostgREST et rôle `smartged_app` NOBYPASSRLS ; `postgres` réservé aux migrations.
 
 - **ADR-001** Monolithe modulaire FastAPI (pas de microservices prématurés).
@@ -142,5 +150,5 @@ Dépôt : https://github.com/masterzirconAI/DocuMind (branches `main`, `dev`) �
 2. Calibrer l'IA (classification, extraction, Victor) sur des documents réels.
 3. ACL au niveau dossier / document ; SSO (Entra ID, SAML) et MFA.
 4. Index vectoriel HNSW au-delà de quelques centaines de milliers de passages.
-5. Agents IA spécialisés (partie 13), gestion de projet IA (partie 14), connecteurs Google Drive / S3 / Azure Blob / SFTP.
+5. Essayer agents et gestion de projet avec une vraie clé IA ; chemin critique et nivellement des ressources.
 6. Traduction anglaise des écrans d'administration.
