@@ -101,6 +101,7 @@ def upload_document(
         original_file_name=inspected.safe_name, mime_type=inspected.mime_type, extension=inspected.extension,
         file_size=inspected.size, sha256=inspected.sha256, storage_provider=storage.name, storage_path=key,
         current_version=1, owner_id=user_id, status=DocumentStatus.uploaded,
+        service_id=db.info.get("service_id"),
         duplicate_of_id=duplicate.id if duplicate else None,
         classification_status=StepStatus.completed if document_type_id else StepStatus.pending,
     )
@@ -180,8 +181,13 @@ def build_search(
     created_from: datetime | None, created_to: datetime | None, trashed: bool, sort: str, order: str,
     metadata_filters: dict[str, str] | None = None, object_id: uuid.UUID | None = None,
     access: Any = None, binder: str | None = None, attention: bool = False,
+    service_id: uuid.UUID | None = None,
 ) -> Select:
     stmt = select(Document).where(Document.tenant_id == tenant_id)
+    if service_id is None:
+        stmt = stmt.where(Document.service_id.is_(None))
+    else:
+        stmt = stmt.where(or_(Document.service_id.is_(None), Document.service_id == service_id))
     if access is not None:
         stmt = stmt.where(access)  # access matrix by document type
     if object_id:
@@ -247,6 +253,7 @@ def _prefix_query(q: str) -> str:
 
 
 def search_documents(db: Session, tenant_id: uuid.UUID, page: int, page_size: int, **filters: Any) -> tuple[list[Document], int]:
+    filters.setdefault("service_id", db.info.get("service_id"))
     folder_id = filters.get("folder_id")
     if folder_id and filters.pop("recursive", False):
         from app.services.folder_service import _descendant_ids
