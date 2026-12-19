@@ -255,14 +255,21 @@ def decide(task_id: uuid.UUID, body: DecisionIn, p: Principal = Depends(require(
 @router.get("/workflows/overview")
 def overview(p: Principal = Depends(require("workflow:read")), db: Session = Depends(get_db)) -> dict:
     now = datetime.now().astimezone()
-    pending = WorkflowTask.status == TaskStatus.pending
-    base = select(func.count()).select_from(WorkflowTask).where(WorkflowTask.tenant_id == p.tenant_id)
+    tasks = workflow_service.open_tasks_for(db, p.tenant_id, p.user.id, status="pending")
+    from app.security.doc_access import condition
+
+    service_id = db.info.get("service_id")
+    service_scope = (Document.service_id.is_(None) if service_id is None else
+                     (Document.service_id.is_(None) | (Document.service_id == service_id)))
+    running = db.scalar(select(func.count()).select_from(WorkflowInstance)
+                        .join(Document, Document.id == WorkflowInstance.document_id)
+                        .where(WorkflowInstance.tenant_id == p.tenant_id,
+                               WorkflowInstance.status == InstanceStatus.running,
+                               service_scope, condition(db))) or 0
     return {
-        "my_pending": db.scalar(base.where(pending, WorkflowTask.assignee_id == p.user.id)) or 0,
-        "my_overdue": db.scalar(base.where(pending, WorkflowTask.assignee_id == p.user.id,
-                                           WorkflowTask.due_at < now)) or 0,
-        "running": db.scalar(select(func.count()).select_from(WorkflowInstance).where(
-            WorkflowInstance.tenant_id == p.tenant_id, WorkflowInstance.status == InstanceStatus.running)) or 0,
+        "my_pending": len(tasks),
+        "my_overdue": sum(1 for task in tasks if task.due_at and task.due_at < now),
+        "running": running,
         "email_configured": email_configured(),
     }
 
