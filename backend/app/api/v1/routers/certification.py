@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -64,3 +66,31 @@ def download_certified(document_id: uuid.UUID,
                              headers={"Content-Disposition": f'attachment; filename="certified-{doc.id}.pdf"',
                                       "Cache-Control": "private, no-store",
                                       "X-Content-Type-Options": "nosniff"})
+
+
+
+class RevokeCertificateIn(BaseModel):
+    reason: str = Field(min_length=3, max_length=2000)
+
+
+@router.post("/documents/{document_id}/certifications/{verification_id}/revoke")
+def revoke_certificate(document_id: uuid.UUID, verification_id: str, body: RevokeCertificateIn,
+                       p: Principal = Depends(require("document:certify")),
+                       db: Session = Depends(get_db)) -> dict:
+    doc = get_owned(db, Document, p.tenant_id, document_id, label="Document")
+    cert = db.scalar(select(DocumentCertification).where(
+        DocumentCertification.tenant_id == p.tenant_id,
+        DocumentCertification.document_id == doc.id,
+        DocumentCertification.verification_id == verification_id,
+    ))
+    if cert is None:
+        from app.core.errors import NotFound
+        raise NotFound("Certificate not found")
+    if cert.revoked_at is None:
+        cert.revoked_at = datetime.now(UTC)
+        cert.revoked_reason = body.reason.strip()
+        cert.status = "revoked"
+    p.audit(db, "document.certificate_revoked", resource_type="document", resource_id=doc.id,
+            details={"verification_id": verification_id, "reason": body.reason.strip()})
+    return {"status": cert.status, "revoked_at": cert.revoked_at.isoformat(),
+            "verification_id": cert.verification_id}
