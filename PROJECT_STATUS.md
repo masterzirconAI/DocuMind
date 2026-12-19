@@ -1,6 +1,6 @@
 # PROJECT_STATUS — SmartGED (DocuMind AI)
 
-_Dernière mise à jour : 19 décembre 2026 — v0.9 : connecteurs/API/webhooks (phase 6), console Pilote, licences & facturation, support, Victor, matrice d'accès, groupes de sécurité, designer d'états, gestionnaires d'événements, reporting, motifs & relances, demandes d'information, envoi par e-mail, journaux d'événements, nouveau logo_
+_Dernière mise à jour : 19 décembre 2026 — v1.0 : réponses de Lina et Victor en direct, aperçu Word/Excel/PowerPoint/TIFF, signature électronique, multiservices et socles métier (PR n°1 fusionnée), certification documentaire, interface en anglais, version mobile, tests de bout en bout en CI_
 
 Dépôt : https://github.com/masterzirconAI/DocuMind (branches `main`, `dev`) — miroir historique : yassineelhif5-pixel/SmartGED
 
@@ -8,6 +8,14 @@ Dépôt : https://github.com/masterzirconAI/DocuMind (branches `main`, `dev`) �
 
 | Module | Backend | Frontend | Tests |
 |---|---|---|---|
+| Réponses de Lina et Victor affichées au fil de l'eau (SSE, compatible OpenAI, Anthropic, Gemini, Azure) | ✅ | ✅ | ✅ |
+| Aperçu navigateur des fichiers Word (HTML nettoyé, iframe sans script), Excel (tableaux par feuille), PowerPoint (texte des diapositives) et TIFF multipage (pages PNG), conversion serveur mise en cache | ✅ | ✅ | ✅ |
+| Signature électronique simple (eIDAS SES) : signataires membres ou externes, en parallèle ou dans l'ordre, lien personnel à usage unique, signature dessinée, preuves (horodatage, IP, empreinte SHA-256), refus motivé, relances automatiques, version signée avec page de certificat, page « Signatures » | ✅ | ✅ page publique de signature (mobile) | ✅ + Playwright |
+| Multiservices (départements) : services, affectations, en-tête `X-Service-ID`, cloisonnement des documents, dossiers, types, objets et workflows ; partage explicite de référentiels entre services ; sélecteur de service, page d'administration | ✅ | ✅ | ✅ |
+| Socles métier versionnés (GED générique, Administration & Finance PME, Cabinet comptable, RH Paie Formation, Transit Transport) : aperçu, conflits, dépendances, installation idempotente par service | ✅ | ✅ | ✅ |
+| Certification documentaire de l'organisation (Azure Key Vault, QR code, page publique de vérification limitée en débit, révocation) — « non configurée » sans clé | ✅ | ✅ visionneuse + page de vérification | ✅ (Key Vault simulé) |
+| Interface en anglais : sélecteur FR/EN, dates et tailles selon la langue, écrans principaux et parcours publics traduits (repli en français pour le reste) | — | ✅ | ✅ |
+| Version mobile : menu latéral, barre du haut compacte, aucun débordement horizontal sur les écrans principaux | — | ✅ | ✅ Playwright mobile |
 | Configuration, logs JSON corrélés, erreurs normalisées | ✅ | — | ✅ |
 | Multi-tenant (tenant_id + RLS FORCE sur 20 tables) | ✅ | ✅ sélecteur d'organisation | ✅ API + RLS |
 | Provisioning tenant (plan, quotas, modules, rôles, admin, dossiers, types de départ) | ✅ | ✅ Pilot | ✅ |
@@ -74,9 +82,11 @@ Dépôt : https://github.com/masterzirconAI/DocuMind (branches `main`, `dev`) �
 
 ## Tests
 
-- Backend : **103/103** sur PostgreSQL réel (workflows, partage, intégrations, Pilote, licences/support, matrice d'accès & Victor, nommage, designer & règles, reporting, motifs/relances/demandes/e-mail, collaboration & logs)
+- Backend : **121/121** sur PostgreSQL réel (dont multiservices, partages liés au service, certification, signature, aperçus, streaming)
+- Frontend : **18** tests unitaires (Vitest) et **7 parcours Playwright** exécutés en CI sur la pile complète (connexion, langue, documents, signature externe, services, mobile)
+- Ancien total backend (v0.9) : 103/103 (workflows, partage, intégrations, Pilote, licences/support, matrice d'accès & Victor, nommage, designer & règles, reporting, motifs/relances/demandes/e-mail, collaboration & logs)
 - Ancien total backend : 27/27 (`pytest`) sur PostgreSQL réel — dont 7 tests d'isolation inter-tenant (lecture, écriture, RLS sans filtre applicatif, en-tête forgé, audit immuable).
-- Frontend : **10/10** (Vitest), `tsc` strict sans erreur, build de production OK.
+- `tsc` strict sans erreur, build de production OK.
 - Parcours v0.9 vérifié dans Chrome headless (25 écrans : accueil, mise en attente avec motif, panneau flottant, discussion, e-mail, filtre « Refusés ou en attente », reporting, designer d'états, classeurs, côte à côte, logs, licences, règles, intégrations, groupes, Victor, support, console Pilote) : aucune erreur console.
 - Parcours bout-en-bout vérifié dans Chrome headless avec worker Celery réel : connexion → dépôt de 3 fichiers (PDF texte, PDF scanné, texte) → OCR → recherche sur le texte du PDF scanné → saisie et validation des métadonnées → publication. Aucune erreur console.
 - Découpage vérifié dans Chrome headless : lot de 7 pages (2 factures, 1 bon de commande, 1 contrat, 1 page blanche) → 4 documents proposés, appliqués, puis classés par le pipeline.
@@ -86,17 +96,18 @@ Dépôt : https://github.com/masterzirconAI/DocuMind (branches `main`, `dev`) �
 
 ## Problèmes connus / limites
 
-- **Supabase à jour** (projet `gfndyqtkvfcdmnpugwdk`, révision 0022, 66 tables, pgvector dans le schéma `extensions`). Isolation vérifiée en tant que `smartged_app`, advisors sécurité sans alerte. Reste à activer le login de `smartged_app` avec votre mot de passe et à brancher l'API dessus.
+- **Supabase à jour** (projet `gfndyqtkvfcdmnpugwdk`, révision 0032, 74 tables, pgvector dans le schéma `extensions`). Isolation vérifiée en tant que `smartged_app`, advisors sécurité sans alerte. Reste à activer le login de `smartged_app` avec votre mot de passe et à brancher l'API dessus.
 - Les vues partagées ne mémorisent pas encore la sélection de colonnes du tableau.
 - **IA testée sans vraie clé** : adaptateurs vérifiés sur les formats de réponse officiels (transport HTTP simulé) et parcours navigateur avec un LLM local de test. Un essai avec une clé réelle reste à faire.
 - Recherche vectorielle exacte (pas d'index HNSW) : adaptée jusqu'à quelques centaines de milliers de passages par organisation ; un index par dimension sera ajouté au besoin.
-- Lina n'est pas encore en streaming (réponse affichée d'un bloc).
 - Partage externe : sans SMTP, le lien est affiché à l'auteur pour envoi manuel (jamais « envoyé » à tort). En lecture seule, le visualiseur PDF du navigateur reste techniquement capable d'imprimer.
 - Découpage : PDF uniquement (pas les TIFF multipages). La détection IA lit un extrait de chaque page (900 caractères), pas la page entière.
 - Pas de tarifs IA préremplis : à saisir par le Super Admin (sinon 1 crédit / 1 000 tokens).
 
-- Pas encore de SSO (Entra ID, SAML), MFA ni envoi d'e-mails d'invitation (phase 7 / notifications).
-- L'aperçu TIFF et Office n'est pas rendu dans le navigateur (le texte extrait reste consultable).
+- Pas encore de SSO (Entra ID, SAML) ni MFA (bloc sécurité, en dernier).
+- Traduction anglaise : écrans principaux et parcours publics ; les écrans d'administration avancée (designers, Pilote, IA) restent en français.
+- Certification : nécessite une clé Azure Key Vault (EC P-256) et une URL publique en HTTPS.
+- Multiservices : connecteurs et règles d'événements créent dans l'espace commun ; l'installation des socles crée types, rôles et groupes, les champs détaillés et workflows restent à compléter dans les designers.
 - Le rate limiter retombe en mémoire si Redis est indisponible (à proscrire en production).
 - Les quotas de crédits IA sont initialisés mais pas encore consommés (phase 7, module Crédits).
 - Permissions au niveau dossier/document (ACL fines) : modèle prévu, non implémenté (phase 2.5).
@@ -110,6 +121,9 @@ Dépôt : https://github.com/masterzirconAI/DocuMind (branches `main`, `dev`) �
 - **ADR-012** Un découpage n'est jamais appliqué sans validation humaine, sauf si l'organisation fixe `splitting.auto_apply_threshold`. Le lot d'origine est archivé, jamais supprimé ; les enfants réutilisent son OCR.
 - **ADR-013** Toute récupération (recherche, Lina) passe par `visible_documents()` : point unique où brancher les ACL dossier/document. Sans passage pertinent, Lina répond « rien trouvé » sans appeler le modèle.
 - **ADR-014** Colonne vectorielle sans dimension fixe + `embedding_model` par passage : chaque organisation choisit son modèle ; un changement de modèle impose une réindexation.
+- **ADR-015** Signature (consentement d'une personne, eIDAS SES) et certification (cachet de l'organisation via Key Vault) sont deux mécanismes distincts, présentés ensemble dans l'onglet « Signature » de la visionneuse.
+- **ADR-016** Le contexte de service est explicite (en-tête `X-Service-ID` contrôlé : service actif et utilisateur affecté) ; sans en-tête, seul l'espace commun est visible. Les partages publics mémorisent leur service et n'exposent jamais davantage.
+- **ADR-017** Traduction : le texte français sert de clé, l'anglais retombe sur le français si une entrée manque ; changer de langue recharge la page.
 - **ADR-009** Sur Supabase, schéma `smartged` non exposé à PostgREST et rôle `smartged_app` NOBYPASSRLS ; `postgres` réservé aux migrations.
 
 - **ADR-001** Monolithe modulaire FastAPI (pas de microservices prématurés).
@@ -124,4 +138,6 @@ Dépôt : https://github.com/masterzirconAI/DocuMind (branches `main`, `dev`) �
 1. Mise en production : le kit est prêt (`docker-compose.prod.yml`, Caddy HTTPS, `deploy/*.sh`, images GHCR publiées par la CI, workflow « Deploy » SSH, guide `docs/DEPLOYMENT.md`). Reste côté client : activer le login de `smartged_app` sur Supabase, choisir le serveur et le domaine, renseigner SMTP et clé IA.
 2. Calibrer l'IA (classification, extraction, Victor) sur des documents réels.
 3. ACL au niveau dossier / document ; SSO (Entra ID, SAML) et MFA.
-4. Lina et Victor en streaming ; index vectoriel HNSW au-delà de quelques centaines de milliers de passages.
+4. Index vectoriel HNSW au-delà de quelques centaines de milliers de passages.
+5. Agents IA spécialisés (partie 13), gestion de projet IA (partie 14), connecteurs Google Drive / S3 / Azure Blob / SFTP.
+6. Traduction anglaise des écrans d'administration.
