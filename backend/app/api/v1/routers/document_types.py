@@ -25,8 +25,12 @@ from app.services import schema_designer
 router = APIRouter(prefix="/document-types", tags=["Document types & metadata"])
 
 def _out(db: Session, dt: DocumentType) -> DocumentTypeOut:
+    service_id = db.info.get("service_id")
+    scope = Document.service_id.is_(None) if service_id is None else (
+        Document.service_id.is_(None) | (Document.service_id == service_id)
+    )
     count = db.scalar(select(func.count()).select_from(Document).where(
-        Document.document_type_id == dt.id, Document.deleted_at.is_(None))) or 0
+        Document.document_type_id == dt.id, Document.deleted_at.is_(None), scope)) or 0
     return DocumentTypeOut.model_validate(dt).model_copy(update={"document_count": int(count)})
 
 
