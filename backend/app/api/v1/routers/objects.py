@@ -37,7 +37,11 @@ router = APIRouter(tags=["Business objects"])
 
 # ------------------------------------------------------------ object types
 def _type_out(db: Session, t: ObjectType) -> ObjectTypeOut:
-    count = db.scalar(select(func.count()).select_from(BusinessObject).where(BusinessObject.object_type_id == t.id)) or 0
+    from app.security.service_scope import visible_in_service
+
+    count = db.scalar(select(func.count()).select_from(BusinessObject).where(
+        BusinessObject.object_type_id == t.id, visible_in_service(db, BusinessObject)
+    )) or 0
     return ObjectTypeOut.model_validate(t).model_copy(update={"object_count": int(count)})
 
 
