@@ -1,0 +1,201 @@
+{
+  "id": "administration-finance-pme",
+  "version": "1.0.0",
+  "name": "Administration et Finance PME",
+  "description": "Socle transversal pour la gestion administrative et financière d'une PME.",
+  "dependencies": [
+    "ged-generique@^1.0.0"
+  ],
+  "roles": [
+    {
+      "code": "finance_admin",
+      "label": "Administrateur finance"
+    },
+    {
+      "code": "accountant",
+      "label": "Comptable"
+    },
+    {
+      "code": "approver",
+      "label": "Approbateur"
+    },
+    {
+      "code": "finance_reader",
+      "label": "Consultation finance"
+    }
+  ],
+  "groups": [
+    "finance",
+    "management",
+    "administration"
+  ],
+  "document_types": [
+    {
+      "code": "supplier_invoice",
+      "label": "Facture fournisseur",
+      "properties": [
+        "invoice_number",
+        "supplier_ref",
+        "invoice_date",
+        "due_date",
+        "currency",
+        "net_amount",
+        "tax_amount",
+        "gross_amount",
+        "cost_center",
+        "payment_status"
+      ]
+    },
+    {
+      "code": "customer_invoice",
+      "label": "Facture client",
+      "properties": [
+        "invoice_number",
+        "customer_ref",
+        "invoice_date",
+        "due_date",
+        "currency",
+        "gross_amount",
+        "payment_status"
+      ]
+    },
+    {
+      "code": "purchase_order",
+      "label": "Bon de commande",
+      "properties": [
+        "order_number",
+        "supplier_ref",
+        "order_date",
+        "gross_amount",
+        "approval_status"
+      ]
+    },
+    {
+      "code": "expense_report",
+      "label": "Note de frais",
+      "properties": [
+        "employee_ref",
+        "expense_date",
+        "currency",
+        "gross_amount",
+        "cost_center",
+        "approval_status"
+      ]
+    },
+    {
+      "code": "bank_statement",
+      "label": "Relevé bancaire",
+      "properties": [
+        "account_ref",
+        "period_start",
+        "period_end",
+        "currency"
+      ]
+    },
+    {
+      "code": "contract",
+      "label": "Contrat",
+      "properties": [
+        "counterparty_ref",
+        "contract_type",
+        "start_date",
+        "end_date",
+        "renewal_date"
+      ]
+    }
+  ],
+  "object_types": [
+    {
+      "code": "supplier",
+      "label": "Fournisseur",
+      "properties": [
+        "external_code",
+        "legal_name",
+        "vat_number",
+        "country",
+        "payment_terms"
+      ]
+    },
+    {
+      "code": "customer",
+      "label": "Client",
+      "properties": [
+        "external_code",
+        "legal_name",
+        "vat_number",
+        "country"
+      ]
+    },
+    {
+      "code": "cost_center",
+      "label": "Centre de coûts",
+      "properties": [
+        "code",
+        "label",
+        "manager_ref"
+      ]
+    },
+    {
+      "code": "bank_account",
+      "label": "Compte bancaire",
+      "properties": [
+        "iban_masked",
+        "currency",
+        "bank_name"
+      ]
+    },
+    {
+      "code": "employee",
+      "label": "Collaborateur",
+      "properties": [
+        "employee_code",
+        "display_name",
+        "department"
+      ]
+    }
+  ],
+  "value_lists": [
+    "currency",
+    "invoice_status",
+    "payment_status",
+    "approval_status",
+    "expense_category",
+    "contract_type"
+  ],
+  "relations": [
+    "invoice_supplier",
+    "invoice_purchase_order",
+    "expense_employee",
+    "document_cost_center",
+    "contract_counterparty"
+  ],
+  "workflows": [
+    {
+      "code": "supplier_invoice_approval",
+      "trigger": "document.created",
+      "steps": [
+        "completeness_check",
+        "budget_owner_approval",
+        "finance_validation"
+      ]
+    },
+    {
+      "code": "purchase_order_approval",
+      "trigger": "manual",
+      "steps": [
+        "manager_approval",
+        "finance_approval"
+      ]
+    }
+  ],
+  "dashboards": [
+    "finance_overview",
+    "invoice_due_dates",
+    "approval_backlog",
+    "monthly_expenses"
+  ],
+  "security_notes": [
+    "Aucun fournisseur, client, salarié ou document n'est créé.",
+    "Les coordonnées bancaires complètes ne doivent pas être exposées dans les vues par défaut."
+  ]
+}
