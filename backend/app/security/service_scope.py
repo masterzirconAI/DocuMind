@@ -5,7 +5,7 @@ reference resources. Resources owned by other services remain invisible.
 """
 from __future__ import annotations
 
-from sqlalchemy import and_, exists, or_, select
+from sqlalchemy import exists, or_, select
 from sqlalchemy.orm import Session
 
 from app.models import ServiceResourceShare
