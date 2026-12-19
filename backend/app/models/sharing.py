@@ -28,6 +28,7 @@ class ExternalShare(UUIDPk, Timestamps, TenantScoped, Base):
         Index("uq_external_shares_token_hash", "token_hash", unique=True),
         Index("ix_external_shares_created_by_fk", "created_by"),
         Index("ix_external_shares_revoked_by_fk", "revoked_by"),
+        Index("ix_external_shares_service_id", "service_id"),
     )
 
     token_hash: Mapped[str] = mapped_column(String(64), nullable=False)
@@ -45,6 +46,9 @@ class ExternalShare(UUIDPk, Timestamps, TenantScoped, Base):
     revoked_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
     email_status: Mapped[str] = mapped_column(String(20), nullable=False, default="not_configured")  # queued | not_configured
     last_accessed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Service context the share was created in (None = tenant-global): the public portal never shows more.
+    service_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenant_services.id", ondelete="CASCADE"))
     access_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
 

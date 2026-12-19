@@ -164,7 +164,12 @@ def _resolve(token: str, request: Request) -> tuple[uuid.UUID, uuid.UUID, uuid.U
 
 
 def _load(db: Session, request_id: uuid.UUID, signer_id: uuid.UUID) -> tuple[SignatureRequest, SignatureSigner]:
-    return db.get(SignatureRequest, request_id), db.get(SignatureSigner, signer_id)
+    from app.security.service_scope import bind
+
+    req = db.get(SignatureRequest, request_id)
+    doc = db.get(Document, req.document_id)
+    bind(db, doc.service_id if doc else None)  # the signed version is added within the document's service
+    return req, db.get(SignatureSigner, signer_id)
 
 
 @router.get("/public/signatures/{token}")

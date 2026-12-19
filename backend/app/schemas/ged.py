@@ -111,6 +111,7 @@ class DocumentTypeBrief(ORM):
 class DocumentOut(ORM):
     id: uuid.UUID
     title: str
+    service_id: uuid.UUID | None = None
     file_name: str
     original_file_name: str
     mime_type: str

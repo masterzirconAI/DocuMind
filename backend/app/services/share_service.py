@@ -83,6 +83,7 @@ def create(db: Session, *, tenant_id: uuid.UUID, user: User, recipient_email: st
 
     token = secrets.token_urlsafe(32)
     share = ExternalShare(
+        service_id=db.info.get("service_id"),
         tenant_id=tenant_id, token_hash=token_hash(token), created_by=user.id,
         recipient_email=recipient_email.strip().lower(), recipient_name=(recipient_name or "").strip() or None,
         message=(message or "").strip()[:4000] or None, mode=mode, document_ids=[str(i) for i in ids],
@@ -148,8 +149,12 @@ def unlock(share: ExternalShare, password: str) -> str:
 
 def documents_query(db: Session, share: ExternalShare, *, q: str | None = None,
                     document_type_id: uuid.UUID | None = None):  # type: ignore[no-untyped-def]
+    from app.security.service_scope import bind, documents_in_scope
+
+    bind(db, share.service_id)
     stmt = select(Document).where(Document.tenant_id == share.tenant_id, Document.deleted_at.is_(None),
-                                  Document.status.notin_([DocumentStatus.rejected]))
+                                  Document.status.notin_([DocumentStatus.rejected]),
+                                  documents_in_scope(share.service_id))
     if share.mode == "documents":
         stmt = stmt.where(Document.id.in_([uuid.UUID(i) for i in share.document_ids]))
     else:

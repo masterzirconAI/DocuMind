@@ -775,6 +775,9 @@ def purge_expired_trash(now: datetime | None = None) -> dict[str, int]:
                                                      Document.deleted_at < limit, Document.legal_hold.is_(False)).limit(500)).all()
             for doc in docs:
                 provider = doc.storage_provider
+                from app.security.service_scope import bind
+
+                bind(db, doc.service_id)  # purge() resolves the document within its own service
                 keys = purge(db, tenant.id, doc.id)
                 to_delete += [(provider, k) for k in keys]
                 audit_service.record(db, action="document.purged_automatically", tenant_id=tenant.id,

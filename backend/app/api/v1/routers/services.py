@@ -66,6 +66,20 @@ def _out(db: Session, service: TenantService) -> dict:
     }
 
 
+@router.get("/mine")
+def my_services(p: Principal = Depends(require("document:read")), db: Session = Depends(get_db)) -> list[dict]:
+    """Active services the current user is assigned to — feeds the service selector of every member."""
+    rows = db.scalars(
+        select(TenantService)
+        .join(TenantServiceMember, (TenantServiceMember.service_id == TenantService.id)
+              & (TenantServiceMember.tenant_id == TenantService.tenant_id))
+        .where(TenantService.tenant_id == p.tenant_id, TenantService.is_active.is_(True),
+               TenantServiceMember.user_id == p.user.id)
+        .order_by(TenantService.name)
+    ).all()
+    return [{"id": str(s.id), "code": s.code, "name": s.name, "description": s.description} for s in rows]
+
+
 @router.get("")
 def list_services(
     p: Principal = Depends(require("service:read")),
