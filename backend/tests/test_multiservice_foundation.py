@@ -122,6 +122,16 @@ def test_socle_installation_is_idempotent_and_does_not_create_business_data(clie
     )
     assert service.status_code == 201, service.text
     service_id = service.json()["id"]
+    from app.security.crypto import decode_access_token
+
+    user_id = decode_access_token(token).user_id
+    assigned = client.put(
+        f"/api/v1/services/{service_id}/members",
+        headers=_auth(token),
+        json={"user_ids": [str(user_id)]},
+    )
+    assert assigned.status_code == 200, assigned.text
+    scoped_headers = {**_auth(token), "X-Service-ID": service_id}
 
     preview = client.post(
         f"/api/v1/services/{service_id}/socles/ged-generique/preview",
@@ -145,3 +155,19 @@ def test_socle_installation_is_idempotent_and_does_not_create_business_data(clie
     )
     assert repeated.status_code == 200, repeated.text
     assert repeated.json()["idempotent"] is True
+
+    document_types = client.get("/api/v1/document-types", headers=scoped_headers)
+    assert document_types.status_code == 200, document_types.text
+    correspondence = next(item for item in document_types.json() if item["code"] == "correspondence")
+    assert correspondence["is_active"] is True
+    assert {field["technical_name"] for field in correspondence["fields"]} == {
+        "reference", "direction", "sender", "recipient", "document_date", "confidentiality"
+    }
+
+    object_types = client.get("/api/v1/object-types", headers=scoped_headers)
+    assert object_types.status_code == 200, object_types.text
+    party = next(item for item in object_types.json() if item["code"] == "party")
+    assert party["is_active"] is True
+    assert {field["technical_name"] for field in party["fields"]} == {
+        "party_code", "display_name", "party_type", "country"
+    }
