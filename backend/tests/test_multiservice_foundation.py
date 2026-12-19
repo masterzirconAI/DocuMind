@@ -81,9 +81,7 @@ def test_business_foundation_manifests_are_valid_and_namespaced():
 
 
 def test_service_context_is_required_to_see_service_scoped_folders(client, root_token):
-    from sqlalchemy import text
-
-    from app.database.session import get_engine
+    from app.security.crypto import decode_access_token
 
     tenant = client.post("/api/v1/platform/tenants", headers=_auth(root_token), json={
         "name": "Scoped Tenant", "slug": "scoped-tenant", "plan_code": "business",
@@ -91,11 +89,7 @@ def test_service_context_is_required_to_see_service_scoped_folders(client, root_
         "admin_password": "Str0ngPassword!"})
     assert tenant.status_code == 201, tenant.text
     token = _login(client, "admin@scoped-tenant.example.com")
-    with get_engine().connect() as connection:
-        user_id = connection.execute(text(
-            "SELECT ut.user_id FROM user_tenants ut JOIN users u ON u.id = ut.user_id "
-            "WHERE ut.tenant_id = :tenant_id AND u.email = :email"
-        ), {"tenant_id": tenant.json()["id"], "email": "admin@scoped-tenant.example.com"}).scalar_one()
+    user_id = decode_access_token(token).user_id
 
     service = client.post("/api/v1/services", headers=_auth(token),
                           json={"code": "OPERATIONS", "name": "Operations"})
