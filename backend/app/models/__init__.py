@@ -12,8 +12,8 @@ from app.models.ai import (
 )
 from app.models.audit import AuditLog, Notification
 from app.models.automation import EventRule, EventRuleRun
-from app.models.certification import DocumentCertification
 from app.models.catalog import InstallationStatus, SocleInstallation, SocleInstallationItem
+from app.models.certification import DocumentCertification
 from app.models.commerce import BillingEntry, Invoice, LicenceRequest, ModulePrice
 from app.models.ged import (
     Document,
@@ -48,8 +48,8 @@ from app.models.identity import (
 )
 from app.models.integrations import ApiKey, Connector, ConnectorItem, WebhookDelivery, WebhookEndpoint
 from app.models.knowledge import DocumentChunk, LinaConversation, LinaMessage
-from app.models.organization import ServiceResourceShare, TenantService, TenantServiceMember
 from app.models.objects import BusinessObject, DocumentObjectLink, ObjectStatus, ObjectType
+from app.models.organization import ServiceResourceShare, TenantService, TenantServiceMember
 from app.models.reporting import Report  # noqa: E402
 from app.models.sharing import ExternalShare, ExternalShareAccess
 from app.models.signature import SignatureRequest, SignatureSigner
