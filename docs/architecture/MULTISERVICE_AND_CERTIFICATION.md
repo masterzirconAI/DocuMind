@@ -21,7 +21,10 @@ Les documents, dossiers, types, objets métier et workflows doivent pouvoir êtr
 
 ## Compatibilité des tenants existants
 
-- service_id nullable pour les ressources migrées; NULL signifie tenant-global et conserve le comportement actuel.
+- `service_id` nullable pour les ressources migrées; NULL signifie tenant-global et conserve le comportement actuel.
+- Première tranche implémentée en migration 0026 : dossiers et documents. Le contexte est sélectionné explicitement avec l'en-tête HTTP `X-Service-ID`, validé contre le tenant actif et l'affectation de l'utilisateur.
+- Sans `X-Service-ID`, seules les ressources tenant-globales (`service_id IS NULL`) sont exposées. Avec un service actif, les ressources globales et celles de ce service sont visibles; les ressources des autres services sont exclues.
+- Les types documentaires, objets métier, métadonnées, référentiels, workflows, exports et workers nécessitent encore l'extension de ce contrôle avant de considérer le cloisonnement multiservices comme complet.
 - Pas de backfill automatique vers un service.
 - Les utilisateurs sans affectation service conservent les droits tenant existants tant que l'administrateur n'a pas activé explicitement le mode de cloisonnement des services.
 - L'activation du cloisonnement est une action administrative distincte, confirmée et auditée.
