@@ -10,3 +10,5 @@ dump.rdb
 
 # production secrets
 .env.prod
+frontend/test-results/
+frontend/playwright-report/

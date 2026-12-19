@@ -440,4 +440,8 @@ export const en: Record<string, string> = {
   "0 résultat": "0 results",
   "{from}–{to} sur {total}": "{from}–{to} of {total}",
   "{n} élément(s) demandent votre attention": "{n} item(s) need your attention",
+  "Menu": "Menu",
+  "Ouvrir le menu": "Open menu",
+  "Fermer le menu": "Close menu",
+  "extrait par": "checked out by",
 };

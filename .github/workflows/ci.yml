@@ -60,8 +60,73 @@ jobs:
         continue-on-error: true
         run: npm audit --omit=dev --audit-level=high
 
+  e2e:
+    # Full stack in the runner: PostgreSQL + Redis services, API (Celery eager), production build served by vite preview.
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env: { POSTGRES_USER: documind, POSTGRES_PASSWORD: documind, POSTGRES_DB: documind_e2e }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U documind" --health-interval 5s --health-retries 10
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+    env:
+      DOCUMIND_DATABASE_URL: postgresql+psycopg://documind_app:documind_app@localhost:5432/documind_e2e
+      DOCUMIND_ENVIRONMENT: dev
+      DOCUMIND_SECRET_KEY: ci-e2e-only-secret-key-not-for-production-0123456789
+      DOCUMIND_SECURE_COOKIES: "false"
+      DOCUMIND_CELERY_EAGER: "true"
+      DOCUMIND_STORAGE_LOCAL_ROOT: /tmp/documind-storage
+      DOCUMIND_CORS_ORIGINS: http://localhost:4173
+      DOCUMIND_PUBLIC_APP_URL: http://localhost:4173
+      DOCUMIND_BOOTSTRAP_ADMIN_EMAIL: platform@e2e.example.com
+      DOCUMIND_BOOTSTRAP_ADMIN_PASSWORD: E2e-Platform-Pass-2026!
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare a non-superuser application role
+        env: { PGPASSWORD: documind }
+        run: |
+          psql -h localhost -U documind -d documind_e2e -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE documind_app LOGIN PASSWORD 'documind_app' NOSUPERUSER NOBYPASSRLS;
+          ALTER DATABASE documind_e2e OWNER TO documind_app;
+          CREATE SCHEMA extensions AUTHORIZATION documind_app;
+          CREATE EXTENSION vector WITH SCHEMA extensions;
+          SQL
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-fra poppler-utils fonts-dejavu-core
+      - name: Start the API
+        working-directory: backend
+        run: |
+          pip install -r requirements.txt
+          alembic upgrade head
+          nohup uvicorn app.main:app --port 8000 > /tmp/api.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://localhost:8000/api/v1/health >/dev/null && break; sleep 1; done
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - name: Build and serve the web app
+        working-directory: frontend
+        run: |
+          npm ci
+          npx vite build
+          nohup npx vite preview --port 4173 --strictPort > /tmp/web.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://localhost:4173/login >/dev/null && break; sleep 1; done
+      - name: Playwright
+        working-directory: frontend
+        run: |
+          npx playwright install --with-deps chromium
+          npx playwright test
+      - name: Logs on failure
+        if: failure()
+        run: tail -n 200 /tmp/api.log /tmp/web.log
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: playwright-report, path: frontend/playwright-report, retention-days: 7 }
+
   images:
-    needs: [backend, frontend]
+    needs: [backend, frontend, e2e]
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions: { contents: read, packages: write }

@@ -117,7 +117,7 @@ export default function DocumentViewerPage() {
     }, t("Document mis à jour"));
 
   return (
-    <div className="-my-2 flex h-[calc(100vh-7rem)] flex-col">
+    <div className="-my-2 flex min-h-[calc(100vh-7rem)] flex-col md:h-[calc(100vh-7rem)]">
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <Button variant="ghost" size="icon" onClick={() => navigate(-1)} aria-label={t("Retour")}><ArrowLeft /></Button>
         <div className="min-w-0 flex-1">
@@ -135,10 +135,10 @@ export default function DocumentViewerPage() {
           </div>
           <p className="mt-0.5 text-xs text-muted-foreground">
             {doc.original_file_name} · v{doc.current_version}
-            {doc.checked_out_by && <span className="text-warning"> · extrait par {doc.checked_out_by_name}</span>}
+            {doc.checked_out_by && <span className="text-warning"> · {t("extrait par")} {doc.checked_out_by_name}</span>}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           {can("ai_assistant:read") && !doc.deleted_at && (
             <Button variant="outline" size="sm" onClick={() => navigate(`/lina?document=${doc.id}`)}>
               <Bot /> {t("Demander à Lina")}

@@ -41,7 +41,7 @@ export function ServiceSwitcher() {
                               current ? "border-primary/40 bg-primary/5 text-primary" : "text-muted-foreground")}
                 aria-label={t("Service actif")} data-testid="service-switcher">
           {current ? <Building2 className="size-3.5 shrink-0" /> : <Globe2 className="size-3.5 shrink-0" />}
-          <span className="truncate">{current ? current.name : t("Tous les services")}</span>
+          <span className="hidden truncate sm:inline">{current ? current.name : t("Tous les services")}</span>
           <ChevronDown className="size-3 shrink-0" />
         </button>
       </DropdownTrigger>

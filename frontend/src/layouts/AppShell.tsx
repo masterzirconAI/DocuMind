@@ -1,6 +1,9 @@
-import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  Menu,
+  X,
   Blocks,
   Bot,
   Boxes,
@@ -133,6 +136,9 @@ function NavEntry({ item }: { item: NavItem }) {
 }
 
 export function AppShell() {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const routeLocation = useLocation();
+  useEffect(() => { setMenuOpen(false); }, [routeLocation.pathname]);
   const session = useSessionStore((s) => s.session)!;
   const setSession = useSessionStore((s) => s.setSession);
   const { theme, setTheme } = useUiStore();
@@ -164,9 +170,8 @@ export function AppShell() {
     }
   };
 
-  return (
-    <div className="flex h-full">
-      <aside className="hidden w-64 shrink-0 flex-col bg-sidebar text-sidebar-foreground md:flex">
+  const sidebar = (
+    <>
         <Link to="/" className="flex h-14 items-center gap-2.5 px-5">
           <Logo />
         </Link>
@@ -231,18 +236,38 @@ export function AppShell() {
         <div className="border-t border-white/10 px-3 py-3">
           <NavEntry item={{ to: "/settings", label: t("Paramètres"), icon: Settings }} />
         </div>
-      </aside>
+    </>
+  );
+
+  return (
+    <div className="flex h-full">
+      <aside className="hidden w-64 shrink-0 flex-col bg-sidebar text-sidebar-foreground md:flex">{sidebar}</aside>
+      {menuOpen && (
+        <div className="fixed inset-0 z-50 flex md:hidden" role="dialog" aria-modal="true" aria-label={t("Menu")}>
+          <button className="absolute inset-0 bg-black/50" aria-label={t("Fermer le menu")} onClick={() => setMenuOpen(false)} />
+          <aside className="relative flex w-72 max-w-[85%] flex-col bg-sidebar text-sidebar-foreground shadow-2xl" data-testid="mobile-nav">
+            <button className="absolute right-2 top-3 rounded-md p-2 text-sidebar-muted hover:text-white" aria-label={t("Fermer le menu")} onClick={() => setMenuOpen(false)}>
+              <X className="size-4" />
+            </button>
+            {sidebar}
+          </aside>
+        </div>
+      )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 shrink-0 items-center gap-4 border-b bg-card px-4 md:px-6">
-          {session.tenant ? <GlobalSearch /> : <div className="flex-1" />}
-          <div className="ml-auto flex items-center gap-1">
+        <header className="flex h-14 shrink-0 items-center gap-2 border-b bg-card px-2 sm:gap-4 sm:px-4 md:px-6">
+          <button className="rounded-md p-2 text-muted-foreground hover:bg-muted md:hidden" aria-label={t("Ouvrir le menu")}
+                  data-testid="mobile-menu" onClick={() => setMenuOpen(true)}>
+            <Menu className="size-5" />
+          </button>
+          {session.tenant ? <div className="min-w-0 flex-1"><GlobalSearch /></div> : <div className="flex-1" />}
+          <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1">
             {session.tenant && <ServiceSwitcher />}
             <LanguageSwitch className="hidden sm:flex" />
-            {session.tenant && hasModule("support") && <SupportButton />}
+            {session.tenant && hasModule("support") && <span className="hidden sm:contents"><SupportButton /></span>}
             {session.tenant && <NotificationBell />}
             <button
-              className="rounded-md p-2 text-muted-foreground hover:bg-muted"
+              className="hidden rounded-md p-2 text-muted-foreground hover:bg-muted sm:inline-flex"
               aria-label={t("Changer de thème")}
               onClick={() => setTheme(theme === "light" ? "dark" : theme === "dark" ? "system" : "light")}
               title={`Thème : ${theme}`}
