@@ -44,3 +44,21 @@ class TenantServiceMember(UUIDPk, Timestamps, TenantScoped, Base):
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), nullable=False
     )
+
+
+class ServiceResourceShare(UUIDPk, Timestamps, TenantScoped, Base):
+    """Explicit cross-service visibility for selected reference/schema resources."""
+
+    __tablename__ = "service_resource_shares"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "service_id", "resource_kind", "resource_id",
+                         name="uq_service_resource_shares_target_resource"),
+        ForeignKeyConstraint(["tenant_id", "service_id"],
+                             ["tenant_services.tenant_id", "tenant_services.id"], ondelete="CASCADE"),
+        Index("ix_service_resource_shares_resource", "tenant_id", "resource_kind", "resource_id"),
+    )
+
+    service_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    resource_kind: Mapped[str] = mapped_column(String(40), nullable=False)
+    resource_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
