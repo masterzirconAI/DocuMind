@@ -48,7 +48,7 @@ from app.models.identity import (
 )
 from app.models.integrations import ApiKey, Connector, ConnectorItem, WebhookDelivery, WebhookEndpoint
 from app.models.knowledge import DocumentChunk, LinaConversation, LinaMessage
-from app.models.organization import TenantService, TenantServiceMember
+from app.models.organization import ServiceResourceShare, TenantService, TenantServiceMember
 from app.models.objects import BusinessObject, DocumentObjectLink, ObjectStatus, ObjectType
 from app.models.reporting import Report  # noqa: E402
 from app.models.sharing import ExternalShare, ExternalShareAccess
@@ -75,7 +75,7 @@ from app.models.workflow import (
 )
 
 __all__ = [
-    "SignatureRequest", "SignatureSigner", "TenantService", "TenantServiceMember", "DocumentCertification",
+    "SignatureRequest", "SignatureSigner", "TenantService", "TenantServiceMember", "ServiceResourceShare", "DocumentCertification",
     "InstallationStatus", "SocleInstallation", "SocleInstallationItem",
     "Invoice",
     "ActionToken",
