@@ -89,10 +89,12 @@ def document_counts(db: Session, object_ids: list[uuid.UUID]) -> dict[uuid.UUID,
     scope = Document.service_id.is_(None) if service_id is None else or_(
         Document.service_id.is_(None), Document.service_id == service_id
     )
+    from app.security.doc_access import condition
+
     rows = db.execute(
         select(DocumentObjectLink.object_id, func.count(func.distinct(DocumentObjectLink.document_id)))
         .join(Document, Document.id == DocumentObjectLink.document_id)
-        .where(DocumentObjectLink.object_id.in_(object_ids), Document.deleted_at.is_(None), scope)
+        .where(DocumentObjectLink.object_id.in_(object_ids), Document.deleted_at.is_(None), scope, condition(db))
         .group_by(DocumentObjectLink.object_id)
     ).all()
     return {oid: int(c) for oid, c in rows}
@@ -154,6 +156,7 @@ def link(db: Session, tenant_id: uuid.UUID, document_id: uuid.UUID, object_id: u
 
 
 def unlink(db: Session, tenant_id: uuid.UUID, document_id: uuid.UUID, link_id: uuid.UUID) -> None:
+    get_owned(db, Document, tenant_id, document_id, label="Document")
     row = db.scalar(select(DocumentObjectLink).where(DocumentObjectLink.id == link_id,
                                                      DocumentObjectLink.document_id == document_id,
                                                      DocumentObjectLink.tenant_id == tenant_id))
