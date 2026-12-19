@@ -17,7 +17,8 @@ class DocumentCertification(UUIDPk, Timestamps, TenantScoped, Base):
     __table_args__ = (
         UniqueConstraint("verification_id", name="uq_document_certifications_verification_id"),
         Index("ix_document_certifications_document_version", "tenant_id", "document_id", "version_number"),
-        Index("ix_document_certifications_status", "tenant_id", "status"),\n        ForeignKeyConstraint(["tenant_id", "document_id"], ["documents.tenant_id", "documents.id"], ondelete="RESTRICT"),
+        Index("ix_document_certifications_status", "tenant_id", "status"),
+        ForeignKeyConstraint(["tenant_id", "document_id"], ["documents.tenant_id", "documents.id"], ondelete="RESTRICT"),
     )
 
     document_id: Mapped[uuid.UUID] = mapped_column(
