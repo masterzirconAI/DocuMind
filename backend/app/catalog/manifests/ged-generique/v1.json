@@ -1,0 +1,149 @@
+{
+  "id": "ged-generique",
+  "version": "1.0.0",
+  "name": "GED générique",
+  "description": "Socle minimal de gestion documentaire transversale.",
+  "dependencies": [],
+  "roles": [
+    {
+      "code": "ged_admin",
+      "label": "Administrateur GED"
+    },
+    {
+      "code": "document_manager",
+      "label": "Gestionnaire documentaire"
+    },
+    {
+      "code": "document_contributor",
+      "label": "Contributeur"
+    },
+    {
+      "code": "document_reader",
+      "label": "Lecteur"
+    }
+  ],
+  "groups": [
+    "ged_administrators",
+    "document_managers",
+    "contributors",
+    "readers"
+  ],
+  "document_types": [
+    {
+      "code": "correspondence",
+      "label": "Courrier",
+      "properties": [
+        "reference",
+        "direction",
+        "sender",
+        "recipient",
+        "document_date",
+        "confidentiality"
+      ]
+    },
+    {
+      "code": "general_document",
+      "label": "Document général",
+      "properties": [
+        "reference",
+        "category",
+        "document_date",
+        "owner_ref",
+        "confidentiality"
+      ]
+    },
+    {
+      "code": "contract",
+      "label": "Contrat",
+      "properties": [
+        "reference",
+        "counterparty_ref",
+        "start_date",
+        "end_date",
+        "renewal_date"
+      ]
+    },
+    {
+      "code": "meeting_minutes",
+      "label": "Compte rendu",
+      "properties": [
+        "meeting_date",
+        "participants",
+        "subject",
+        "action_status"
+      ]
+    }
+  ],
+  "object_types": [
+    {
+      "code": "party",
+      "label": "Tiers",
+      "properties": [
+        "party_code",
+        "display_name",
+        "party_type",
+        "country"
+      ]
+    },
+    {
+      "code": "project",
+      "label": "Projet",
+      "properties": [
+        "project_code",
+        "name",
+        "manager_ref",
+        "status"
+      ]
+    },
+    {
+      "code": "department",
+      "label": "Département",
+      "properties": [
+        "department_code",
+        "label",
+        "manager_ref"
+      ]
+    }
+  ],
+  "value_lists": [
+    "document_category",
+    "confidentiality",
+    "correspondence_direction",
+    "document_status",
+    "party_type"
+  ],
+  "relations": [
+    "document_party",
+    "document_project",
+    "document_department",
+    "document_parent"
+  ],
+  "workflows": [
+    {
+      "code": "document_validation",
+      "trigger": "manual",
+      "steps": [
+        "owner_review",
+        "manager_approval"
+      ]
+    },
+    {
+      "code": "contract_review",
+      "trigger": "manual",
+      "steps": [
+        "legal_review",
+        "business_approval"
+      ]
+    }
+  ],
+  "dashboards": [
+    "document_activity",
+    "documents_to_validate",
+    "contracts_expiring",
+    "records_by_category"
+  ],
+  "security_notes": [
+    "Les permissions par défaut doivent suivre le moindre privilège.",
+    "Aucune donnée métier n'est créée à l'installation."
+  ]
+}
