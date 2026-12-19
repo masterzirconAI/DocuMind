@@ -154,8 +154,8 @@ def certify_document(db: Session, doc: Document) -> DocumentCertification:
     certified = _certified_pdf(original, verification_url)
     certified_hash = hashlib.sha256(certified).hexdigest()
     output_path = f"certifications/{doc.tenant_id}/{doc.id}/v{doc.current_version}/{verification_id}.pdf"
-    with get_storage(doc.storage_provider) as_dummy if False else _storage_context(doc.storage_provider) as storage:
-        storage.put(output_path, io.BytesIO(certified), content_type="application/pdf")
+    storage = get_storage(doc.storage_provider)
+    storage.put(output_path, io.BytesIO(certified), content_type="application/pdf")
 
     row = DocumentCertification(
         tenant_id=doc.tenant_id, document_id=doc.id, version_number=doc.current_version,
