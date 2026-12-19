@@ -26,16 +26,22 @@ def validate_fields(db: Session, tenant_id: uuid.UUID, fields: Sequence) -> None
             from app.models import DocumentType
 
             dcode = f.validation_rules["document_type_code"]
+            from app.security.service_scope import visible_in_service
+
             if db.scalar(select(DocumentType.id).where(DocumentType.tenant_id == tenant_id,
-                                                       DocumentType.code == dcode)) is None:
+                                                       DocumentType.code == dcode,
+                                                       visible_in_service(db, DocumentType))) is None:
                 raise ValidationFailed(f"{f.display_name}: unknown document type '{dcode}'")
         if f.data_type == MetadataDataType.reference:
             code = (f.validation_rules or {}).get("object_type_code")
             if code:
                 from sqlalchemy import select
 
+                from app.security.service_scope import visible_in_service
+
                 if db.scalar(select(ObjectType.id).where(ObjectType.tenant_id == tenant_id,
-                                                         ObjectType.code == code)) is None:
+                                                         ObjectType.code == code,
+                                                         visible_in_service(db, ObjectType))) is None:
                     raise ValidationFailed(f"{f.display_name}: unknown object type '{code}'")
 
 
