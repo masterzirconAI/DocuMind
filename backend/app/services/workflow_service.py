@@ -25,6 +25,7 @@ from app.models import (
     MetadataDefinition,
     Role,
     TaskStatus,
+    TenantServiceMember,
     User,
     UserRole,
     UserTenant,
@@ -51,8 +52,16 @@ def _check_assignee(db: Session, tenant_id: uuid.UUID, a: Any, label: str) -> di
     except ValueError as exc:
         raise ValidationFailed(f"{label}: invalid id", code="invalid_workflow") from exc
     if a["kind"] == "user":
-        if not db.scalar(select(UserTenant.id).where(UserTenant.tenant_id == tenant_id, UserTenant.user_id == obj_id)):
-            raise ValidationFailed(f"{label}: user is not a member of this organisation", code="invalid_workflow")
+        if not db.scalar(select(UserTenant.id).where(UserTenant.tenant_id == tenant_id,
+                                                     UserTenant.user_id == obj_id,
+                                                     UserTenant.status == MembershipStatus.active)):
+            raise ValidationFailed(f"{label}: user is not an active member of this organisation", code="invalid_workflow")
+        service_id = db.info.get("service_id")
+        if service_id is not None and not db.scalar(select(TenantServiceMember.id).where(
+            TenantServiceMember.tenant_id == tenant_id, TenantServiceMember.service_id == service_id,
+            TenantServiceMember.user_id == obj_id,
+        )):
+            raise ValidationFailed(f"{label}: user is not assigned to the active service", code="invalid_workflow")
     else:
         get_owned(db, Role if a["kind"] == "role" else Group, tenant_id, obj_id, label=label)
     return {"kind": a["kind"], "id": str(obj_id)}
@@ -115,6 +124,10 @@ def resolve_assignees(db: Session, tenant_id: uuid.UUID, a: dict[str, Any]) -> l
     obj_id = uuid.UUID(str(a["id"]))
     active = select(UserTenant.user_id).where(UserTenant.tenant_id == tenant_id,
                                               UserTenant.status == MembershipStatus.active)
+    service_id = db.info.get("service_id")
+    if service_id is not None:
+        active = active.where(UserTenant.user_id.in_(select(TenantServiceMember.user_id).where(
+            TenantServiceMember.tenant_id == tenant_id, TenantServiceMember.service_id == service_id)))
     if a["kind"] == "user":
         stmt = select(User.id).where(User.id == obj_id)
     elif a["kind"] == "role":
@@ -334,6 +347,7 @@ def sweep(now: datetime | None = None) -> dict[str, int]:
                           .where(WorkflowTask.status == TaskStatus.pending, WorkflowTask.due_at.is_not(None),
                                  WorkflowInstance.status == InstanceStatus.running)).all()
         for task, inst, doc in rows:
+            db.info["service_id"] = doc.service_id
             step = inst.steps[task.step_index]
             before = step.get("remind_before_hours")
             if before and task.reminded_at is None and now >= task.due_at - timedelta(hours=before) and now < task.due_at:
