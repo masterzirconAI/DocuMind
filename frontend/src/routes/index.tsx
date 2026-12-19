@@ -15,6 +15,7 @@ const TasksPage = lazy(() => import("@/pages/TasksPage"));
 const WorkflowsPage = lazy(() => import("@/pages/WorkflowsPage"));
 const SharesPage = lazy(() => import("@/pages/SharesPage"));
 const SharedPortalPage = lazy(() => import("@/pages/SharedPortalPage"));
+const VerifyCertificatePage = lazy(() => import("@/pages/VerifyCertificatePage"));
 const ValidationPage = lazy(() => import("@/pages/ValidationPage"));
 const ProcessingPage = lazy(() => import("@/pages/ProcessingPage"));
 const TrashPage = lazy(() => import("@/pages/TrashPage"));
@@ -90,6 +91,7 @@ export const router = createBrowserRouter([
   { path: "/login", element: <LoginPage /> },
   { path: "/s/:token", element: s(<SharedPortalPage />) },
   { path: "/sign/:token", element: s(<SignPage />) },
+  { path: "/verify/:verificationId", element: s(<VerifyCertificatePage />) },
   { path: "/invitation/:token", element: s(<SetPasswordPage purpose="invite" />) },
   { path: "/reset-password/:token", element: s(<SetPasswordPage purpose="reset" />) },
   {
