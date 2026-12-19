@@ -1,0 +1,173 @@
+{
+  "id": "cabinet-comptable",
+  "version": "1.0.0",
+  "name": "Cabinet comptable",
+  "description": "Organisation documentaire et référentiels de production d'un cabinet comptable.",
+  "dependencies": [
+    "ged-generique@^1.0.0",
+    "administration-finance-pme@^1.0.0"
+  ],
+  "roles": [
+    {
+      "code": "practice_admin",
+      "label": "Administrateur cabinet"
+    },
+    {
+      "code": "engagement_manager",
+      "label": "Responsable de dossier"
+    },
+    {
+      "code": "accountant",
+      "label": "Collaborateur comptable"
+    },
+    {
+      "code": "reviewer",
+      "label": "Réviseur"
+    },
+    {
+      "code": "client_portal_user",
+      "label": "Utilisateur portail client"
+    }
+  ],
+  "groups": [
+    "production",
+    "review",
+    "tax",
+    "payroll",
+    "client_access"
+  ],
+  "document_types": [
+    {
+      "code": "accounting_document",
+      "label": "Pièce comptable",
+      "properties": [
+        "client_ref",
+        "fiscal_year",
+        "period",
+        "journal_code",
+        "account_number",
+        "entry_date"
+      ]
+    },
+    {
+      "code": "tax_return",
+      "label": "Déclaration fiscale",
+      "properties": [
+        "client_ref",
+        "fiscal_year",
+        "tax_type",
+        "filing_deadline",
+        "filing_status"
+      ]
+    },
+    {
+      "code": "payroll_file",
+      "label": "Fichier de paie",
+      "properties": [
+        "client_ref",
+        "period",
+        "employee_count",
+        "confidentiality_level"
+      ]
+    },
+    {
+      "code": "engagement_letter",
+      "label": "Lettre de mission",
+      "properties": [
+        "client_ref",
+        "engagement_type",
+        "start_date",
+        "end_date",
+        "signing_status"
+      ]
+    },
+    {
+      "code": "closing_package",
+      "label": "Dossier de clôture",
+      "properties": [
+        "client_ref",
+        "fiscal_year",
+        "closing_date",
+        "review_status"
+      ]
+    }
+  ],
+  "object_types": [
+    {
+      "code": "accounting_client",
+      "label": "Client du cabinet",
+      "properties": [
+        "client_code",
+        "legal_name",
+        "vat_number",
+        "fiscal_year_end",
+        "engagement_manager_ref"
+      ]
+    },
+    {
+      "code": "accounting_period",
+      "label": "Période comptable",
+      "properties": [
+        "client_ref",
+        "period_code",
+        "start_date",
+        "end_date",
+        "status"
+      ]
+    },
+    {
+      "code": "engagement",
+      "label": "Mission",
+      "properties": [
+        "client_ref",
+        "engagement_type",
+        "manager_ref",
+        "status"
+      ]
+    }
+  ],
+  "value_lists": [
+    "fiscal_year",
+    "accounting_period",
+    "journal_code",
+    "tax_type",
+    "filing_status",
+    "review_status",
+    "engagement_type"
+  ],
+  "relations": [
+    "document_client",
+    "document_period",
+    "document_engagement"
+  ],
+  "workflows": [
+    {
+      "code": "accounting_review",
+      "trigger": "manual",
+      "steps": [
+        "preparation",
+        "review",
+        "partner_approval"
+      ]
+    },
+    {
+      "code": "tax_filing",
+      "trigger": "manual",
+      "steps": [
+        "pre_filing_check",
+        "manager_validation",
+        "filing_confirmation"
+      ]
+    }
+  ],
+  "dashboards": [
+    "client_portfolio",
+    "production_progress",
+    "filing_deadlines",
+    "review_queue"
+  ],
+  "security_notes": [
+    "Les données de paie et fiscales sont sensibles.",
+    "Aucun client réel ni document n'est créé."
+  ]
+}
