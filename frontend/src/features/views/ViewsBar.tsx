@@ -1,6 +1,7 @@
+import { AudiencePicker, type Audience } from "@/features/AudiencePicker";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Bookmark, BookmarkPlus, Check, MoreHorizontal, Pencil, Save, Star, StarOff, Trash2, User, Users } from "lucide-react";
+import { Bookmark, BookmarkPlus, Check, MoreHorizontal, Pencil, Save, Star, StarOff, Trash2, User, Users, Share2 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/api/client";
 import { useViews } from "@/hooks/queries";
@@ -17,7 +18,7 @@ interface Props {
   onApply: (view: DocumentView | null) => void;
 }
 
-type Editor = { id?: string; name: string; description: string; scope: "tenant" | "personal"; is_default: boolean; filters: DocumentFilters };
+type Editor = { id?: string; name: string; description: string; scope: "tenant" | "personal"; is_default: boolean; filters: DocumentFilters; audience: Audience[] };
 
 /** Saved views: shared views configured by tenant admins + the user's personal views. */
 export function ViewsBar({ activeViewId, current, onApply }: Props) {
@@ -52,11 +53,11 @@ export function ViewsBar({ activeViewId, current, onApply }: Props) {
 
   const save = async () => {
     if (!editor) return;
-    const body = { name: editor.name, description: editor.description || null, scope: editor.scope, is_default: editor.is_default, filters: editor.filters };
+    const body = { name: editor.name, description: editor.description || null, scope: editor.scope, is_default: editor.is_default, filters: editor.filters, audience: editor.audience.length ? editor.audience : null };
     let saved: DocumentView | null = null;
     const ok = await run(async () => {
       saved = await api<DocumentView>(editor.id ? `/document-views/${editor.id}` : "/document-views", { method: editor.id ? "PUT" : "POST", body });
-    }, editor.scope === "tenant" ? "Vue partagée avec l'organisation" : "Vue personnelle enregistrée");
+    }, editor.scope === "tenant" ? (editor.audience.length ? "Vue partagée avec les destinataires choisis" : "Vue partagée avec l'organisation") : editor.audience.length ? "Filtre partagé avec vos collègues" : "Vue personnelle enregistrée");
     if (ok) {
       setEditor(null);
       if (saved) onApply(saved);
@@ -77,7 +78,7 @@ export function ViewsBar({ activeViewId, current, onApply }: Props) {
       )}
       title={v.description ?? undefined}
     >
-      {v.scope === "tenant" ? <Users className="size-3" /> : <User className="size-3" />}
+      {v.scope === "tenant" ? <Users className="size-3" /> : v.shared_with_me ? <Share2 className="size-3" /> : <User className="size-3" />}
       {v.name}
       {data?.default_view_id === v.id && <Star className="size-3 fill-current" aria-label="Vue par défaut" />}
     </button>
@@ -103,7 +104,7 @@ export function ViewsBar({ activeViewId, current, onApply }: Props) {
         </Button>
       )}
       <Button size="sm" variant="ghost" className="h-7"
-              onClick={() => setEditor({ name: "", description: "", scope: "personal", is_default: false, filters: current })}>
+              onClick={() => setEditor({ name: "", description: "", scope: "personal", is_default: false, filters: current, audience: [] })}>
         <BookmarkPlus /> Enregistrer la vue
       </Button>
 
@@ -129,7 +130,7 @@ export function ViewsBar({ activeViewId, current, onApply }: Props) {
             <>
               <DropdownSeparator />
               <DropdownLabel>Vue active</DropdownLabel>
-              <DropdownItem onSelect={() => setEditor({ id: active.id, name: active.name, description: active.description ?? "", scope: active.scope, is_default: active.is_default, filters: current })}>
+              <DropdownItem onSelect={() => setEditor({ id: active.id, name: active.name, description: active.description ?? "", scope: active.scope, is_default: active.is_default, filters: current, audience: (active.audience ?? []) as Audience[] })}>
                 <Pencil /> Modifier « {active.name} »
               </DropdownItem>
               <DropdownItem destructive onSelect={() => setToDelete(active)}><Trash2 /> Supprimer</DropdownItem>
@@ -158,8 +159,15 @@ export function ViewsBar({ activeViewId, current, onApply }: Props) {
                   </label>
                 )}
               </div>
+            ) : null}
+            {editor.scope === "tenant" ? (
+              <Field label="Restreindre à" hint="Vide = toute l'organisation. Sinon : seulement ces utilisateurs, rôles ou groupes.">
+                <AudiencePicker value={editor.audience} onChange={(v) => setEditor({ ...editor, audience: v })} />
+              </Field>
             ) : (
-              <p className="text-xs text-muted-foreground">Cette vue sera personnelle : vous seul la verrez.</p>
+              <Field label="Partager ce filtre avec des collègues" hint="Ils le verront dans « Partagés avec moi », chacun avec ses propres droits d'accès. Vide = vue personnelle.">
+                <AudiencePicker value={editor.audience} onChange={(v) => setEditor({ ...editor, audience: v })} />
+              </Field>
             )}
           </div>
         )}

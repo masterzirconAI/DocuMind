@@ -1,3 +1,4 @@
+import { TypeScopePicker } from "@/pages/GroupsPage";
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyRound, MoreHorizontal, Plus, ShieldCheck, UserMinus, UserX, UserCheck } from "lucide-react";
@@ -7,7 +8,7 @@ import { useMembers, useRoles } from "@/hooks/queries";
 import { useCan, useSessionStore } from "@/stores/session";
 import type { Member, Role } from "@/types/api";
 import { cn, formatDateTime, initials } from "@/utils/format";
-import { Badge, Button, Card, Field, Input, PageHeader, Switch } from "@/components/ui/primitives";
+import { Badge, Button, Card, Field, Input, PageHeader, Switch, SwitchField } from "@/components/ui/primitives";
 import { ConfirmDialog, Dialog, DropdownContent, DropdownItem, DropdownMenu, DropdownSeparator, DropdownTrigger } from "@/components/ui/overlay";
 
 export default function UsersPage() {
@@ -197,7 +198,7 @@ function Roles() {
   const { data: perms = [] } = useQuery({ queryKey: ["permissions"], queryFn: () => api<{ code: string; resource: string; action: string }[]>("/permissions") });
   const can = useCan();
   const qc = useQueryClient();
-  const [edit, setEdit] = useState<{ id?: string; code: string; name: string; description: string; permissions: string[] } | null>(null);
+  const [edit, setEdit] = useState<{ id?: string; code: string; name: string; description: string; permissions: string[]; document_type_scope: string[] | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const byResource = useMemo(() => {
     const m = new Map<string, string[]>();
@@ -224,7 +225,7 @@ function Roles() {
   return (
     <>
       <div className="mb-4 flex justify-end">
-        {can("role:create") && <Button size="sm" onClick={() => setEdit({ code: "", name: "", description: "", permissions: [] })}><Plus /> Rôle personnalisé</Button>}
+        {can("role:create") && <Button size="sm" onClick={() => setEdit({ code: "", name: "", description: "", permissions: [], document_type_scope: null })}><Plus /> Rôle personnalisé</Button>}
       </div>
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {roles.map((r) => (
@@ -236,10 +237,14 @@ function Roles() {
               </div>
               {r.is_system && <Badge tone="outline">Système</Badge>}
             </div>
-            <div className="mt-3 text-xs text-muted-foreground">{r.permissions.length} permissions</div>
+            <div className="mt-3 flex flex-wrap gap-1.5 text-xs text-muted-foreground">
+              <span>{r.permissions.length} permissions</span>
+              <span>· {r.document_type_scope == null ? "tous les types de documents" : `${r.document_type_scope.length} type(s) de documents`}</span>
+              <span>· {r.permissions.includes("document:download") ? "téléchargement autorisé" : "pas de téléchargement"}</span>
+            </div>
             {can("role:update") && r.code !== "tenant_admin" && (
               <Button variant="outline" size="sm" className="mt-4"
-                      onClick={() => setEdit({ id: r.id, code: r.code, name: r.name, description: r.description ?? "", permissions: [...r.permissions] })}>
+                      onClick={() => setEdit({ id: r.id, code: r.code, name: r.name, description: r.description ?? "", permissions: [...r.permissions], document_type_scope: r.document_type_scope ?? null })}>
                 Modifier les permissions
               </Button>
             )}
@@ -254,6 +259,13 @@ function Roles() {
               <Field label="Nom"><Input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
               <Field label="Code" hint="minuscules et _"><Input value={edit.code} disabled={!!edit.id} onChange={(e) => setEdit({ ...edit, code: e.target.value })} className="font-mono text-xs" /></Field>
               <Field label="Description"><Input value={edit.description} onChange={(e) => setEdit({ ...edit, description: e.target.value })} /></Field>
+            </div>
+            <div className="mb-5 rounded-md border p-4">
+              <div className="mb-1 text-sm font-semibold">Types de documents accessibles</div>
+              <p className="mb-3 text-xs text-muted-foreground">Matrice d'accès : un utilisateur voit l'union des types autorisés par ses rôles et ses groupes de sécurité. Les autres documents lui sont invisibles (liste, recherche, Lina, Victor, rapports).</p>
+              <TypeScopePicker value={edit.document_type_scope} onChange={(v) => setEdit({ ...edit, document_type_scope: v })} />
+              <div className="mt-3"><SwitchField checked={edit.permissions.includes("document:download")} label="Autoriser le téléchargement des documents"
+                onChange={(v) => setEdit({ ...edit, permissions: v ? [...new Set([...edit.permissions, "document:download"])] : edit.permissions.filter((p) => p !== "document:download") })} /></div>
             </div>
             <div className="overflow-x-auto rounded-md border">
               <table className="w-full text-xs">

@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Bot, ChevronDown, ChevronUp, GripHorizontal, Maximize2, PanelRight, PictureInPicture2, Download, Share2, Lock, Mail, MessageCircleQuestion, MoreHorizontal, PauseCircle, Pencil, PlayCircle, RotateCcw, Scissors, Trash2, Unlock, XCircle } from "lucide-react";
+import { ArrowLeft, Bot, Flame, ChevronDown, ChevronUp, GripHorizontal, Maximize2, PanelRight, PictureInPicture2, Download, Share2, Lock, Mail, MessageCircleQuestion, MoreHorizontal, PauseCircle, Pencil, PlayCircle, RotateCcw, Scissors, Trash2, Unlock, XCircle } from "lucide-react";
 import { MailDialog, ReasonDialog, RequestDialog } from "@/features/documents/DocumentActionDialogs";
 import { CommentsPanel, HistoryPanel, RequestsPanel } from "@/features/viewer/CollabPanels";
 import { toast } from "sonner";
 import { api, downloadFile } from "@/api/client";
-import { useDocument, useDocumentTypes, useFolders, useInvalidateDocs } from "@/hooks/queries";
+import { useDocument, useDocumentTypes, useFolders, useInvalidateDocs, useMembers } from "@/hooks/queries";
 import { useCan, useSessionStore } from "@/stores/session";
 import { cn } from "@/utils/format";
 import { Badge, Button, Card, Field, Input, Select, Spinner } from "@/components/ui/primitives";
@@ -49,6 +49,8 @@ export default function DocumentViewerPage() {
   const [editOpen, setEditOpen] = useState(false);
   const [confirmTrash, setConfirmTrash] = useState(false);
   const [mailing, setMailing] = useState(false);
+  const [confirmDestroy, setConfirmDestroy] = useState(false);
+  const { data: members = [] } = useMembers();
   const [requesting, setRequesting] = useState(false);
   const [reasonKind, setReasonKind] = useState<"reject" | "hold" | null>(null);
   const [layout, setLayoutState] = useState<"docked" | "floating">(() => (localStorage.getItem("dm.viewer.layout") as "docked" | "floating") || "docked");
@@ -56,7 +58,7 @@ export default function DocumentViewerPage() {
   const [float, setFloat] = useState({ right: 24, top: 190 });
   const [minimized, setMinimized] = useState(false);
   const [popup, setPopup] = useState(false);
-  const [form, setForm] = useState({ title: "", folder: "", type: "", tags: "" });
+  const [form, setForm] = useState({ title: "", folder: "", type: "", tags: "", owner: "" });
   const [busy, setBusy] = useState(false);
   const [shareTarget, setShareTarget] = useState<ShareTarget | null>(null);
 
@@ -86,7 +88,7 @@ export default function DocumentViewerPage() {
   };
 
   const openEdit = () => {
-    setForm({ title: doc.title, folder: doc.folder_id ?? "", type: doc.document_type?.id ?? "", tags: doc.tags.join(", ") });
+    setForm({ title: doc.title, folder: doc.folder_id ?? "", type: doc.document_type?.id ?? "", tags: doc.tags.join(", "), owner: doc.owner_id ?? "" });
     setEditOpen(true);
   };
 
@@ -103,6 +105,7 @@ export default function DocumentViewerPage() {
           tags: form.tags.split(",").map((t) => t.trim()).filter(Boolean),
         },
       });
+      if (form.owner && form.owner !== doc.owner_id) await api(`/documents/${doc.id}/owner`, { method: "PUT", body: { user_id: form.owner } });
       setEditOpen(false);
     }, "Document mis à jour");
 
@@ -172,9 +175,9 @@ export default function DocumentViewerPage() {
                       </DropdownItem>
                     )}
                     {can("document:create") && doc.mime_type === "application/pdf" && (doc.page_count ?? 0) > 1
-                      && !doc.parent_document_id && doc.status !== "archived" && (
+                      && doc.status !== "archived" && (
                       <DropdownItem onSelect={() => navigate(`/documents/${doc.id}/split`)}>
-                        <Scissors /> Découper le PDF
+                        <Scissors /> Découper (choisir les pages)
                       </DropdownItem>
                     )}
                     <DropdownItem onSelect={() => setMailing(true)}><Mail /> Envoyer par e-mail</DropdownItem>
@@ -198,6 +201,10 @@ export default function DocumentViewerPage() {
                         <DropdownItem destructive disabled={lockedByOther} onSelect={() => setConfirmTrash(true)}>
                           <Trash2 /> Mettre à la corbeille
                         </DropdownItem>
+                        {can("tenant_settings:administer") && (
+                          <DropdownItem destructive disabled={lockedByOther} onSelect={() => setConfirmDestroy(true)}>
+                            <Flame /> Détruire définitivement
+                          </DropdownItem>)}
                       </>
                     )}
                   </DropdownContent>
@@ -302,8 +309,23 @@ export default function DocumentViewerPage() {
             </Field>
           </div>
           <Field label="Tags" hint="Séparés par des virgules"><Input value={form.tags} onChange={(e) => setForm({ ...form, tags: e.target.value })} /></Field>
+          {can("user:read") && (
+            <Field label="Propriétaire / importé par" hint="Transférer la responsabilité du document à un autre membre (tracé dans l'historique).">
+              <Select value={form.owner} onChange={(e) => setForm({ ...form, owner: e.target.value })}>
+                {members.map((m) => <option key={m.user.id} value={m.user.id}>{m.user.full_name}</option>)}
+              </Select>
+            </Field>)}
+          <p className="text-xs text-muted-foreground">Identifiant technique (GUID) : <code className="select-all">{doc.id}</code> · version {doc.current_version}</p>
         </div>
       </Dialog>
+      <ConfirmDialog open={confirmDestroy} onOpenChange={setConfirmDestroy} title="Détruire définitivement ?" destructive loading={busy}
+                     description="Le document, toutes ses versions et son fichier seront supprimés sans retour possible. L'opération est inscrite au journal d'audit."
+                     confirmLabel="Détruire définitivement"
+                     onConfirm={() => run(async () => {
+                       if (!doc.deleted_at) await api(`/documents/${doc.id}`, { method: "DELETE" });
+                       await api(`/documents/${doc.id}/purge`, { method: "DELETE" });
+                       setConfirmDestroy(false); navigate("/documents");
+                     }, "Document détruit")} />
       <ConfirmDialog open={confirmTrash} onOpenChange={setConfirmTrash} title="Mettre à la corbeille ?" destructive loading={busy}
                      description="Le document restera récupérable depuis la corbeille."
                      confirmLabel="Mettre à la corbeille"

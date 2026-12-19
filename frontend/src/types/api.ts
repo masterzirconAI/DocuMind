@@ -209,6 +209,7 @@ export interface Role {
   description: string | null;
   is_system: boolean;
   permissions: string[];
+  document_type_scope?: string[] | null;
 }
 
 export interface Member {
@@ -300,6 +301,8 @@ export interface DocumentView {
   position: number;
   is_mine: boolean;
   can_edit: boolean;
+  audience?: { kind: "user" | "role" | "group"; id: string }[] | null;
+  shared_with_me?: boolean;
 }
 
 export interface ViewsResponse {

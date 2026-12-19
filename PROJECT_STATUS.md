@@ -48,7 +48,7 @@ Dépôt : https://github.com/masterzirconAI/DocuMind (branches `main`, `dev`) �
 | Demandes de licence : utilisateur → admin → Pilote, coût annuel calculé, ligne de facturation ; grille de prix par module (par utilisateur ou par organisation) | ✅ | ✅ pages « Licences » et Pilote | ✅ |
 | Support : icône « signaler un problème » avec pré-synthèse éditable des erreurs récentes, tickets, file Pilote par tenant (ouverts/fermés), consultation tracée du contenu | ✅ | ✅ | ✅ |
 | Victor, orchestrateur IA : recherche, comptage, rapports, création de filtres — strictement dans les droits de l'utilisateur | ✅ | ✅ page Victor | ✅ |
-| Matrice d'accès par type de document (rôles + groupes de sécurité), filtres partagés avec utilisateurs/rôles/groupes, droit de téléchargement par rôle | ✅ | ✅ page « Groupes de sécurité » | ✅ |
+| Matrice d'accès par type de document (rôles + groupes de sécurité), filtres partagés avec utilisateurs/rôles/groupes, droit de téléchargement par rôle | ✅ | ✅ éditeur de rôle (types accessibles, téléchargement), « Groupes de sécurité », partage de filtre depuis la barre des vues | ✅ |
 | Classeurs par mot-clé primaire, règles de nommage automatiques, unicité par checksum (avertir / refuser), lookup de métadonnée vers une classe de référence ou un autre type de document, OCR par tenant et par type | ✅ | ✅ éditeur de type (nommage, classeur, OCR, lookup), page « Classeurs » | ✅ |
 | Workflows à états (designer : états, transitions, qui a le droit, conditions, commentaire obligatoire, modèle d'e-mail par étape) ; gestionnaires d'événements (création, modification, ouverture, suppression…) avec conditions et actions | ✅ | ✅ designer graphique (glisser les états, relier, règles par transition), boutons de transition dans le document, page « Événements & règles » | ✅ |
 | Reporting : rapports personnels, rapports d'organisation (admin, lecture seule pour les utilisateurs), partage soumis à validation de l'admin (re-validation après modification), 2 dimensions, somme/moyenne de métadonnée, rapports de workflow, export CSV, calcul avec les droits du lecteur | ✅ | ✅ page « Reporting » avec aperçu en direct | ✅ |
@@ -60,6 +60,7 @@ Dépôt : https://github.com/masterzirconAI/DocuMind (branches `main`, `dev`) �
 | Accueil « En attente de moi » : à approuver, intervention attendue, avis demandés, mes documents refusés / en attente, mes circuits ; rapports épinglés | ✅ | ✅ | — |
 | Glisser-déposer de fichiers sur la liste des documents (OCR et détection des métadonnées ensuite) | — | ✅ | — |
 | Visionneuse : panneau à droite ou flottant (déplaçable, réductible), aperçu en grand ; vue côte à côte de 2 à 4 documents | — | ✅ | — |
+| Menu document complet : extraction (check-out), e-mail, demande d'information, mise en attente / levée, refus motivé, découpage par pages (y compris d'un document déjà issu d'un découpage), corbeille, destruction définitive (admin) ; propriétés : titre, dossier, type, tags, propriétaire, GUID | ✅ | ✅ | ✅ |
 | Changement de mot de passe imposé après réinitialisation ; navigation masquée selon les modules du tenant ; logo | ✅ | ✅ | — |
 | Schéma PostgreSQL dédié (`DOCUMIND_DB_SCHEMA`) + migrations SQL Supabase | ✅ | — | ✅ base vierge |
 
@@ -111,7 +112,7 @@ Dépôt : https://github.com/masterzirconAI/DocuMind (branches `main`, `dev`) �
 
 ## Prochaines étapes
 
-1. Frontend restant : matrice des droits par type sur l'écran des rôles, partage de filtres (audience) dans la barre des vues, extraction (check-out) et destruction définitive depuis le menu document, découpage manuel d'un document.
-2. Brancher une vraie clé IA et un SMTP réel ; calibrer sur des documents réels.
-3. Brancher l'API sur Supabase (login `smartged_app`, Session pooler).
-4. ACL au niveau dossier / document ; SSO / MFA.
+1. Mise en production : brancher l'API sur Supabase (`smartged_app`), SMTP réel, clé IA réelle, stockage objet (S3/Azure), hébergement (API + worker + front).
+2. Calibrer l'IA (classification, extraction, Victor) sur des documents réels.
+3. ACL au niveau dossier / document ; SSO (Entra ID, SAML) et MFA.
+4. Lina et Victor en streaming ; index vectoriel HNSW au-delà de quelques centaines de milliers de passages.
