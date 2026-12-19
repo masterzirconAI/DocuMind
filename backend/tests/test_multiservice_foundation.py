@@ -3,16 +3,32 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from tests.conftest import auth, login, make_tenant
+
+
+def _auth(token: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token}"}
+
+
+def _create_tenant(client, root_token: str, slug: str, email: str) -> None:
+    response = client.post("/api/v1/platform/tenants", headers=_auth(root_token), json={
+        "name": slug.title(), "slug": slug, "plan_code": "business", "admin_email": email,
+        "admin_full_name": f"Admin {slug}", "admin_password": "Str0ngPassword!"})
+    assert response.status_code == 201, response.text
+
+
+def _login(client, email: str) -> str:
+    response = client.post("/api/v1/auth/login", json={"email": email, "password": "Str0ngPassword!"})
+    assert response.status_code == 200, response.text
+    return response.json()["access_token"]
 
 
 def test_tenant_admin_can_create_and_list_services(client, root_token):
-    tenant = make_tenant(client, root_token, "services-acme", "admin@services-acme.example.com")
-    token = login(client, "admin@services-acme.example.com")["access_token"]
+    _create_tenant(client, root_token, "services-acme", "admin@services-acme.example.com")
+    token = _login(client, "admin@services-acme.example.com")
 
     created = client.post(
         "/api/v1/services",
-        headers=auth(token),
+        headers=_auth(token),
         json={"code": "FINANCE", "name": "Finance"},
     )
     assert created.status_code == 201, created.text
@@ -25,8 +41,8 @@ def test_tenant_admin_can_create_and_list_services(client, root_token):
 
 
 def test_service_members_must_be_active_members_of_same_tenant(client, root_token):
-    make_tenant(client, root_token, "services-members", "admin@services-members.example.com")
-    token = login(client, "admin@services-members.example.com")["access_token"]
+    _create_tenant(client, root_token, "services-members", "admin@services-members.example.com")
+    token = _login(client, "admin@services-members.example.com")
 
     created = client.post(
         "/api/v1/services",
