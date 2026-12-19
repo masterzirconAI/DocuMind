@@ -32,7 +32,9 @@ def _out(db: Session, dt: DocumentType) -> DocumentTypeOut:
 
 @router.get("", response_model=list[DocumentTypeOut])
 def list_types(p: Principal = Depends(require("document_type:read")), db: Session = Depends(get_db)) -> list:
-    return [_out(db, t) for t in db.scalars(select(DocumentType).where(DocumentType.tenant_id == p.tenant_id)
+    return [_out(db, t) for t in db.scalars(select(DocumentType).where(DocumentType.tenant_id == p.tenant_id,
+                                                DocumentType.service_id.is_(None) if p.service_id is None else
+                                                (DocumentType.service_id.is_(None) | (DocumentType.service_id == p.service_id)))
                                             .order_by(DocumentType.name))]
 
 
@@ -48,7 +50,7 @@ def create_type(body: DocumentTypeIn, p: Principal = Depends(require("document_t
     schema_designer.validate_fields(db, p.tenant_id, body.fields)
     if db.scalar(select(DocumentType.id).where(DocumentType.tenant_id == p.tenant_id, DocumentType.code == body.code)):
         raise Conflict("A document type with this code already exists")
-    dt = DocumentType(tenant_id=p.tenant_id, **body.model_dump(exclude={"fields"}))
+    dt = DocumentType(tenant_id=p.tenant_id, service_id=p.service_id, **body.model_dump(exclude={"fields"}))
     for pos, f in enumerate(body.fields):
         dt.fields.append(MetadataDefinition(tenant_id=p.tenant_id, position=pos, **f.model_dump(exclude={"id"})))
     db.add(dt)
