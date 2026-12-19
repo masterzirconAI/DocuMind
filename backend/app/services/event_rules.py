@@ -162,9 +162,14 @@ def _run_action(db: Session, doc: Document, a: dict[str, Any]) -> str:
                body=doc.title, link=f"/documents/{doc.id}")
         return f"notified {len(users)}"
     if kind == "start_workflow":
-        wf = db.get(WorkflowDefinition, uuid.UUID(a["definition_id"]))
-        if wf is None:
-            return "workflow deleted"
+        try:
+            wf = get_owned(db, WorkflowDefinition, doc.tenant_id, uuid.UUID(a["definition_id"]), label="Workflow")
+        except Exception as exc:
+            from app.core.errors import NotFound
+
+            if isinstance(exc, NotFound):
+                return "workflow unavailable in this service"
+            raise
         workflow_service.start(db, doc, wf, user_id=None, trigger="automatic")
         return "workflow started"
     return "unknown"
