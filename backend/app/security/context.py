@@ -45,6 +45,7 @@ class Principal:
     ip: str | None = None
     user_agent: str | None = None
     api_key_id: uuid.UUID | None = None  # set when the request is authenticated with a public API key
+    service_id: uuid.UUID | None = None
 
     @property
     def tenant_id(self) -> uuid.UUID:
@@ -118,13 +119,40 @@ def _api_key_principal(request: Request, db: Session, raw: str) -> Principal:
     from app.security import doc_access
 
     doc_access.set_scope(db, doc_access.compute(db, tenant.id, user.id))
+    service_id = _resolve_service(request, db, tenant.id, user.id)
     if key.last_used_at is None or (now - key.last_used_at).total_seconds() > 60:
         key.last_used_at = now
     set_session_tenant(db, tenant.id, bypass_rls=False)
     tenant_id_var.set(str(tenant.id))
     return Principal(user=user, session_id=key.id, tenant=tenant, permissions=permissions,
                      ip=request.client.host if request.client else None,
-                     user_agent=request.headers.get("user-agent"), api_key_id=key.id)
+                     user_agent=request.headers.get("user-agent"), api_key_id=key.id, service_id=service_id)
+
+
+
+def _resolve_service(request: Request, db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID) -> uuid.UUID | None:
+    """Resolve an optional explicit service scope; no header means tenant-global resources only."""
+    raw = request.headers.get("x-service-id")
+    if not raw:
+        db.info["service_id"] = None
+        return None
+    try:
+        service_id = uuid.UUID(raw)
+    except ValueError as exc:
+        raise Forbidden("Invalid service context", code="invalid_service_context") from exc
+    from app.models import TenantService, TenantServiceMember
+
+    service = db.scalar(select(TenantService).where(
+        TenantService.id == service_id, TenantService.tenant_id == tenant_id, TenantService.is_active.is_(True)
+    ))
+    member = db.scalar(select(TenantServiceMember.id).where(
+        TenantServiceMember.tenant_id == tenant_id, TenantServiceMember.service_id == service_id,
+        TenantServiceMember.user_id == user_id,
+    ))
+    if service is None or member is None:
+        raise Forbidden("You are not assigned to this active service", code="service_access_denied")
+    db.info["service_id"] = service_id
+    return service_id
 
 
 def get_principal(
@@ -165,6 +193,7 @@ def get_principal(
     from app.security import doc_access
 
     doc_access.set_scope(db, doc_access.compute(db, tenant.id, user.id) if tenant else None)
+    service_id = _resolve_service(request, db, tenant.id, user.id) if tenant else None
 
     # From here on, the session is strictly bound to the verified tenant (RLS enforced).
     set_session_tenant(db, tenant.id if tenant else None, bypass_rls=False)
@@ -177,6 +206,7 @@ def get_principal(
         permissions=permissions,
         ip=request.client.host if request.client else None,
         user_agent=request.headers.get("user-agent"),
+        service_id=service_id,
     )
 
 
