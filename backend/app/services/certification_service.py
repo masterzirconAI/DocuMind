@@ -88,6 +88,7 @@ def _certified_pdf(source: bytes, verification_url: str) -> bytes:
         import qrcode
         from pypdf import PdfReader, PdfWriter
         from reportlab.lib.units import mm
+        from reportlab.lib.utils import ImageReader
         from reportlab.pdfgen import canvas
     except ImportError as exc:
         raise ValidationFailed("PDF certification dependencies are missing", code="certification_dependencies_missing") from exc
@@ -107,7 +108,7 @@ def _certified_pdf(source: bytes, verification_url: str) -> bytes:
     overlay_stream = io.BytesIO()
     layer = canvas.Canvas(overlay_stream, pagesize=(width, height))
     size, margin = 22 * mm, 10 * mm
-    layer.drawImage(qr_stream, width - margin - size, margin, width=size, height=size,
+    layer.drawImage(ImageReader(qr_stream), width - margin - size, margin, width=size, height=size,
                     preserveAspectRatio=True, mask="auto")
     layer.setFont("Helvetica", 5)
     layer.drawRightString(width - margin, margin - 2, "DocuMind certified")
