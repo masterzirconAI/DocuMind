@@ -56,12 +56,20 @@ def coerce_attributes(obj_type: ObjectType, raw: dict[str, Any]) -> dict[str, An
 
 
 def object_type_by_code(db: Session, tenant_id: uuid.UUID, code: str) -> ObjectType | None:
-    return db.scalar(select(ObjectType).where(ObjectType.tenant_id == tenant_id, ObjectType.code == code))
+    service_id = db.info.get("service_id")
+    scope = ObjectType.service_id.is_(None) if service_id is None else or_(
+        ObjectType.service_id.is_(None), ObjectType.service_id == service_id
+    )
+    return db.scalar(select(ObjectType).where(ObjectType.tenant_id == tenant_id, ObjectType.code == code, scope))
 
 
 def search_objects(db: Session, tenant_id: uuid.UUID, *, object_type_id: uuid.UUID | None, q: str | None,
                    status: ObjectStatus | None, page: int, page_size: int) -> tuple[list[BusinessObject], int]:
-    stmt = select(BusinessObject).where(BusinessObject.tenant_id == tenant_id)
+    service_id = db.info.get("service_id")
+    scope = BusinessObject.service_id.is_(None) if service_id is None else or_(
+        BusinessObject.service_id.is_(None), BusinessObject.service_id == service_id
+    )
+    stmt = select(BusinessObject).where(BusinessObject.tenant_id == tenant_id, scope)
     if object_type_id:
         stmt = stmt.where(BusinessObject.object_type_id == object_type_id)
     if status:
@@ -106,7 +114,7 @@ def save_object(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, *, object
     else:
         if not obj_type.is_active:
             raise ValidationFailed("This object type is deactivated")
-        obj = BusinessObject(tenant_id=tenant_id, object_type_id=object_type_id, created_by=user_id)
+        obj = BusinessObject(tenant_id=tenant_id, service_id=db.info.get("service_id"), object_type_id=object_type_id, created_by=user_id)
         db.add(obj)
     obj.code, obj.name, obj.description, obj.status, obj.attributes = code, name.strip(), description, status, clean
     db.flush()
