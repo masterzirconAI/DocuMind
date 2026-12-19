@@ -4,7 +4,6 @@ import json
 from pathlib import Path
 
 
-
 def _auth(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
@@ -35,7 +34,7 @@ def test_tenant_admin_can_create_and_list_services(client, root_token):
     assert created.json()["code"] == "FINANCE"
     assert created.json()["member_ids"] == []
 
-    listed = client.get("/api/v1/services", headers=auth(token))
+    listed = client.get("/api/v1/services", headers=_auth(token))
     assert listed.status_code == 200, listed.text
     assert [item["id"] for item in listed.json()] == [created.json()["id"]]
 
@@ -46,14 +45,14 @@ def test_service_members_must_be_active_members_of_same_tenant(client, root_toke
 
     created = client.post(
         "/api/v1/services",
-        headers=auth(token),
+        headers=_auth(token),
         json={"code": "HR", "name": "Human resources"},
     )
     assert created.status_code == 201, created.text
 
     response = client.put(
         f"/api/v1/services/{created.json()['id']}/members",
-        headers=auth(token),
+        headers=_auth(token),
         json={"user_ids": ["00000000-0000-0000-0000-000000000001"]},
     )
     assert response.status_code == 422, response.text
