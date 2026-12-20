@@ -4,7 +4,9 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useState } from "react";
-import { FileSearch, ShieldCheck, Sparkles, Workflow } from "lucide-react";
+import { BrainCircuit, Cable, ShieldCheck, Workflow } from "lucide-react";
+import { BridgeVisual } from "@/features/auth/BridgeVisual";
+import { WhyDocuMind } from "@/features/auth/WhyDocuMind";
 import { api, ApiError } from "@/api/client";
 import { useSessionStore } from "@/stores/session";
 import type { Session } from "@/types/api";
@@ -54,28 +56,36 @@ export function LoginPage() {
         <div className="relative">
           <Logo markClassName="size-9" className="[&>span:last-child]:text-lg" />
         </div>
-        <div className="relative mt-auto max-w-lg">
-          <h1 className="text-4xl font-semibold leading-tight tracking-tight text-white">
-            {t("La GED intelligente qui lit, comprend et classe vos documents.")}
+        <div className="relative mt-auto max-w-xl">
+          <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-medium text-blue-200">
+            <span className="size-1.5 rounded-full bg-emerald-400" /> {t("Plateforme d'intelligence documentaire")}
+          </span>
+          <h1 className="mt-5 text-4xl font-semibold leading-tight tracking-tight text-white">
+            {t("Le pont technologique entre vos documents et vos décisions.")}
           </h1>
           <p className="mt-4 text-base text-sidebar-foreground/80">
-            {t("Centralisez, indexez et retrouvez chaque information — avec une sécurité de niveau entreprise.")}
+            {t("DocuMind relie toutes vos sources à une intelligence qui lit, comprend, orchestre et agit. Vos documents deviennent des données, des processus et des décisions.")}
           </p>
-          <ul className="mt-10 space-y-4 text-sm">
+          <div className="mt-8 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+            <BridgeVisual />
+          </div>
+          <div className="mt-8 grid grid-cols-3 gap-4 text-sm">
             {[
-              { icon: FileSearch, t: t("OCR et recherche plein texte sur tout votre patrimoine documentaire") },
-              { icon: Sparkles, t: t("Types documentaires et métadonnées configurables, sans développement") },
-              { icon: Workflow, t: t("Validation humaine, versioning, check-in/check-out") },
-              { icon: ShieldCheck, t: t("Isolation multi-tenant, RBAC granulaire, audit infalsifiable") },
-            ].map(({ icon: Icon, t }) => (
-              <li key={t} className="flex items-start gap-3">
-                <span className="rounded-md bg-white/10 p-1.5">
-                  <Icon className="size-4 text-blue-200" />
-                </span>
-                <span className="pt-1">{t}</span>
-              </li>
+              { icon: Cable, title: t("Connecter"), text: t("E-mails, scans, cloud, logiciels métier : une seule porte d'entrée.") },
+              { icon: BrainCircuit, title: t("Comprendre"), text: t("OCR, classement, extraction et recherche par le sens.") },
+              { icon: Workflow, title: t("Orchestrer"), text: t("Workflows, agents IA et projets qui passent à l'action.") },
+            ].map(({ icon: Icon, title, text }) => (
+              <div key={title}>
+                <span className="inline-flex rounded-md bg-white/10 p-1.5"><Icon className="size-4 text-blue-200" /></span>
+                <div className="mt-2 font-medium text-white">{title}</div>
+                <p className="mt-1 text-[13px] leading-snug text-sidebar-foreground/70">{text}</p>
+              </div>
             ))}
-          </ul>
+          </div>
+          <div className="mt-8"><WhyDocuMind variant="hero" /></div>
+          <p className="mt-6 flex items-center gap-2 text-xs text-sidebar-foreground/60">
+            <ShieldCheck className="size-3.5" /> {t("Isolation par organisation, chiffrement et audit infalsifiable, par conception.")}
+          </p>
         </div>
       </div>
 
@@ -122,6 +132,7 @@ export function LoginPage() {
                 </Button></>}
             </div>
           )}
+          <div className="lg:hidden"><WhyDocuMind /></div>
         </div>
       </div>
     </div>
