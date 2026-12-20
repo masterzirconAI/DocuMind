@@ -4,15 +4,18 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useState } from "react";
-import { BrainCircuit, Cable, ShieldCheck, Workflow } from "lucide-react";
+import {
+  ArrowLeft, ArrowRight, BrainCircuit, Building2, Cable, Eye, EyeOff, FileLock2, KeyRound, Lock, MailCheck, ShieldCheck, UserRound, Workflow,
+} from "lucide-react";
 import { BridgeVisual } from "@/features/auth/BridgeVisual";
 import { WhyDocuMind } from "@/features/auth/WhyDocuMind";
 import { api, ApiError } from "@/api/client";
 import { useSessionStore } from "@/stores/session";
 import type { Session } from "@/types/api";
-import { Button, Field, Input } from "@/components/ui/primitives";
+import { Button } from "@/components/ui/primitives";
 import { t } from "@/i18n";
 import { LanguageSwitch } from "@/features/LanguageSwitch";
+import { cn } from "@/utils/format";
 
 const schema = z.object({
   email: z.string().trim().refine((v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) || /^[a-zA-Z0-9][a-zA-Z0-9._-]{1,62}$/.test(v),
@@ -22,24 +25,45 @@ const schema = z.object({
 });
 type FormValues = z.infer<typeof schema>;
 
+const PILLARS = [
+  { icon: Cable, title: "Connecter", text: "E-mails, scans, cloud, logiciels métier : une seule porte d'entrée." },
+  { icon: BrainCircuit, title: "Comprendre", text: "OCR, classement, extraction et recherche par le sens." },
+  { icon: Workflow, title: "Orchestrer", text: "Workflows, agents IA et projets qui passent à l'action." },
+];
+const TRUST = ["Chiffrement", "Isolation par organisation", "Audit infalsifiable", "Conçu pour le RGPD"];
+
+/** Input with a leading icon and an optional trailing control, matching the design system's focus ring. */
+function IconInput({ icon: Icon, invalid, trailing, className, ...props }: React.InputHTMLAttributes<HTMLInputElement> & {
+  icon: React.ComponentType<{ className?: string }>; invalid?: boolean; trailing?: React.ReactNode;
+}) {
+  return (
+    <div className={cn("group relative flex items-center rounded-xl border bg-background shadow-sm transition focus-within:border-primary focus-within:ring-4 focus-within:ring-primary/10",
+                       invalid && "border-destructive focus-within:border-destructive focus-within:ring-destructive/10")}>
+      <Icon className="pointer-events-none absolute left-3.5 size-4 text-muted-foreground transition group-focus-within:text-primary" />
+      <input className={cn("h-11 w-full rounded-xl bg-transparent pl-10 pr-3 text-sm outline-none placeholder:text-muted-foreground/70", trailing && "pr-11", className)}
+             aria-invalid={invalid || undefined} {...props} />
+      {trailing && <div className="absolute right-1.5">{trailing}</div>}
+    </div>
+  );
+}
+
 export function LoginPage() {
   const setSession = useSessionStore((s) => s.setSession);
   const navigate = useNavigate();
   const location = useLocation();
   const [error, setError] = useState<string | null>(null);
   const [showOrg, setShowOrg] = useState(false);
-  const [forgot, setForgot] = useState(false);
+  const [showPwd, setShowPwd] = useState(false);
+  const [view, setView] = useState<"login" | "forgot">("login");
   const [forgotEmail, setForgotEmail] = useState("");
+  const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
   const { register, handleSubmit, formState } = useForm<FormValues>({ resolver: zodResolver(schema) });
 
   const onSubmit = async (values: FormValues) => {
     setError(null);
     try {
-      const s = await api<Session>("/auth/login", {
-        method: "POST",
-        body: { ...values, tenant_slug: values.tenant_slug || null },
-      });
+      const s = await api<Session>("/auth/login", { method: "POST", body: { ...values, tenant_slug: values.tenant_slug || null } });
       setSession(s);
       useSessionStore.getState().markReady();
       const from = (location.state as { from?: string } | null)?.from;
@@ -49,106 +73,185 @@ export function LoginPage() {
     }
   };
 
-  return (
-    <div className="grid min-h-full lg:grid-cols-[1.1fr_1fr]">
-      <div className="relative hidden max-h-screen overflow-y-auto overflow-x-hidden bg-sidebar p-10 text-sidebar-foreground lg:flex lg:flex-col">
-        <div className="absolute inset-0 opacity-[0.15] [background-image:radial-gradient(circle_at_1px_1px,white_1px,transparent_0)] [background-size:24px_24px]" />
-        <div className="absolute -right-32 -top-32 size-[28rem] rounded-full bg-blue-500/20 blur-3xl" />
-        <div className="relative">
-          <Logo markClassName="size-9" className="[&>span:last-child]:text-lg" />
-        </div>
-        <div className="relative mt-auto max-w-xl">
-          <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-medium text-blue-200">
-            <span className="size-1.5 rounded-full bg-emerald-400" /> {t("Plateforme d'intelligence documentaire")}
-          </span>
-          <h1 className="mt-4 text-[2.15rem] font-semibold leading-tight tracking-tight text-white">
-            {t("Le pont technologique entre vos documents et vos décisions.")}
-          </h1>
-          <p className="mt-4 text-base text-sidebar-foreground/80">
-            {t("DocuMind relie toutes vos sources à une intelligence qui lit, comprend, orchestre et agit. Vos documents deviennent des données, des processus et des décisions.")}
-          </p>
-          <div className="mt-6 rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-2">
-            <BridgeVisual />
-          </div>
-          <div className="mt-6 grid grid-cols-3 gap-4 text-sm">
-            {[
-              { icon: Cable, title: t("Connecter"), text: t("E-mails, scans, cloud, logiciels métier : une seule porte d'entrée.") },
-              { icon: BrainCircuit, title: t("Comprendre"), text: t("OCR, classement, extraction et recherche par le sens.") },
-              { icon: Workflow, title: t("Orchestrer"), text: t("Workflows, agents IA et projets qui passent à l'action.") },
-            ].map(({ icon: Icon, title, text }) => (
-              <div key={title}>
-                <span className="inline-flex rounded-md bg-white/10 p-1.5"><Icon className="size-4 text-blue-200" /></span>
-                <div className="mt-2 font-medium text-white">{title}</div>
-                <p className="mt-1 text-[13px] leading-snug text-sidebar-foreground/70">{text}</p>
-              </div>
-            ))}
-          </div>
-          <div className="mt-5 flex items-start gap-3 rounded-xl border border-emerald-400/20 bg-emerald-400/[0.06] p-3 text-[13px] text-sidebar-foreground/85" data-testid="trust-banner">
-            <ShieldCheck className="mt-0.5 size-4 shrink-0 text-emerald-300" />
-            <p>{t("Tous vos documents sont protégés par des règles de sécurité strictes — isolation par organisation, chiffrement, droits par rôle et journal d'audit infalsifiable — sur une plateforme conçue dans le respect du RGPD.")}</p>
-          </div>
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-          <WhyDocuMind variant="hero" />
-          <p className="max-w-sm text-xs text-sidebar-foreground/60" data-testid="made-by">
-            {t("Conçu et développé par")}{" "}
-            <a href="https://zirconai.fr" target="_blank" rel="noopener noreferrer" className="font-semibold text-white underline-offset-2 hover:underline">ZirconAI</a>
-            {" — "}{t("expert en SaaS intelligent, acteur de la transformation technologique européenne.")}
-          </p>
-          </div>
-        </div>
-      </div>
+  const sendReset = async () => {
+    setSending(true);
+    try { await api("/auth/forgot-password", { method: "POST", body: { email: forgotEmail } }); } catch { /* same answer either way */ }
+    setSending(false);
+    setSent(true);
+  };
 
-      <div className="relative flex items-center justify-center p-6">
-        <LanguageSwitch className="absolute right-4 top-4" />
-        <div className="w-full max-w-sm">
-          <h2 className="text-2xl font-semibold tracking-tight">{t("Connexion")}</h2>
-          <p className="mt-1 text-sm text-muted-foreground">{t("Accédez à l'espace documentaire de votre organisation.")}</p>
-          <form className="mt-8 space-y-4" onSubmit={handleSubmit(onSubmit)} noValidate>
-            <Field label={t("E-mail ou identifiant")} htmlFor="email" error={formState.errors.email?.message}>
-              <Input id="email" type="text" inputMode="email" autoCapitalize="none" spellCheck={false} autoComplete="username" autoFocus {...register("email")} />
-            </Field>
-            <Field label={t("Mot de passe")} htmlFor="password" error={formState.errors.password?.message}>
-              <Input id="password" type="password" autoComplete="current-password" {...register("password")} />
-            </Field>
-            {showOrg ? (
-              <Field label={t("Identifiant d'organisation")} htmlFor="tenant" hint={t("Optionnel — ex. acme")}>
-                <Input id="tenant" {...register("tenant_slug")} />
-              </Field>
-            ) : (
-              <button type="button" className="text-xs text-primary hover:underline" onClick={() => setShowOrg(true)}>
-                {t("Se connecter à une organisation précise")}
-              </button>
-            )}
-            {error && (
-              <div className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive" role="alert">
-                {error}
-              </div>
-            )}
-            <Button type="submit" className="w-full" loading={formState.isSubmitting}>
-              {t("Se connecter")}
-            </Button>
-          </form>
-          <button type="button" className="mt-4 w-full text-center text-xs text-primary hover:underline" onClick={() => { setForgot(true); setSent(false); }}>
-            {t("Mot de passe oublié ?")}
-          </button>
-          {forgot && (
-            <div className="mt-3 space-y-2 rounded-md border p-3">
-              {sent ? <p className="text-sm text-muted-foreground">Si un compte existe pour cette adresse, un e-mail vient de partir (lien valable 2 heures). Sans e-mail, contactez votre administrateur.</p> : <>
-                <Input type="email" placeholder={t("Votre adresse e-mail")} value={forgotEmail} onChange={(e) => setForgotEmail(e.target.value)} />
-                <Button size="sm" variant="outline" className="w-full" disabled={!forgotEmail.includes("@")}
-                        onClick={async () => { try { await api("/auth/forgot-password", { method: "POST", body: { email: forgotEmail } }); } finally { setSent(true); } }}>
-                  {t("Recevoir un lien de réinitialisation")}
-                </Button></>}
+  return (
+    <div className="grid min-h-screen lg:grid-cols-[1.08fr_1fr]">
+      {/* ------------------------------------------------------------------ story */}
+      <aside className="relative hidden h-screen overflow-hidden bg-sidebar text-sidebar-foreground lg:block">
+        <div className="absolute inset-0 opacity-[0.12] [background-image:radial-gradient(circle_at_1px_1px,white_1px,transparent_0)] [background-size:22px_22px]" />
+        <div className="absolute -right-40 -top-40 size-[30rem] rounded-full bg-blue-500/25 blur-3xl" />
+        <div className="absolute -bottom-48 -left-24 size-[26rem] rounded-full bg-indigo-500/15 blur-3xl" />
+
+        <div className="relative flex h-full flex-col overflow-y-auto px-10 py-8 xl:px-14">
+          <header className="flex items-center justify-between gap-4">
+            <Logo markClassName="size-9" className="[&>span:last-child]:text-lg" />
+            <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-[11px] font-medium uppercase tracking-wider text-blue-200">
+              <span className="size-1.5 animate-pulse rounded-full bg-emerald-400" /> {t("Plateforme d'intelligence documentaire")}
+            </span>
+          </header>
+
+          <main className="my-auto max-w-xl py-6">
+            <h1 className="text-[2.1rem] font-semibold leading-[1.15] tracking-tight text-white">
+              {t("Le pont technologique entre vos documents et vos décisions.")}
+            </h1>
+            <p className="mt-4 max-w-lg text-[15px] leading-relaxed text-sidebar-foreground/75">
+              {t("DocuMind relie toutes vos sources à une intelligence qui lit, comprend, orchestre et agit. Vos documents deviennent des données, des processus et des décisions.")}
+            </p>
+
+            <div className="mt-6 rounded-2xl border border-white/10 bg-white/[0.035] px-3 py-1.5 backdrop-blur-sm [@media(max-height:700px)]:hidden">
+              <BridgeVisual />
             </div>
-          )}
-          <div className="lg:hidden"><WhyDocuMind /></div>
-          <p className="mt-8 text-center text-xs text-muted-foreground">
-            {t("Développé par")}{" "}
-            <a href="https://zirconai.fr" target="_blank" rel="noopener noreferrer" className="font-medium text-foreground hover:underline">zirconai.fr</a>
-            {" · "}{t("Documents protégés, conçu dans le respect du RGPD")}
-          </p>
+
+            <ol className="mt-5 grid grid-cols-3 gap-3">
+              {PILLARS.map(({ icon: Icon, title, text }, i) => (
+                <li key={title} className="rounded-xl border border-white/10 bg-white/[0.03] p-3.5">
+                  <div className="flex items-center gap-2">
+                    <span className="flex size-7 items-center justify-center rounded-lg bg-blue-400/15"><Icon className="size-4 text-blue-200" /></span>
+                    <span className="text-[11px] font-semibold text-blue-200/70">0{i + 1}</span>
+                  </div>
+                  <div className="mt-2.5 text-sm font-semibold text-white">{t(title)}</div>
+                  <p className="mt-1 text-[12.5px] leading-snug text-sidebar-foreground/65 [@media(max-height:860px)]:hidden">{t(text)}</p>
+                </li>
+              ))}
+            </ol>
+          </main>
+
+          <footer className="space-y-4 border-t border-white/10 pt-5">
+            <div className="flex items-start gap-3" data-testid="trust-banner">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-emerald-400/10"><ShieldCheck className="size-4 text-emerald-300" /></span>
+              <div className="min-w-0">
+                <p className="text-[13px] leading-snug text-sidebar-foreground/85">
+                  {t("Tous vos documents sont protégés par des règles de sécurité strictes, sur une plateforme conçue dans le respect du RGPD.")}
+                </p>
+                <ul className="mt-2 flex flex-wrap gap-1.5 [@media(max-height:800px)]:hidden">
+                  {TRUST.map((x) => <li key={x} className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[11px] text-sidebar-foreground/75">{t(x)}</li>)}
+                </ul>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs text-sidebar-foreground/55" data-testid="made-by">
+                {t("Conçu et développé par")}{" "}
+                <a href="https://zirconai.fr" target="_blank" rel="noopener noreferrer" className="font-semibold text-white underline-offset-2 hover:underline">ZirconAI</a>
+                <span className="block">{t("expert en SaaS intelligent, acteur de la transformation technologique européenne.")}</span>
+              </p>
+              <WhyDocuMind variant="hero" />
+            </div>
+          </footer>
         </div>
-      </div>
+      </aside>
+
+      {/* ------------------------------------------------------------------ authentication */}
+      <section className="relative flex min-h-screen flex-col bg-gradient-to-b from-background to-muted/40">
+        <div className="pointer-events-none absolute inset-0 opacity-[0.5] [background-image:radial-gradient(circle_at_1px_1px,hsl(var(--border))_1px,transparent_0)] [background-size:22px_22px] [mask-image:radial-gradient(ellipse_at_center,black_30%,transparent_75%)]" />
+        <div className="relative flex items-center justify-between p-5">
+          <div className="lg:invisible"><Logo markClassName="size-8" tone="dark" /></div>
+          <LanguageSwitch />
+        </div>
+
+        <div className="relative flex flex-1 items-center justify-center px-5 pb-10">
+          <div className="w-full max-w-[420px]">
+            <div className="rounded-2xl border bg-card/90 p-7 shadow-xl shadow-slate-900/[0.06] backdrop-blur sm:p-8">
+              {view === "login" ? (
+                <>
+                  <div className="mb-6 flex items-center gap-3">
+                    <span className="flex size-11 items-center justify-center rounded-xl bg-primary/10 text-primary"><FileLock2 className="size-5" /></span>
+                    <div>
+                      <h2 className="text-xl font-semibold tracking-tight">{t("Connexion")}</h2>
+                      <p className="text-sm text-muted-foreground">{t("Accédez à l'espace documentaire de votre organisation.")}</p>
+                    </div>
+                  </div>
+
+                  <form className="space-y-4" onSubmit={handleSubmit(onSubmit)} noValidate>
+                    <div className="space-y-1.5">
+                      <label htmlFor="email" className="text-sm font-medium">{t("E-mail ou identifiant")}</label>
+                      <IconInput id="email" icon={UserRound} type="text" inputMode="email" autoCapitalize="none" spellCheck={false} autoComplete="username" autoFocus
+                                 placeholder={t("vous@entreprise.fr")} invalid={!!formState.errors.email} {...register("email")} />
+                      {formState.errors.email && <p className="text-xs text-destructive">{formState.errors.email.message}</p>}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <label htmlFor="password" className="text-sm font-medium">{t("Mot de passe")}</label>
+                        <button type="button" className="text-xs font-medium text-primary hover:underline" onClick={() => { setView("forgot"); setSent(false); }}>
+                          {t("Mot de passe oublié ?")}
+                        </button>
+                      </div>
+                      <IconInput id="password" icon={Lock} type={showPwd ? "text" : "password"} autoComplete="current-password" placeholder="••••••••"
+                                 invalid={!!formState.errors.password} {...register("password")}
+                                 trailing={<button type="button" onClick={() => setShowPwd((v) => !v)} aria-label={showPwd ? t("Masquer le mot de passe") : t("Afficher le mot de passe")}
+                                                   className="flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground">
+                                   {showPwd ? <EyeOff className="size-4" /> : <Eye className="size-4" />}</button>} />
+                      {formState.errors.password && <p className="text-xs text-destructive">{formState.errors.password.message}</p>}
+                    </div>
+
+                    {showOrg ? (
+                      <div className="space-y-1.5">
+                        <label htmlFor="tenant" className="text-sm font-medium">{t("Identifiant d'organisation")} <span className="font-normal text-muted-foreground">({t("optionnel")})</span></label>
+                        <IconInput id="tenant" icon={Building2} placeholder="acme" autoCapitalize="none" {...register("tenant_slug")} />
+                      </div>
+                    ) : (
+                      <button type="button" className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground" onClick={() => setShowOrg(true)}>
+                        <Building2 className="size-3.5" /> {t("Se connecter à une organisation précise")}
+                      </button>
+                    )}
+
+                    {error && (
+                      <div className="flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-sm text-destructive" role="alert">
+                        <KeyRound className="mt-0.5 size-4 shrink-0" /> {error}
+                      </div>
+                    )}
+
+                    <Button type="submit" className="group h-11 w-full rounded-xl text-[15px] shadow-lg shadow-primary/20" loading={formState.isSubmitting}>
+                      {t("Se connecter")} <ArrowRight className="transition group-hover:translate-x-0.5" />
+                    </Button>
+                  </form>
+                </>
+              ) : (
+                <div className="space-y-5">
+                  <button type="button" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground" onClick={() => setView("login")}>
+                    <ArrowLeft className="size-4" /> {t("Retour à la connexion")}
+                  </button>
+                  {sent ? (
+                    <div className="space-y-3 text-center">
+                      <span className="mx-auto flex size-12 items-center justify-center rounded-full bg-success/10 text-success"><MailCheck className="size-6" /></span>
+                      <h2 className="text-lg font-semibold">{t("Vérifiez votre messagerie")}</h2>
+                      <p className="text-sm text-muted-foreground">{t("Si un compte existe pour cette adresse, un e-mail vient de partir (lien valable 2 heures). Sans e-mail, contactez votre administrateur.")}</p>
+                    </div>
+                  ) : (
+                    <>
+                      <div>
+                        <h2 className="text-xl font-semibold tracking-tight">{t("Mot de passe oublié")}</h2>
+                        <p className="mt-1 text-sm text-muted-foreground">{t("Indiquez votre adresse : nous vous envoyons un lien pour choisir un nouveau mot de passe.")}</p>
+                      </div>
+                      <IconInput icon={UserRound} type="email" autoFocus placeholder={t("Votre adresse e-mail")} value={forgotEmail}
+                                 onChange={(e) => setForgotEmail(e.target.value)} aria-label={t("Votre adresse e-mail")} />
+                      <Button type="button" className="h-11 w-full rounded-xl" loading={sending} disabled={!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(forgotEmail)} onClick={sendReset}>
+                        {t("Recevoir un lien de réinitialisation")}
+                      </Button>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="mt-5 flex items-center justify-center gap-2 text-xs text-muted-foreground">
+              <Lock className="size-3.5" /> {t("Connexion chiffrée · documents protégés · conçu dans le respect du RGPD")}
+            </div>
+            <div className="mt-4 lg:hidden"><WhyDocuMind /></div>
+          </div>
+        </div>
+
+        <p className="relative pb-5 text-center text-xs text-muted-foreground">
+          {t("Développé par")}{" "}
+          <a href="https://zirconai.fr" target="_blank" rel="noopener noreferrer" className="font-medium text-foreground hover:underline">zirconai.fr</a>
+        </p>
+      </section>
     </div>
   );
 }
