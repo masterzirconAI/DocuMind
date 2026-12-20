@@ -46,6 +46,8 @@ class Settings(BaseSettings):
     refresh_token_ttl_days: int = 14
     jwt_algorithm: str = "HS256"
     login_rate_limit_per_minute: int = 10
+    # A sign-in identifier without "@" (e.g. "pilote") means <identifier>@<this domain>.
+    login_alias_domain: str = "documind.internal"
     password_min_length: int = 10
     secure_cookies: bool = True
 

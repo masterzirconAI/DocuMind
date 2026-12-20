@@ -65,7 +65,11 @@ set -a; . ./.env; set +a
 .venv/bin/alembic upgrade head
 
 say "Compte Pilote $PILOT_EMAIL"
-PILOT_EMAIL="$PILOT_EMAIL" PILOT_PASSWORD="$PILOT_PASSWORD" .venv/bin/python - < "$APP/scripts/create_pilot.py"
+PILOT_EMAIL="$PILOT_EMAIL" PILOT_PASSWORD="$PILOT_PASSWORD" PILOT_NAME="Yassine Elhif" \
+  .venv/bin/python - < "$APP/scripts/create_pilot.py"
+# Shared local Pilot account: sign in with "pilote" / "pilote" (LOCAL ONLY, never created in production)
+PILOT_EMAIL="pilote@documind.internal" PILOT_PASSWORD="pilote" PILOT_NAME="Pilote" PILOT_FORCE_CHANGE=0 \
+  .venv/bin/python - < "$APP/scripts/create_pilot.py"
 
 say "Interface web (construction)"
 cd "$APP/frontend"
@@ -90,7 +94,7 @@ curl -sf http://localhost:8000/api/v1/health/live >/dev/null || { tail -40 /var/
 for _ in $(seq 1 30); do curl -sf http://localhost:8080 >/dev/null && break; sleep 1; done
 
 printf '\n\033[1;32mDocuMind est lance : http://localhost:8080\033[0m\n'
-printf 'Connexion : %s / %s (nouveau mot de passe demande a la 1re connexion)\n' "$PILOT_EMAIL" "$PILOT_PASSWORD"
+printf 'Connexion : pilote / pilote   (ou %s / %s, nouveau mot de passe demande a la 1re connexion)\n' "$PILOT_EMAIL" "$PILOT_PASSWORD"
 printf 'LAISSEZ CETTE FENETRE OUVERTE. La fermer arrete DocuMind (les donnees sont conservees).\n\n'
 touch /tmp/documind-up
 tail -n0 -F /var/log/documind/api.log /var/log/documind/worker.log

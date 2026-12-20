@@ -1,4 +1,7 @@
-"""Local only: creates or resets the Pilot (super admin) account, forced password change at first login."""
+"""Local only: creates a Pilot (platform super admin) account.
+
+Environment: PILOT_EMAIL, PILOT_PASSWORD, PILOT_NAME (optional), PILOT_FORCE_CHANGE ("1" by default: the password
+must be changed at first sign-in; "0" keeps it). An existing account keeps the password its owner chose."""
 import os
 from datetime import UTC, datetime
 
@@ -9,18 +12,20 @@ from app.models import User
 from app.models.identity import PlatformRole
 from app.security.crypto import hash_password
 
-email, password = os.environ["PILOT_EMAIL"].lower(), os.environ["PILOT_PASSWORD"]
+email, password = os.environ["PILOT_EMAIL"].strip().lower(), os.environ["PILOT_PASSWORD"]
+name = os.environ.get("PILOT_NAME") or "Pilote"
+force = os.environ.get("PILOT_FORCE_CHANGE", "1") != "0"
 with session_scope(bypass_rls=True) as db:
     user = db.scalar(select(User).where(User.email == email))
     if user is None:
-        db.add(User(email=email, full_name="Yassine Elhif", password_hash=hash_password(password),
+        db.add(User(email=email, full_name=name, password_hash=hash_password(password),
                     platform_role=PlatformRole.super_admin, password_changed_at=datetime.now(UTC),
-                    must_change_password=True))
-        print("Compte Pilote cree.")
+                    must_change_password=force))
+        print(f"Compte Pilote {email} cree.")
     elif user.must_change_password:
         user.platform_role = PlatformRole.super_admin
         user.password_hash = hash_password(password)
-        print("Compte Pilote pret (mot de passe temporaire).")
+        print(f"Compte Pilote {email} pret (mot de passe temporaire).")
     else:
         user.platform_role = PlatformRole.super_admin
-        print("Compte Pilote deja actif : votre mot de passe actuel est conserve.")
+        print(f"Compte Pilote {email} deja actif : mot de passe actuel conserve.")

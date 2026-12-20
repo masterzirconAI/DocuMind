@@ -566,4 +566,6 @@ export const en: Record<string, string> = {
   "Erreur de configuration": "Configuration error",
   "Cohérent": "Consistent",
   "Écarts détectés": "Discrepancies found",
+  "E-mail ou identifiant": "Email or username",
+  "Adresse e-mail ou identifiant invalide": "Invalid email or username",
 };

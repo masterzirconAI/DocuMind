@@ -15,7 +15,8 @@ import { t } from "@/i18n";
 import { LanguageSwitch } from "@/features/LanguageSwitch";
 
 const schema = z.object({
-  email: z.string().email("Adresse e-mail invalide"),
+  email: z.string().trim().refine((v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) || /^[a-zA-Z0-9][a-zA-Z0-9._-]{1,62}$/.test(v),
+    t("Adresse e-mail ou identifiant invalide")),
   password: z.string().min(1, t("Mot de passe requis")),
   tenant_slug: z.string().optional(),
 });
@@ -95,8 +96,8 @@ export function LoginPage() {
           <h2 className="text-2xl font-semibold tracking-tight">{t("Connexion")}</h2>
           <p className="mt-1 text-sm text-muted-foreground">{t("Accédez à l'espace documentaire de votre organisation.")}</p>
           <form className="mt-8 space-y-4" onSubmit={handleSubmit(onSubmit)} noValidate>
-            <Field label={t("Adresse e-mail")} htmlFor="email" error={formState.errors.email?.message}>
-              <Input id="email" type="email" autoComplete="username" autoFocus {...register("email")} />
+            <Field label={t("E-mail ou identifiant")} htmlFor="email" error={formState.errors.email?.message}>
+              <Input id="email" type="text" inputMode="email" autoCapitalize="none" spellCheck={false} autoComplete="username" autoFocus {...register("email")} />
             </Field>
             <Field label={t("Mot de passe")} htmlFor="password" error={formState.errors.password?.message}>
               <Input id="password" type="password" autoComplete="current-password" {...register("password")} />

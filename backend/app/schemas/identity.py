@@ -4,16 +4,30 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, TypeAdapter, field_validator
 
 from app.models import MembershipStatus, PlatformRole, TenantStatus
 from app.schemas.common import ORM
 
 
 class LoginRequest(BaseModel):
-    email: EmailStr
+    email: str = Field(min_length=3, max_length=320)  # e-mail, or a short identifier such as "pilote"
     password: str = Field(min_length=1, max_length=200)
     tenant_slug: str | None = Field(default=None, max_length=63)
+
+    @field_validator("email")
+    @classmethod
+    def _identifier(cls, v: str) -> str:
+        import re
+
+        from app.core.config import get_settings
+
+        v = v.strip().lower()
+        if "@" not in v:
+            if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{1,62}", v):
+                raise ValueError("Invalid sign-in identifier")
+            v = f"{v}@{get_settings().login_alias_domain}"
+        return str(TypeAdapter(EmailStr).validate_python(v)).lower()
 
 
 class SwitchTenantRequest(BaseModel):

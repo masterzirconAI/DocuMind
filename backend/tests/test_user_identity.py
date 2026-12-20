@@ -58,3 +58,15 @@ def test_limits_and_pilot_override(client: TestClient, root_token: str, two_tena
     row = next(u for u in client.get(f"/api/v1/platform/tenants/{tid}/users", headers=root).json() if u["id"] == uid)
     assert row["department"] == "Finance" and row["full_name"] == "Sam Shared"
     login(client, "shared.new@acme.example.com", tenant_slug="acme")
+
+
+def test_short_sign_in_identifier(client: TestClient, root_token: str, two_tenants: dict) -> None:
+    """"pilote" signs in as pilote@<login_alias_domain>; malformed identifiers are rejected before any lookup."""
+    from app.core.config import get_settings
+
+    uid = add_user(client, two_tenants["token_a"], f"marc@{get_settings().login_alias_domain}")
+    assert uid
+    r = client.post("/api/v1/auth/login", json={"email": "Marc", "password": PASSWORD, "tenant_slug": "acme"})
+    assert r.status_code == 200, r.text
+    assert r.json()["user"]["email"] == f"marc@{get_settings().login_alias_domain}"
+    assert client.post("/api/v1/auth/login", json={"email": "marc ; drop", "password": PASSWORD}).status_code == 422
