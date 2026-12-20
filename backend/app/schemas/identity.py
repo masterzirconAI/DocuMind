@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field
 
@@ -75,7 +76,9 @@ class MemberCreate(BaseModel):
 
 
 class MemberUpdate(BaseModel):
+    email: EmailStr | None = None
     full_name: str | None = Field(default=None, max_length=200)
+    locale: Literal["fr", "en"] | None = None
     status: MembershipStatus | None = None
     department: str | None = Field(default=None, max_length=120)
     job_title: str | None = Field(default=None, max_length=120)

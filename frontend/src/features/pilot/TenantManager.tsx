@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ban, KeyRound, LogOut, Play, Plus, Trash2 } from "lucide-react";
+import { Ban, KeyRound, LogOut, Pencil, Play, Plus, Trash2 } from "lucide-react";
+import { UserProfileDialog } from "@/features/users/UserProfileDialog";
 import { api } from "@/api/client";
 import { act } from "@/lib/act";
 import { formatBytes, formatDate, timeAgo } from "@/utils/format";
@@ -10,7 +11,7 @@ import { Dialog } from "@/components/ui/overlay";
 type Catalogue = { modules: Record<string, { label: string; group?: string; parent?: string }>; metrics: Record<string, string> };
 type LicenceView = { plan: { code: string; name: string } | null; metrics: { metric: string; label: string; included: number; limit: number; extra: number; used: number | null }[];
                      grants: { id: string; metric: string; quantity: number; reason: string | null; expires_at: string | null; status: string; created_at: string }[] };
-type PUser = { id: string; email: string; full_name: string; status: string; roles: string[]; last_login_at: string | null; must_change_password: boolean };
+type PUser = { id: string; email: string; full_name: string; department: string | null; job_title: string | null; locale: string; status: string; roles: string[]; last_login_at: string | null; must_change_password: boolean };
 type Plan = { id: string; code: string; name: string };
 type TConn = { id: string; name: string; kind_label: string; last_status: string | null; last_run_at: string | null; is_active: boolean };
 
@@ -25,6 +26,7 @@ export function TenantManager({ tenant, canAdmin, onClose }: { tenant: { id: str
   const mods = useQuery({ queryKey: ["pilot-mods", tenant.id], queryFn: () => api<Record<string, boolean>>(`/platform/tenants/${tenant.id}/modules`) });
   const users = useQuery({ queryKey: ["pilot-users", tenant.id], enabled: tab === "users", queryFn: () => api<PUser[]>(`/platform/tenants/${tenant.id}/users`) });
   const conns = useQuery({ queryKey: ["pilot-conns", tenant.id], enabled: tab === "connectors", queryFn: () => api<TConn[]>(`/platform/tenants/${tenant.id}/connectors`) });
+  const [profileFor, setProfileFor] = useState<PUser | null>(null);
   const [grant, setGrant] = useState({ metric: "users", quantity: 5, reason: "", expires_at: "" });
   const keys = [["pilot-lic", tenant.id], ["pilot-mods", tenant.id], ["pilot-users", tenant.id], ["pilot-conns", tenant.id], ["platform-tenant"]];
 
@@ -94,9 +96,14 @@ export function TenantManager({ tenant, canAdmin, onClose }: { tenant: { id: str
               {u.status === "disabled"
                 ? <Button size="sm" variant="ghost" onClick={() => act(() => api(`/platform/tenants/${tenant.id}/users/${u.id}/access`, { method: "PUT", body: { status: "active" } }), { ok: "Accès réactivé", qc, keys })}><Play /> Réactiver</Button>
                 : <Button size="sm" variant="ghost" onClick={() => act(() => api(`/platform/tenants/${tenant.id}/users/${u.id}/access`, { method: "PUT", body: { status: "disabled" } }), { ok: "Accès bloqué", qc, keys })}><Ban /> Bloquer</Button>}
+              <Button size="sm" variant="ghost" onClick={() => setProfileFor(u)}><Pencil /> Modifier</Button>
               <Button size="sm" variant="ghost" onClick={() => reset(u)}><KeyRound /> Réinitialiser</Button>
               <Button size="sm" variant="ghost" onClick={() => act(() => api(`/platform/tenants/${tenant.id}/users/${u.id}/revoke-sessions`, { method: "POST" }), { ok: "Sessions fermées" })}><LogOut /> Déconnecter</Button></>}
           </li>))}{users.data?.length === 0 && <li className="p-4 text-muted-foreground">Aucun utilisateur.</li>}</ul>)}
+      <UserProfileDialog open={!!profileFor} onClose={() => setProfileFor(null)} canEditEmail
+                         initial={profileFor && { email: profileFor.email, full_name: profileFor.full_name, department: profileFor.department, job_title: profileFor.job_title, locale: profileFor.locale }}
+                         emailHint="Adresse de connexion, valable pour toutes les organisations de la personne."
+                         onSave={(changes) => api(`/platform/tenants/${tenant.id}/users/${profileFor!.id}`, { method: "PATCH", body: changes }).then(() => qc.invalidateQueries({ queryKey: ["pilot-users", tenant.id] }))} />
       {tab === "connectors" && (
         <ul className="divide-y rounded-lg border text-sm">{(conns.data ?? []).map((c) => (
           <li key={c.id} className="flex items-center gap-2 px-3 py-2">

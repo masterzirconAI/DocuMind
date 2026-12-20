@@ -79,10 +79,16 @@ def update_user(user_id: uuid.UUID, body: MemberUpdate, p: Principal = Depends(r
                 db: Session = Depends(get_db)) -> MemberOut:
     if body.role_codes is not None:
         _assert_can_grant(db, p, body.role_codes)
-    m = user_service.update_member(db, p.tenant_id, user_id, p.user.id, full_name=body.full_name, status=body.status,
+    if body.email is not None and not p.can("user:administer"):
+        raise Forbidden("Changing a sign-in e-mail requires the user administration permission", code="forbidden")
+    m = user_service.update_member(db, p.tenant_id, user_id, p.user.id, full_name=None, status=body.status,
                                    department=body.department, job_title=body.job_title, role_codes=body.role_codes)
-    p.audit(db, "user.updated", resource_type="user", resource_id=user_id,
-            details=body.model_dump(exclude_none=True, mode="json"))
+    changes = user_service.change_identity(db, m.user, email=body.email, full_name=body.full_name, locale=body.locale,
+                                           tenant_id=p.tenant_id, actor_id=p.user.id)
+    details = body.model_dump(exclude_none=True, exclude={"email", "full_name", "locale"}, mode="json") | changes
+    p.audit(db, "user.updated", resource_type="user", resource_id=user_id, details=details)
+    if "email" in changes:
+        p.audit(db, "user.email_changed", resource_type="user", resource_id=user_id, details=changes["email"])
     roles = dict((mm.user_id, r) for mm, r in user_service.list_members(db, p.tenant_id))
     return _member_out(m, roles.get(user_id, []))
 
@@ -103,15 +109,10 @@ def set_password(user_id: uuid.UUID, body: SetPassword, p: Principal = Depends(r
 def reset_password(user_id: uuid.UUID, p: Principal = Depends(require("user:administer")),
                    db: Session = Depends(get_db)) -> dict[str, str]:
     """Generate a temporary password (shown once), force a change at next login and close every session."""
-    from sqlalchemy import func, select
-
-    from app.models import UserTenant
     from app.services import access_service
 
     m = user_service.get_member(db, p.tenant_id, user_id)
-    others = db.scalar(select(func.count()).select_from(UserTenant).where(
-        UserTenant.user_id == user_id, UserTenant.tenant_id != p.tenant_id))
-    if others:
+    if user_service.belongs_elsewhere(user_id, p.tenant_id):
         raise ValidationFailed("This account belongs to several organisations: ask the platform support to reset it",
                                code="multi_tenant_account")
     password = access_service.reset_password(db, m.user)

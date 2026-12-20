@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -205,6 +205,7 @@ def tenant_users(tenant_id: uuid.UUID, _: Principal = Depends(READ), db: Session
     for ur, r in db.execute(select(UserRole, Role).join(Role, Role.id == UserRole.role_id).where(UserRole.tenant_id == t.id)):
         roles.setdefault(ur.user_id, []).append(r.name)
     return [{"id": str(m.user.id), "email": m.user.email, "full_name": m.user.full_name, "status": m.status.value,
+             "department": m.department, "job_title": m.job_title, "locale": m.user.locale,
              "is_active": m.user.is_active, "roles": roles.get(m.user_id, []), "last_login_at": m.user.last_login_at,
              "must_change_password": m.user.must_change_password} for m in members]
 
@@ -214,6 +215,34 @@ def _member(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID) -> UserTenant
     if m is None:
         raise NotFound("User is not a member of this tenant")
     return m
+
+
+class PilotUserUpdate(BaseModel):
+    email: EmailStr | None = None
+    full_name: str | None = Field(default=None, max_length=200)
+    locale: Literal["fr", "en"] | None = None
+    department: str | None = Field(default=None, max_length=120)
+    job_title: str | None = Field(default=None, max_length=120)
+
+
+@router.patch("/tenants/{tenant_id}/users/{user_id}")
+def pilot_update_user(tenant_id: uuid.UUID, user_id: uuid.UUID, body: PilotUserUpdate, p: Principal = Depends(ADMIN),
+                      db: Session = Depends(get_db)) -> dict[str, Any]:
+    """The platform team may correct anyone's identity, including the sign-in e-mail of a multi-organisation account."""
+    from app.services import user_service
+
+    _db(db)
+    m = _member(db, _tenant(db, tenant_id).id, user_id)
+    changes = user_service.change_identity(db, m.user, email=body.email, full_name=body.full_name, locale=body.locale,
+                                           platform=True, actor_id=p.user.id)
+    for field in ("department", "job_title"):
+        value = getattr(body, field)
+        if value is not None and value != getattr(m, field):
+            changes[field] = {"from": getattr(m, field), "to": value or None}
+            setattr(m, field, value or None)
+    p.audit(db, "platform.user_updated", tenant_id=tenant_id, resource_type="user", resource_id=user_id, details=changes)
+    return {"id": str(user_id), "email": m.user.email, "full_name": m.user.full_name, "locale": m.user.locale,
+            "department": m.department, "job_title": m.job_title, "changed": sorted(changes)}
 
 
 @router.put("/tenants/{tenant_id}/users/{user_id}/access")

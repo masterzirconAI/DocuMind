@@ -1,7 +1,8 @@
 import { TypeScopePicker } from "@/pages/GroupsPage";
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { KeyRound, Mail, MoreHorizontal, Plus, ShieldCheck, UserMinus, UserX, UserCheck } from "lucide-react";
+import { KeyRound, Mail, MoreHorizontal, Pencil, Plus, ShieldCheck, UserMinus, UserX, UserCheck } from "lucide-react";
+import { UserProfileDialog } from "@/features/users/UserProfileDialog";
 import { toast } from "sonner";
 import { api } from "@/api/client";
 import { useMembers, useRoles } from "@/hooks/queries";
@@ -39,6 +40,7 @@ function Members() {
   const [inviteOpen, setInviteOpen] = useState(false);
   const [editing, setEditing] = useState<Member | null>(null);
   const [pwdFor, setPwdFor] = useState<Member | null>(null);
+  const [profileFor, setProfileFor] = useState<Member | null>(null);
   const [removing, setRemoving] = useState<Member | null>(null);
   const [form, setForm] = useState({ email: "", full_name: "", password: "", department: "", job_title: "", roles: ["standard_user"] });
   const [inviteLink, setInviteLink] = useState<string | null>(null);
@@ -106,10 +108,14 @@ function Members() {
                 </td>
                 <td className="hidden px-4 py-3 text-muted-foreground lg:table-cell">{formatDateTime(m.user.last_login_at)}</td>
                 <td className="px-2 py-3">
-                  {m.user.id !== me && (can("user:update") || can("user:delete")) && (
+                  {(m.user.id !== me || can("user:update")) && (can("user:update") || can("user:delete")) && (
                     <DropdownMenu>
                       <DropdownTrigger asChild><button className="rounded p-1 hover:bg-muted" aria-label="Actions"><MoreHorizontal className="size-4" /></button></DropdownTrigger>
                       <DropdownContent>
+                        {can("user:update") && (
+                          <DropdownItem onSelect={() => setProfileFor(m)}><Pencil /> Modifier les informations</DropdownItem>
+                        )}
+                        {m.user.id !== me && (<>
                         {can("user:update") && (
                           <DropdownItem onSelect={() => { setEditing(m); setForm({ ...form, roles: m.roles.map((r) => r.code) }); }}>
                             <ShieldCheck /> Modifier les rôles
@@ -132,6 +138,7 @@ function Members() {
                           )
                         )}
                         {can("user:delete") && (<><DropdownSeparator /><DropdownItem destructive onSelect={() => setRemoving(m)}><UserMinus /> Retirer de l'organisation</DropdownItem></>)}
+                        </>)}
                       </DropdownContent>
                     </DropdownMenu>
                   )}
@@ -171,6 +178,12 @@ function Members() {
                 <Button loading={busy} onClick={() => run(() => api(`/users/${pwdFor!.user.id}/password`, { method: "POST", body: { password: pwd } }), "Mot de passe défini", () => setPwdFor(null))}>Enregistrer</Button></>}>
         <Field label="Nouveau mot de passe"><Input type="password" value={pwd} onChange={(e) => setPwd(e.target.value)} autoComplete="new-password" /></Field>
       </Dialog>
+
+      <UserProfileDialog open={!!profileFor} onClose={() => setProfileFor(null)}
+                         initial={profileFor && { email: profileFor.user.email, full_name: profileFor.user.full_name, department: profileFor.department, job_title: profileFor.job_title, locale: profileFor.user.locale }}
+                         canEditEmail={can("user:administer") && !profileFor?.user.platform_role}
+                         emailHint="Si la personne appartient à plusieurs organisations, seul le support plateforme peut changer son e-mail."
+                         onSave={async (changes) => { await api(`/users/${profileFor!.user.id}`, { method: "PATCH", body: changes }); refresh(); }} />
 
       <ConfirmDialog open={!!removing} onOpenChange={(o) => !o && setRemoving(null)} destructive loading={busy}
                      title="Retirer l'utilisateur ?" confirmLabel="Retirer"

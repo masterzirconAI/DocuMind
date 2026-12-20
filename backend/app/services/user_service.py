@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 from datetime import UTC, datetime
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core.errors import Conflict, NotFound, QuotaExceeded, ValidationFailed
+from app.core.errors import Conflict, Forbidden, NotFound, QuotaExceeded, ValidationFailed
 from app.models import MembershipStatus, Permission, Role, RolePermission, User, UserRole, UserTenant
 from app.security.crypto import hash_password, validate_password_strength
 from app.services import tenant_service
+
+log = logging.getLogger(__name__)
 
 
 def _roles_by_code(db: Session, tenant_id: uuid.UUID, codes: list[str]) -> list[Role]:
@@ -115,13 +118,68 @@ def update_member(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, actor_i
     return m
 
 
+def belongs_elsewhere(user_id: uuid.UUID, tenant_id: uuid.UUID | None) -> bool:
+    """Whether the account is also a member of another organisation. Memberships of other tenants are hidden by
+    RLS inside a tenant request, so the count runs in a separate platform session (it returns a boolean only)."""
+    from app.database.session import session_scope
+
+    with session_scope(bypass_rls=True) as other:
+        return bool(other.scalar(select(func.count()).select_from(UserTenant).where(
+            UserTenant.user_id == user_id, UserTenant.tenant_id != tenant_id)))
+
+
+def change_identity(db: Session, user: User, *, email: str | None = None, full_name: str | None = None,
+                    locale: str | None = None, platform: bool = False, tenant_id: uuid.UUID | None = None,
+                    actor_id: uuid.UUID | None = None) -> dict:
+    """Change a person's identity (name, sign-in e-mail, language).
+
+    The e-mail is the global sign-in identifier: a tenant admin may only change it for an account that belongs
+    to their organisation alone and is not a platform account; the platform team (Pilot) may change any.
+    Changing the e-mail closes the person's sessions and warns both addresses."""
+    changes: dict = {}
+    if full_name is not None and full_name.strip() and full_name.strip() != user.full_name:
+        changes["full_name"] = {"from": user.full_name, "to": full_name.strip()}
+        user.full_name = full_name.strip()
+    if locale is not None and locale != user.locale:
+        changes["locale"] = {"from": user.locale, "to": locale}
+        user.locale = locale
+    if email is not None:
+        new = email.strip().lower()
+        if new != user.email:
+            if not platform:
+                if user.platform_role is not None:
+                    raise Forbidden("This is a platform account: only the platform team can change its e-mail",
+                                    code="platform_account")
+                if belongs_elsewhere(user.id, tenant_id):
+                    raise ValidationFailed("This account belongs to several organisations: ask the platform support "
+                                           "to change its e-mail", code="multi_tenant_account")
+            if db.scalar(select(User.id).where(func.lower(User.email) == new, User.id != user.id)):
+                raise Conflict("Another account already uses this e-mail address", code="email_taken")
+            old = user.email
+            user.email = new
+            changes["email"] = {"from": old, "to": new}
+            from app.services import access_service
+            from app.services.notification_service import send_email
+
+            if user.id != actor_id:
+                access_service.revoke_sessions(db, user.id)
+            text = (f"Bonjour {user.full_name},\n\nL'adresse de connexion de votre compte DocuMind a été modifiée "
+                    f"par un administrateur : {old} → {new}.\nSi vous n'êtes pas à l'origine de cette demande, "
+                    "contactez votre administrateur.")
+            for addr in (old, new):
+                try:
+                    send_email(addr, "Votre adresse de connexion DocuMind a changé", text)
+                except Exception:  # noqa: BLE001 - mail is best effort, the change itself is audited
+                    log.warning("email_change_notice_failed", extra={"to_domain": addr.split("@")[-1]})
+    db.flush()
+    return changes
+
+
 def set_member_password(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, password: str) -> UserTenant:
     m = get_member(db, tenant_id, user_id)
     validate_password_strength(password)
     # A tenant admin may only set a password for accounts that belong exclusively to their tenant.
-    other = db.scalar(select(func.count()).select_from(UserTenant).where(UserTenant.user_id == user_id,
-                                                                         UserTenant.tenant_id != tenant_id))
-    if other:
+    if belongs_elsewhere(user_id, tenant_id):
         raise ValidationFailed("This account belongs to several organisations; the user must reset it himself")
     m.user.password_hash = hash_password(password)
     m.user.password_changed_at = datetime.now(UTC)
