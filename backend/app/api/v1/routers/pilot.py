@@ -334,6 +334,76 @@ def add_tenant_admin(tenant_id: uuid.UUID, body: TenantAdminIn, p: Principal = D
             "created": created, "must_change_password": user.must_change_password, **invitation}
 
 
+@router.get("/tenants/{tenant_id}/roles")
+def tenant_roles(tenant_id: uuid.UUID, _: Principal = Depends(READ), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+    _db(db)
+    t = _tenant(db, tenant_id)
+    rows = db.scalars(select(Role).where(Role.tenant_id == t.id).order_by(Role.is_system.desc(), Role.name))
+    return [{"code": r.code, "name": r.name, "is_system": r.is_system} for r in rows]
+
+
+class BulkUserRow(BaseModel):
+    email: EmailStr
+    full_name: str = Field(min_length=1, max_length=200)
+    role_code: str = Field(default="standard_user", max_length=60)
+    department: str | None = Field(default=None, max_length=120)
+    job_title: str | None = Field(default=None, max_length=120)
+
+
+class BulkUsersIn(BaseModel):
+    users: list[BulkUserRow] = Field(min_length=1, max_length=200)
+    # Optional temporary password for the new accounts (changed at first sign-in); otherwise invitation links.
+    temporary_password: str | None = Field(default=None, min_length=1, max_length=200)
+
+
+@router.post("/tenants/{tenant_id}/users/bulk")
+def bulk_create_users(tenant_id: uuid.UUID, body: BulkUsersIn, p: Principal = Depends(ADMIN),
+                      db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Create several users of an organisation at once, each with a role. Every row is independent: a duplicate or
+    an unknown role is reported for that row and does not cancel the others. Quotas still apply."""
+    from app.core.errors import DomainError
+    from app.security.crypto import hash_password, validate_password_strength
+    from app.services import token_service, user_service
+
+    _db(db)
+    t = _tenant(db, tenant_id)
+    if body.temporary_password:
+        validate_password_strength(body.temporary_password)
+    temp_hash = hash_password(body.temporary_password) if body.temporary_password else None
+    results: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for row in body.users:
+        email = str(row.email).lower()
+        if email in seen:
+            results.append({"email": email, "status": "error", "error": "Adresse en double dans la liste"})
+            continue
+        seen.add(email)
+        try:
+            with db.begin_nested():
+                m = user_service.add_member(db, t.id, email=email, full_name=row.full_name, password=None,
+                                            department=row.department, job_title=row.job_title,
+                                            role_codes=[row.role_code])
+                out: dict[str, Any] = {"email": email, "id": str(m.user_id), "full_name": m.user.full_name,
+                                       "role_code": row.role_code, "status": "created"}
+                if m.user.password_hash:
+                    out["status"] = "added"  # existing account (another organisation): keeps its own password
+                elif temp_hash:
+                    m.user.password_hash, m.user.must_change_password = temp_hash, True
+                    m.user.password_changed_at = datetime.now(UTC)
+                    m.status = MembershipStatus.active
+                    out["temporary_password"] = True
+                else:
+                    out.update(token_service.send_invitation(db, m.user, t.id, p.user.full_name))
+            results.append(out)
+        except DomainError as exc:
+            results.append({"email": email, "status": "error", "error": exc.message, "code": exc.code})
+    created = [r for r in results if r["status"] != "error"]
+    p.audit(db, "platform.users_bulk_created", tenant_id=t.id, resource_type="tenant", resource_id=t.id,
+            details={"created": len(created), "errors": len(results) - len(created),
+                     "emails": [r["email"] for r in created][:200], "temporary_password": bool(temp_hash)})
+    return {"created": len(created), "errors": len(results) - len(created), "results": results}
+
+
 @router.delete("/tenants/{tenant_id}/admins/{user_id}")
 def remove_tenant_admin(tenant_id: uuid.UUID, user_id: uuid.UUID, p: Principal = Depends(ADMIN),
                         db: Session = Depends(get_db)) -> dict[str, Any]:

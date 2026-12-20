@@ -21,7 +21,7 @@ def _roles_by_code(db: Session, tenant_id: uuid.UUID, codes: list[str]) -> list[
     roles = list(db.scalars(select(Role).where(Role.tenant_id == tenant_id, Role.code.in_(codes))))
     missing = set(codes) - {r.code for r in roles}
     if missing:
-        raise ValidationFailed("Unknown roles", details={"roles": sorted(missing)})
+        raise ValidationFailed("Unknown roles", details={"roles": sorted(missing)}, code="unknown_role")
     return roles
 
 

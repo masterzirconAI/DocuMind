@@ -28,18 +28,42 @@ export function TenantManager({ tenant, canAdmin, onClose }: { tenant: { id: str
   const users = useQuery({ queryKey: ["pilot-users", tenant.id], enabled: tab === "users", queryFn: () => api<PUser[]>(`/platform/tenants/${tenant.id}/users`) });
   const conns = useQuery({ queryKey: ["pilot-conns", tenant.id], enabled: tab === "connectors", queryFn: () => api<TConn[]>(`/platform/tenants/${tenant.id}/connectors`) });
   const [profileFor, setProfileFor] = useState<PUser | null>(null);
-  const [newAdmin, setNewAdmin] = useState<{ email: string; full_name: string; job_title: string; mode: "invite" | "password"; temporary_password: string } | null>(null);
-  const [adminLink, setAdminLink] = useState<string | null>(null);
-  const createAdmin = async () => {
-    if (!newAdmin) return;
-    const r = await act(() => api<{ promoted: boolean; invitation_link?: string | null; invitation_status?: string }>(`/platform/tenants/${tenant.id}/admins`, { method: "POST", body: {
-      email: newAdmin.email, full_name: newAdmin.full_name, job_title: newAdmin.job_title || null,
-      temporary_password: newAdmin.mode === "password" ? newAdmin.temporary_password : null } }), { qc, keys: [["pilot-users", tenant.id]] });
-    if (!r) return;
-    toast.success(r.promoted ? "Membre existant promu administrateur" : r.invitation_status === "sent" ? "Administrateur créé, invitation envoyée par e-mail" : "Administrateur créé");
-    setNewAdmin(null);
-    if (r.invitation_link) setAdminLink(r.invitation_link);
+  type Row = { full_name: string; email: string; role_code: string; job_title: string };
+  const emptyRow = (role = "standard_user"): Row => ({ full_name: "", email: "", role_code: role, job_title: "" });
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [mode, setMode] = useState<"invite" | "password">("invite");
+  const [tempPwd, setTempPwd] = useState("");
+  const [paste, setPaste] = useState("");
+  const [bulkResult, setBulkResult] = useState<{ email: string; status: string; error?: string; code?: string; invitation_link?: string | null }[] | null>(null);
+  const ROW_ERRORS: Record<string, string> = { already_member: "Déjà membre de l'organisation", quota_exceeded: "Quota d'utilisateurs atteint : ajoutez des licences",
+                                               unknown_role: "Rôle inconnu dans cette organisation" };
+  const roles = useQuery({ queryKey: ["pilot-roles", tenant.id], enabled: tab === "users" && !!rows,
+                           queryFn: () => api<{ code: string; name: string }[]>(`/platform/tenants/${tenant.id}/roles`) });
+  const validEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.trim());
+  const filled = (rows ?? []).filter((r) => r.full_name.trim() || r.email.trim());
+  const canSubmit = filled.length > 0 && filled.every((r) => r.full_name.trim() && validEmail(r.email)) && (mode === "invite" || !!tempPwd);
+  const importPaste = () => {
+    // One person per line: "Nom ; e-mail ; rôle (facultatif) ; fonction (facultatif)" — also accepts tabs or commas.
+    const codes = new Map((roles.data ?? []).flatMap((r) => [[r.code.toLowerCase(), r.code], [r.name.toLowerCase(), r.code]] as [string, string][]));
+    const parsed = paste.split(/\r?\n/).map((l) => l.split(/[;\t,]/).map((x) => x.trim())).filter((c) => c.length >= 2 && c.some(Boolean))
+      .map(([a, b, role, job]) => { const [full_name, email] = validEmail(a) ? [b, a] : [a, b];
+        return { full_name, email, role_code: codes.get((role ?? "").toLowerCase()) ?? "standard_user", job_title: job ?? "" }; });
+    setRows([...(rows ?? []).filter((r) => r.full_name || r.email), ...parsed]);
+    setPaste("");
   };
+  const submitUsers = async () => {
+    const r = await act(() => api<{ created: number; errors: number; results: { email: string; status: string; error?: string; code?: string; invitation_link?: string | null }[] }>(
+      `/platform/tenants/${tenant.id}/users/bulk`, { method: "POST", body: {
+        users: filled.map((x) => ({ full_name: x.full_name.trim(), email: x.email.trim(), role_code: x.role_code, job_title: x.job_title.trim() || null })),
+        temporary_password: mode === "password" ? tempPwd : null } }), { qc, keys: [["pilot-users", tenant.id]] });
+    if (!r) return;
+    toast[r.errors ? "warning" : "success"](`${r.created} utilisateur(s) créé(s)${r.errors ? `, ${r.errors} en erreur` : ""}`);
+    setBulkResult(r.results);
+    const failed = new Set(r.results.filter((x) => x.status === "error").map((x) => x.email.toLowerCase()));
+    const rest = filled.filter((x) => failed.has(x.email.trim().toLowerCase()));
+    setRows(rest.length ? rest : null);
+  };
+
   const [grant, setGrant] = useState({ metric: "users", quantity: 5, reason: "", expires_at: "" });
   const keys = [["pilot-lic", tenant.id], ["pilot-mods", tenant.id], ["pilot-users", tenant.id], ["pilot-conns", tenant.id], ["platform-tenant"]];
 
@@ -101,33 +125,58 @@ export function TenantManager({ tenant, canAdmin, onClose }: { tenant: { id: str
         </div>)}
       {tab === "users" && canAdmin && (
         <div className="mb-3 space-y-3">
-          {!newAdmin ? (
-            <Button size="sm" onClick={() => setNewAdmin({ email: "", full_name: "", job_title: "", mode: "invite", temporary_password: "" })}><UserPlus /> Nouvel administrateur</Button>
+          {!rows ? (
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" onClick={() => { setRows([emptyRow(), emptyRow()]); setBulkResult(null); }}><UserPlus /> Ajouter des utilisateurs</Button>
+              <Button size="sm" variant="outline" onClick={() => { setRows([emptyRow("tenant_admin")]); setBulkResult(null); }}><ShieldCheck /> Nouvel administrateur</Button>
+            </div>
           ) : (
-            <div className="space-y-3 rounded-lg border bg-muted/30 p-3" data-testid="new-admin-form">
-              <div className="text-sm font-medium">Nouvel administrateur de {tenant.name}</div>
-              <div className="grid gap-2 sm:grid-cols-3">
-                <Input placeholder="Nom complet" value={newAdmin.full_name} onChange={(e) => setNewAdmin({ ...newAdmin, full_name: e.target.value })} />
-                <Input type="email" placeholder="E-mail de connexion" value={newAdmin.email} onChange={(e) => setNewAdmin({ ...newAdmin, email: e.target.value })} />
-                <Input placeholder="Fonction (facultatif)" value={newAdmin.job_title} onChange={(e) => setNewAdmin({ ...newAdmin, job_title: e.target.value })} />
+            <div className="space-y-3 rounded-lg border bg-muted/30 p-3" data-testid="bulk-users-form">
+              <div className="text-sm font-medium">Nouveaux utilisateurs de {tenant.name}</div>
+              <div className="space-y-2">
+                {rows.map((r, i) => (
+                  <div key={i} className="grid gap-2 sm:grid-cols-[1fr_1.2fr_170px_1fr_auto]">
+                    <Input aria-label="Nom complet" placeholder="Nom complet" value={r.full_name} onChange={(e) => setRows(rows.map((x, j) => j === i ? { ...x, full_name: e.target.value } : x))} />
+                    <Input aria-label="E-mail" type="email" placeholder="E-mail de connexion" value={r.email} onChange={(e) => setRows(rows.map((x, j) => j === i ? { ...x, email: e.target.value } : x))} />
+                    <Select aria-label="Rôle" value={r.role_code} onChange={(e) => setRows(rows.map((x, j) => j === i ? { ...x, role_code: e.target.value } : x))}>
+                      {(roles.data ?? [{ code: "tenant_admin", name: "Tenant Admin" }, { code: "standard_user", name: "Standard User" }]).map((ro) => <option key={ro.code} value={ro.code}>{ro.code === "tenant_admin" ? "Administrateur" : ro.name}</option>)}
+                    </Select>
+                    <Input aria-label="Fonction" placeholder="Fonction (facultatif)" value={r.job_title} onChange={(e) => setRows(rows.map((x, j) => j === i ? { ...x, job_title: e.target.value } : x))} />
+                    <Button size="sm" variant="ghost" aria-label="Retirer la ligne" onClick={() => setRows(rows.length > 1 ? rows.filter((_, j) => j !== i) : [emptyRow()])}><Trash2 /></Button>
+                  </div>))}
+                <Button size="sm" variant="ghost" onClick={() => setRows([...rows, emptyRow()])}><Plus /> Ajouter une ligne</Button>
               </div>
+              <details className="text-sm">
+                <summary className="cursor-pointer text-muted-foreground">Coller une liste (une personne par ligne : nom ; e-mail ; rôle ; fonction)</summary>
+                <div className="mt-2 space-y-2">
+                  <textarea className="min-h-24 w-full rounded-md border bg-background p-2 font-mono text-xs" value={paste} onChange={(e) => setPaste(e.target.value)}
+                            placeholder={"Marie Durand ; marie@exemple.fr ; standard_user ; Comptable\nPaul Martin ; paul@exemple.fr ; tenant_admin"} />
+                  <Button size="sm" variant="outline" disabled={!paste.trim()} onClick={importPaste}>Importer dans le tableau</Button>
+                </div>
+              </details>
               <div className="flex flex-wrap items-center gap-4 text-sm">
-                <label className="flex items-center gap-2"><input type="radio" checked={newAdmin.mode === "invite"} onChange={() => setNewAdmin({ ...newAdmin, mode: "invite" })} /> Envoyer une invitation (la personne choisit son mot de passe)</label>
-                <label className="flex items-center gap-2"><input type="radio" checked={newAdmin.mode === "password"} onChange={() => setNewAdmin({ ...newAdmin, mode: "password" })} /> Mot de passe temporaire</label>
-                {newAdmin.mode === "password" && <Input type="password" className="max-w-56" autoComplete="new-password" placeholder="Mot de passe temporaire" value={newAdmin.temporary_password} onChange={(e) => setNewAdmin({ ...newAdmin, temporary_password: e.target.value })} />}
+                <label className="flex items-center gap-2"><input type="radio" checked={mode === "invite"} onChange={() => setMode("invite")} /> Envoyer une invitation (chacun choisit son mot de passe)</label>
+                <label className="flex items-center gap-2"><input type="radio" checked={mode === "password"} onChange={() => setMode("password")} /> Mot de passe temporaire commun</label>
+                {mode === "password" && <Input type="password" className="max-w-56" autoComplete="new-password" placeholder="Mot de passe temporaire" value={tempPwd} onChange={(e) => setTempPwd(e.target.value)} />}
               </div>
-              <p className="text-xs text-muted-foreground">Si l'adresse appartient déjà à un membre de l'organisation, il est simplement promu administrateur. Un mot de passe temporaire devra être changé à la première connexion.</p>
+              <p className="text-xs text-muted-foreground">Chaque ligne est traitée séparément : un doublon ou un quota atteint est signalé sans bloquer les autres. Un mot de passe temporaire devra être changé à la première connexion. Les licences de l'organisation s'appliquent.</p>
               <div className="flex gap-2">
-                <Button size="sm" disabled={!newAdmin.full_name.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newAdmin.email) || (newAdmin.mode === "password" && !newAdmin.temporary_password)} onClick={createAdmin}><ShieldCheck /> Créer l'administrateur</Button>
-                <Button size="sm" variant="outline" onClick={() => setNewAdmin(null)}>Annuler</Button>
+                <Button size="sm" disabled={!canSubmit} onClick={submitUsers}><UserPlus /> Créer {filled.length || ""} utilisateur{filled.length > 1 ? "s" : ""}</Button>
+                <Button size="sm" variant="outline" onClick={() => setRows(null)}>Annuler</Button>
               </div>
             </div>)}
-          {adminLink && (
-            <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-              L'envoi d'e-mails n'est pas configuré : transmettez ce lien d'invitation à la personne (usage unique).
-              <div className="mt-2 flex gap-2"><Input readOnly value={adminLink} onFocus={(e) => e.target.select()} />
-                <Button size="sm" variant="outline" onClick={() => { void navigator.clipboard?.writeText(adminLink); toast.success("Lien copié"); }}>Copier</Button>
-                <Button size="sm" variant="ghost" onClick={() => setAdminLink(null)}>Fermer</Button></div>
+          {bulkResult && (
+            <div className="space-y-1 rounded-lg border p-3 text-sm" data-testid="bulk-result">
+              <div className="flex items-center justify-between"><span className="font-medium">Résultat</span><Button size="sm" variant="ghost" onClick={() => setBulkResult(null)}>Fermer</Button></div>
+              {bulkResult.map((x) => (
+                <div key={x.email} className="flex flex-wrap items-center gap-2 py-0.5">
+                  <Badge tone={x.status === "error" ? "red" : "green"}>{x.status === "error" ? "erreur" : x.status === "added" ? "ajouté" : "créé"}</Badge>
+                  <span>{x.email}</span>
+                  {x.error && <span className="text-destructive">{(x.code && ROW_ERRORS[x.code]) || x.error}</span>}
+                  {x.invitation_link && <><Input readOnly className="h-7 min-w-48 flex-1 text-xs" value={x.invitation_link} onFocus={(e) => e.target.select()} />
+                    <Button size="sm" variant="outline" onClick={() => { void navigator.clipboard?.writeText(x.invitation_link!); toast.success("Lien copié"); }}>Copier le lien</Button></>}
+                </div>))}
+              {bulkResult.some((x) => x.invitation_link) && <p className="text-xs text-muted-foreground">L'envoi d'e-mails n'est pas configuré : transmettez ces liens d'invitation (usage unique).</p>}
             </div>)}
         </div>)}
       {tab === "users" && (

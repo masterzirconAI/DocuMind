@@ -155,3 +155,34 @@ def test_pilot_creates_and_promotes_tenant_admins(client: TestClient, root_token
                        json={"email": "x@acme.example.com", "full_name": "X"}).status_code == 403
     audit = client.get("/api/v1/audit?action=platform.tenant_admin_added", headers=auth(two_tenants["token_a"])).json()
     assert len(audit["items"] if isinstance(audit, dict) else audit) == 3
+
+
+def test_pilot_creates_many_users_at_once(client: TestClient, root_token: str, two_tenants: dict) -> None:
+    root, tid = auth(root_token), two_tenants["a"]["id"]
+    roles = {r["code"] for r in client.get(f"/api/v1/platform/tenants/{tid}/roles", headers=root).json()}
+    assert {"tenant_admin", "standard_user", "read_only"} <= roles
+    add_user(client, two_tenants["token_a"], "deja@acme.example.com")
+    r = client.post(f"/api/v1/platform/tenants/{tid}/users/bulk", headers=root, json={"users": [
+        {"email": "u1@acme.example.com", "full_name": "Un", "role_code": "standard_user", "job_title": "Comptable"},
+        {"email": "u2@acme.example.com", "full_name": "Deux", "role_code": "read_only"},
+        {"email": "boss@acme.example.com", "full_name": "Boss", "role_code": "tenant_admin"},
+        {"email": "deja@acme.example.com", "full_name": "Déjà", "role_code": "standard_user"},
+        {"email": "u1@acme.example.com", "full_name": "Doublon"},
+        {"email": "x@acme.example.com", "full_name": "Rôle inconnu", "role_code": "nope"},
+    ], "temporary_password": "Bulk-Temp-2026!x"})
+    assert r.status_code == 200, r.text
+    out = r.json()
+    assert out["created"] == 3 and out["errors"] == 3
+    by = {x["email"]: x for x in out["results"]}
+    assert by["deja@acme.example.com"]["code"] == "already_member" and by["x@acme.example.com"]["status"] == "error"
+    s = client.post("/api/v1/auth/login", json={"email": "boss@acme.example.com", "password": "Bulk-Temp-2026!x"}).json()
+    assert s["user"]["must_change_password"] and "user:administer" in s["permissions"]
+    rows = {u["email"]: u for u in client.get(f"/api/v1/platform/tenants/{tid}/users", headers=root).json()}
+    assert rows["u1@acme.example.com"]["job_title"] == "Comptable" and rows["boss@acme.example.com"]["is_tenant_admin"]
+    assert "x@acme.example.com" not in rows
+    # Without a temporary password: invitation links.
+    r = client.post(f"/api/v1/platform/tenants/{tid}/users/bulk", headers=root,
+                    json={"users": [{"email": "inv@acme.example.com", "full_name": "Invité"}]}).json()
+    assert r["results"][0]["invitation_link"]
+    assert client.post(f"/api/v1/platform/tenants/{tid}/users/bulk", headers=auth(two_tenants["token_a"]),
+                       json={"users": [{"email": "z@acme.example.com", "full_name": "Z"}]}).status_code == 403
