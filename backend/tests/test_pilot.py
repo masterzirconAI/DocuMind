@@ -124,3 +124,34 @@ def test_pilot_configures_connectors_for_all_tenants(client: TestClient, root_to
     assert all("password" not in str(c["config"]) for c in listed)
     assert client.post("/api/v1/platform/connectors", headers=auth(two_tenants["token_a"]), json={
         "all_tenants": True, "name": "x", "kind": "watched_folder", "config": {"path": str(tmp_path)}}).status_code == 403
+
+
+def test_pilot_creates_and_promotes_tenant_admins(client: TestClient, root_token: str, two_tenants: dict) -> None:
+    root, tid = auth(root_token), two_tenants["a"]["id"]
+    # New admin with an invitation link (no SMTP in tests → link returned to the Pilot).
+    r = client.post(f"/api/v1/platform/tenants/{tid}/admins", headers=root,
+                    json={"email": "Nouvel.Admin@acme.example.com", "full_name": "Nouvel Admin"})
+    assert r.status_code == 201, r.text
+    assert r.json()["created"] and r.json()["invitation_link"]
+    # New admin with a temporary password → can sign in, must change it.
+    r = client.post(f"/api/v1/platform/tenants/{tid}/admins", headers=root, json={
+        "email": "tmp.admin@acme.example.com", "full_name": "Tmp", "temporary_password": "Temp-Pass-2026!x"})
+    assert r.status_code == 201 and r.json()["must_change_password"]
+    s = client.post("/api/v1/auth/login", json={"email": "tmp.admin@acme.example.com", "password": "Temp-Pass-2026!x"})
+    assert s.status_code == 200 and "user:administer" in s.json()["permissions"]
+    # Promote an existing member, then withdraw the role.
+    uid = add_user(client, two_tenants["token_a"], "promu@acme.example.com")
+    r = client.post(f"/api/v1/platform/tenants/{tid}/admins", headers=root,
+                    json={"email": "promu@acme.example.com", "full_name": "Promu"})
+    assert r.status_code == 201 and r.json()["promoted"]
+    assert client.post(f"/api/v1/platform/tenants/{tid}/admins", headers=root,
+                       json={"email": "promu@acme.example.com", "full_name": "P"}).json()["error"]["code"] == "already_admin"
+    rows = {u["email"]: u for u in client.get(f"/api/v1/platform/tenants/{tid}/users", headers=root).json()}
+    assert rows["promu@acme.example.com"]["is_tenant_admin"] and rows["nouvel.admin@acme.example.com"]["is_tenant_admin"]
+    r = client.delete(f"/api/v1/platform/tenants/{tid}/admins/{uid}", headers=root)
+    assert r.status_code == 200 and "tenant_admin" not in r.json()["roles"]
+    # Tenant admins cannot use the Pilot route; audit is visible in the organisation.
+    assert client.post(f"/api/v1/platform/tenants/{tid}/admins", headers=auth(two_tenants["token_a"]),
+                       json={"email": "x@acme.example.com", "full_name": "X"}).status_code == 403
+    audit = client.get("/api/v1/audit?action=platform.tenant_admin_added", headers=auth(two_tenants["token_a"])).json()
+    assert len(audit["items"] if isinstance(audit, dict) else audit) == 3

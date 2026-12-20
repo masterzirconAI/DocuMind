@@ -20,6 +20,7 @@ from app.models import (
     Role,
     SubscriptionPlan,
     Tenant,
+    User,
     UserRole,
     UserSession,
     UserTenant,
@@ -252,9 +253,13 @@ def tenant_users(tenant_id: uuid.UUID, _: Principal = Depends(READ), db: Session
     t = _tenant(db, tenant_id)
     members = db.scalars(select(UserTenant).where(UserTenant.tenant_id == t.id)).all()
     roles: dict[uuid.UUID, list[str]] = {}
+    admins: set[uuid.UUID] = set()
     for ur, r in db.execute(select(UserRole, Role).join(Role, Role.id == UserRole.role_id).where(UserRole.tenant_id == t.id)):
         roles.setdefault(ur.user_id, []).append(r.name)
+        if r.code == "tenant_admin":
+            admins.add(ur.user_id)
     return [{"id": str(m.user.id), "email": m.user.email, "full_name": m.user.full_name, "status": m.status.value,
+             "is_tenant_admin": m.user_id in admins,
              "department": m.department, "job_title": m.job_title, "locale": m.user.locale,
              "is_active": m.user.is_active, "roles": roles.get(m.user_id, []), "last_login_at": m.user.last_login_at,
              "must_change_password": m.user.must_change_password} for m in members]
@@ -265,6 +270,88 @@ def _member(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID) -> UserTenant
     if m is None:
         raise NotFound("User is not a member of this tenant")
     return m
+
+
+class TenantAdminIn(BaseModel):
+    email: EmailStr
+    full_name: str = Field(min_length=1, max_length=200)
+    department: str | None = Field(default=None, max_length=120)
+    job_title: str | None = Field(default=None, max_length=120)
+    # Optional temporary password (changed at first sign-in); without it an invitation link is sent / shown.
+    temporary_password: str | None = Field(default=None, min_length=1, max_length=200)
+
+
+ADMIN_ROLE = "tenant_admin"
+
+
+def _role_codes(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID) -> list[str]:
+    return list(db.scalars(select(Role.code).join(UserRole, UserRole.role_id == Role.id)
+                           .where(UserRole.tenant_id == tenant_id, UserRole.user_id == user_id)))
+
+
+@router.post("/tenants/{tenant_id}/admins", status_code=201)
+def add_tenant_admin(tenant_id: uuid.UUID, body: TenantAdminIn, p: Principal = Depends(ADMIN),
+                     db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Create an administrator for an organisation, or promote an existing member. A new account receives an
+    invitation link (e-mailed when SMTP is configured, otherwise returned here), or a temporary password that must
+    be changed at first sign-in."""
+    from app.security.crypto import hash_password, validate_password_strength
+    from app.services import token_service, user_service
+
+    _db(db)
+    t = _tenant(db, tenant_id)
+    email = str(body.email).lower()
+    existing = db.scalar(select(User).where(User.email == email))
+    member = existing and db.scalar(select(UserTenant).where(UserTenant.tenant_id == t.id,
+                                                             UserTenant.user_id == existing.id))
+    invitation: dict[str, Any] = {}
+    if member:
+        codes = _role_codes(db, t.id, existing.id)
+        if ADMIN_ROLE in codes:
+            raise Conflict("This person is already an administrator of the organisation", code="already_admin")
+        user_service.update_member(db, t.id, existing.id, p.user.id, full_name=None, status=None, department=None,
+                                   job_title=None, role_codes=[*codes, ADMIN_ROLE])
+        user, created = existing, False
+    else:
+        if body.temporary_password and existing is None:
+            validate_password_strength(body.temporary_password)
+        m = user_service.add_member(db, t.id, email=email, full_name=body.full_name, password=None,
+                                    department=body.department, job_title=body.job_title, role_codes=[ADMIN_ROLE])
+        user, created = m.user, existing is None
+        if created and body.temporary_password:
+            user.password_hash = hash_password(body.temporary_password)
+            user.password_changed_at = datetime.now(UTC)
+            user.must_change_password = True
+            m.status = MembershipStatus.active
+        elif not user.password_hash:
+            invitation = token_service.send_invitation(db, user, t.id, p.user.full_name)
+    db.flush()
+    p.audit(db, "platform.tenant_admin_added", tenant_id=t.id, resource_type="user", resource_id=user.id,
+            details={"email": user.email, "promoted": bool(member), "created": created,
+                     "invitation": invitation.get("invitation_status"),
+                     "temporary_password": bool(created and body.temporary_password)})
+    return {"id": str(user.id), "email": user.email, "full_name": user.full_name, "promoted": bool(member),
+            "created": created, "must_change_password": user.must_change_password, **invitation}
+
+
+@router.delete("/tenants/{tenant_id}/admins/{user_id}")
+def remove_tenant_admin(tenant_id: uuid.UUID, user_id: uuid.UUID, p: Principal = Depends(ADMIN),
+                        db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Withdraw the administrator role (the person stays a member). The last administrator cannot be removed."""
+    from app.services import user_service
+
+    _db(db)
+    t = _tenant(db, tenant_id)
+    _member(db, t.id, user_id)
+    codes = _role_codes(db, t.id, user_id)
+    if ADMIN_ROLE not in codes:
+        raise NotFound("This person is not an administrator of the organisation")
+    remaining = [c for c in codes if c != ADMIN_ROLE] or ["standard_user"]
+    user_service.update_member(db, t.id, user_id, p.user.id, full_name=None, status=None, department=None,
+                               job_title=None, role_codes=remaining)
+    p.audit(db, "platform.tenant_admin_removed", tenant_id=t.id, resource_type="user", resource_id=user_id,
+            details={"roles": remaining})
+    return {"id": str(user_id), "roles": remaining}
 
 
 class PilotUserUpdate(BaseModel):
