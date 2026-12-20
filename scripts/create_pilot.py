@@ -1,6 +1,7 @@
 """Local only: creates a Pilot (platform super admin) account.
 
-Environment: PILOT_EMAIL, PILOT_PREVIOUS_EMAIL (optional, renames that account), PILOT_PASSWORD, PILOT_NAME (optional), PILOT_FORCE_CHANGE ("1" by default: the password
+Environment: PILOT_EMAIL, PILOT_PREVIOUS_EMAIL (optional, renames that account), PILOT_RESET_PASSWORD=1 (fixed
+local demo profiles: always reset to PILOT_PASSWORD), PILOT_PASSWORD, PILOT_NAME (optional), PILOT_FORCE_CHANGE ("1" by default: the password
 must be changed at first sign-in; "0" keeps it). An existing account keeps the password its owner chose."""
 import os
 from datetime import UTC, datetime
@@ -16,6 +17,7 @@ email, password = os.environ["PILOT_EMAIL"].strip().lower(), os.environ["PILOT_P
 name = os.environ.get("PILOT_NAME") or "Pilote"
 force = os.environ.get("PILOT_FORCE_CHANGE", "1") != "0"
 previous = (os.environ.get("PILOT_PREVIOUS_EMAIL") or "").strip().lower()
+reset = os.environ.get("PILOT_RESET_PASSWORD") == "1"  # fixed demo profiles: always back to the given password
 with session_scope(bypass_rls=True) as db:
     user = db.scalar(select(User).where(User.email == email))
     if user is None and previous:
@@ -28,6 +30,10 @@ with session_scope(bypass_rls=True) as db:
                     platform_role=PlatformRole.super_admin, password_changed_at=datetime.now(UTC),
                     must_change_password=force))
         print(f"Compte Pilote {email} cree.")
+    elif reset:
+        user.platform_role, user.is_active = PlatformRole.super_admin, True
+        user.password_hash, user.must_change_password = hash_password(password), False
+        print(f"Compte Pilote {email} pret.")
     elif user.must_change_password:
         user.platform_role = PlatformRole.super_admin
         user.password_hash = hash_password(password)
