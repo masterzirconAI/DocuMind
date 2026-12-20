@@ -5,7 +5,8 @@ import { z } from "zod";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useState } from "react";
 import {
-  ArrowLeft, ArrowRight, BrainCircuit, Building2, Cable, Eye, EyeOff, FileLock2, KeyRound, Lock, MailCheck, ShieldCheck, UserRound, Workflow,
+  ArrowLeft, ArrowRight, BrainCircuit, Building2, Cable, Eye, EyeOff, FileLock2, KeyRound, Lock, MailCheck, Quote, ShieldCheck, Sparkles, Unplug, UserCheck,
+  UserRound, Workflow,
 } from "lucide-react";
 import { BridgeVisual } from "@/features/auth/BridgeVisual";
 import { WhyDocuMind } from "@/features/auth/WhyDocuMind";
@@ -29,6 +30,12 @@ const PILLARS = [
   { icon: Cable, title: "Connecter", text: "E-mails, scans, cloud, logiciels métier : une seule porte d'entrée." },
   { icon: BrainCircuit, title: "Comprendre", text: "OCR, classement, extraction et recherche par le sens." },
   { icon: Workflow, title: "Orchestrer", text: "Workflows, agents IA et projets qui passent à l'action." },
+];
+const DIFFERENT = [
+  { icon: Quote, title: "Des réponses sourcées", text: "L'IA cite les pages exactes de vos documents, et dit « rien trouvé » plutôt que d'inventer." },
+  { icon: UserCheck, title: "L'humain garde la main", text: "Classement, extraction, actions des agents : rien n'est appliqué sans validation." },
+  { icon: Unplug, title: "Aucune dépendance", text: "Vos modèles d'IA, vos clés, votre stockage (local, S3, Azure, R2) : vous choisissez." },
+  { icon: Building2, title: "Pensé pour vos métiers", text: "Cabinets et PME, multiservices et socles métier prêts à l'emploi, sans développement." },
 ];
 const TRUST = ["Chiffrement", "Isolation par organisation", "Audit infalsifiable", "Conçu pour le RGPD"];
 
@@ -116,10 +123,17 @@ export function LoginPage() {
                     <span className="text-[11px] font-semibold text-blue-200/70">0{i + 1}</span>
                   </div>
                   <div className="mt-2.5 text-sm font-semibold text-white">{t(title)}</div>
-                  <p className="mt-1 text-[12.5px] leading-snug text-sidebar-foreground/65 [@media(max-height:860px)]:hidden">{t(text)}</p>
+                  <p className="mt-1 text-[12.5px] leading-snug text-sidebar-foreground/65 [@media(max-height:960px)]:hidden">{t(text)}</p>
                 </li>
               ))}
             </ol>
+
+            <figure className="mt-6 border-l-2 border-blue-400/60 pl-4 [@media(max-height:820px)]:hidden" data-testid="quote">
+              <blockquote className="text-[15px] italic leading-relaxed text-white/90">
+                « {t("Vos documents ne dorment plus dans des dossiers : ils travaillent pour vous. L'intelligence artificielle propose, l'humain décide.")} »
+              </blockquote>
+              <figcaption className="mt-2 text-xs text-sidebar-foreground/60">— {t("L'équipe ZirconAI, créatrice de DocuMind")}</figcaption>
+            </figure>
           </main>
 
           <footer className="space-y-4 border-t border-white/10 pt-5">
@@ -155,7 +169,7 @@ export function LoginPage() {
         </div>
 
         <div className="relative flex flex-1 items-center justify-center px-5 pb-10">
-          <div className="w-full max-w-[420px]">
+          <div className="w-full max-w-[460px] py-4">
             <div className="rounded-2xl border bg-card/90 p-7 shadow-xl shadow-slate-900/[0.06] backdrop-blur sm:p-8">
               {view === "login" ? (
                 <>
@@ -243,6 +257,20 @@ export function LoginPage() {
             <div className="mt-5 flex items-center justify-center gap-2 text-xs text-muted-foreground">
               <Lock className="size-3.5" /> {t("Connexion chiffrée · documents protégés · conçu dans le respect du RGPD")}
             </div>
+
+            <section className="mt-7" aria-labelledby="different-title" data-testid="differentiators">
+              <h3 id="different-title" className="mb-3 flex items-center justify-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                <Sparkles className="size-3.5 text-primary" /> {t("Ce qui nous différencie")}
+              </h3>
+              <ul className="grid gap-2.5 sm:grid-cols-2">
+                {DIFFERENT.map(({ icon: Icon, title, text }) => (
+                  <li key={title} className="rounded-xl border bg-card/70 p-3 backdrop-blur">
+                    <div className="flex items-center gap-2 text-[13px] font-semibold"><Icon className="size-4 text-primary" /> {t(title)}</div>
+                    <p className="mt-1 text-xs leading-snug text-muted-foreground">{t(text)}</p>
+                  </li>
+                ))}
+              </ul>
+            </section>
             <div className="mt-4 lg:hidden"><WhyDocuMind /></div>
           </div>
         </div>
