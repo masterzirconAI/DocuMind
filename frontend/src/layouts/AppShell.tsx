@@ -215,7 +215,7 @@ export function AppShell() {
               if (!items.length) return null;
               return (
                 <div key={group.section}>
-                  <div className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-sidebar-muted">
+                  <div className="mb-1.5 px-3 text-xs font-medium text-sidebar-muted">
                     {group.section}
                   </div>
                   <div className="space-y-0.5">
@@ -228,7 +228,7 @@ export function AppShell() {
             })}
           {isPlatform && (
             <div>
-              <div className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-sidebar-muted">
+              <div className="mb-1.5 px-3 text-xs font-medium text-sidebar-muted">
                 {t("Pilot · Plateforme")}
               </div>
               <NavEntry item={{ to: "/platform", label: t("Tenants & plans"), icon: Waypoints }} />

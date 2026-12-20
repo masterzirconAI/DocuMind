@@ -106,7 +106,7 @@ export function DocumentTable({ items, loading, sort, order, onSort, rowActions,
                       {d.document_type.name}
                     </Badge>
                   ) : (
-                    <span className="text-xs text-muted-foreground">{t("Non classé")}</span>
+                    <span className="whitespace-nowrap text-xs text-muted-foreground">{t("Non classé")}</span>
                   )}
                 </td>
                 <td className="px-4 py-2.5"><DocumentStatusBadge status={d.status} /></td>
