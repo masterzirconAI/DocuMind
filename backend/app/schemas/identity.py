@@ -26,7 +26,8 @@ class LoginRequest(BaseModel):
         if "@" not in v:
             if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{1,62}", v):
                 raise ValueError("Invalid sign-in identifier")
-            v = f"{v}@{get_settings().login_alias_domain}"
+            settings = get_settings()
+            v = settings.login_alias_map().get(v) or f"{v}@{settings.login_alias_domain}"
         return str(TypeAdapter(EmailStr).validate_python(v)).lower()
 
 

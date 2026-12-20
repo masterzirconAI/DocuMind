@@ -1,6 +1,6 @@
 """Local only: creates a Pilot (platform super admin) account.
 
-Environment: PILOT_EMAIL, PILOT_PASSWORD, PILOT_NAME (optional), PILOT_FORCE_CHANGE ("1" by default: the password
+Environment: PILOT_EMAIL, PILOT_PREVIOUS_EMAIL (optional, renames that account), PILOT_PASSWORD, PILOT_NAME (optional), PILOT_FORCE_CHANGE ("1" by default: the password
 must be changed at first sign-in; "0" keeps it). An existing account keeps the password its owner chose."""
 import os
 from datetime import UTC, datetime
@@ -15,8 +15,14 @@ from app.security.crypto import hash_password
 email, password = os.environ["PILOT_EMAIL"].strip().lower(), os.environ["PILOT_PASSWORD"]
 name = os.environ.get("PILOT_NAME") or "Pilote"
 force = os.environ.get("PILOT_FORCE_CHANGE", "1") != "0"
+previous = (os.environ.get("PILOT_PREVIOUS_EMAIL") or "").strip().lower()
 with session_scope(bypass_rls=True) as db:
     user = db.scalar(select(User).where(User.email == email))
+    if user is None and previous:
+        user = db.scalar(select(User).where(User.email == previous))
+        if user is not None:  # same account, new address
+            user.email = email
+            print(f"Compte Pilote {previous} renomme en {email}.")
     if user is None:
         db.add(User(email=email, full_name=name, password_hash=hash_password(password),
                     platform_role=PlatformRole.super_admin, password_changed_at=datetime.now(UTC),

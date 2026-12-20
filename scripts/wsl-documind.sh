@@ -53,6 +53,7 @@ DOCUMIND_OCR_PROVIDER=tesseract
 DOCUMIND_OCR_LANGUAGES=fra+eng
 ENV
 fi
+grep -q '^DOCUMIND_LOGIN_ALIASES=' .env || echo 'DOCUMIND_LOGIN_ALIASES=pilote=admin@zirconai.fr' >> .env
 mkdir -p /var/lib/documind/storage /var/log/documind
 
 say "Dependances Python"
@@ -67,8 +68,10 @@ set -a; . ./.env; set +a
 say "Compte Pilote $PILOT_EMAIL"
 PILOT_EMAIL="$PILOT_EMAIL" PILOT_PASSWORD="$PILOT_PASSWORD" PILOT_NAME="Yassine Elhif" \
   .venv/bin/python - < "$APP/scripts/create_pilot.py"
-# Shared local Pilot account: sign in with "pilote" / "pilote" (LOCAL ONLY, never created in production)
-PILOT_EMAIL="pilote@documind.internal" PILOT_PASSWORD="pilote" PILOT_NAME="Pilote" PILOT_FORCE_CHANGE=0 \
+# Shared local Pilot account admin@zirconai.fr, also reachable with the identifier "pilote" (password "pilote").
+# LOCAL ONLY, never created in production.
+PILOT_EMAIL="admin@zirconai.fr" PILOT_PREVIOUS_EMAIL="pilote@documind.internal" PILOT_PASSWORD="pilote" \
+  PILOT_NAME="Pilote" PILOT_FORCE_CHANGE=0 \
   .venv/bin/python - < "$APP/scripts/create_pilot.py"
 
 say "Interface web (construction)"
@@ -94,7 +97,7 @@ curl -sf http://localhost:8000/api/v1/health/live >/dev/null || { tail -40 /var/
 for _ in $(seq 1 30); do curl -sf http://localhost:8080 >/dev/null && break; sleep 1; done
 
 printf '\n\033[1;32mDocuMind est lance : http://localhost:8080\033[0m\n'
-printf 'Connexion : pilote / pilote   (ou %s / %s, nouveau mot de passe demande a la 1re connexion)\n' "$PILOT_EMAIL" "$PILOT_PASSWORD"
+printf 'Connexion : pilote (ou admin@zirconai.fr) / pilote   (ou %s / %s, nouveau mot de passe demande a la 1re connexion)\n' "$PILOT_EMAIL" "$PILOT_PASSWORD"
 printf 'LAISSEZ CETTE FENETRE OUVERTE. La fermer arrete DocuMind (les donnees sont conservees).\n\n'
 touch /tmp/documind-up
 tail -n0 -F /var/log/documind/api.log /var/log/documind/worker.log

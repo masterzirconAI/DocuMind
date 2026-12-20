@@ -70,3 +70,13 @@ def test_short_sign_in_identifier(client: TestClient, root_token: str, two_tenan
     assert r.status_code == 200, r.text
     assert r.json()["user"]["email"] == f"marc@{get_settings().login_alias_domain}"
     assert client.post("/api/v1/auth/login", json={"email": "marc ; drop", "password": PASSWORD}).status_code == 422
+
+
+def test_explicit_login_alias(client: TestClient, root_token: str, two_tenants: dict, monkeypatch) -> None:
+    from app.core.config import get_settings
+
+    add_user(client, two_tenants["token_a"], "chef@acme.example.com")
+    monkeypatch.setattr(get_settings(), "login_aliases", "chef=chef@acme.example.com, x=")
+    assert get_settings().login_alias_map() == {"chef": "chef@acme.example.com"}
+    r = client.post("/api/v1/auth/login", json={"email": "CHEF", "password": PASSWORD, "tenant_slug": "acme"})
+    assert r.status_code == 200 and r.json()["user"]["email"] == "chef@acme.example.com"

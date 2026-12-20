@@ -48,6 +48,12 @@ class Settings(BaseSettings):
     login_rate_limit_per_minute: int = 10
     # A sign-in identifier without "@" (e.g. "pilote") means <identifier>@<this domain>.
     login_alias_domain: str = "documind.internal"
+    # Explicit short identifiers: DOCUMIND_LOGIN_ALIASES=pilote=admin@zirconai.fr,support=help@example.com
+    login_aliases: str = ""
+
+    def login_alias_map(self) -> dict[str, str]:
+        pairs = (item.split("=", 1) for item in self.login_aliases.split(",") if "=" in item)
+        return {k.strip().lower(): v.strip().lower() for k, v in pairs if k.strip() and v.strip()}
     password_min_length: int = 10
     secure_cookies: bool = True
 
