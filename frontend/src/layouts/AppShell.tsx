@@ -39,8 +39,10 @@ import {
   Trash2,
   Users,
   Waypoints,
+  Eye,
 } from "lucide-react";
 import { toast } from "sonner";
+import { exitSupervision } from "@/lib/supervision";
 import { api } from "@/api/client";
 import { useCan, useSessionStore, useUiStore } from "@/stores/session";
 import type { Session } from "@/types/api";
@@ -229,6 +231,8 @@ export function AppShell() {
                 {t("Pilot · Plateforme")}
               </div>
               <NavEntry item={{ to: "/platform", label: t("Tenants & plans"), icon: Waypoints }} />
+              {session.platform_capabilities.includes("platform:administer") &&
+                <NavEntry item={{ to: "/platform/tenant-admin", label: t("Gestion des tenants"), icon: Eye }} />}
               <NavEntry item={{ to: "/platform/commerce", label: t("Licences & facturation"), icon: BadgeEuro }} />
               <NavEntry item={{ to: "/platform/support", label: t("Support"), icon: LifeBuoy }} />
               <NavEntry item={{ to: "/platform/staff", label: t("Équipe plateforme"), icon: ShieldCheck }} />
@@ -258,6 +262,7 @@ export function AppShell() {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
+        {session.supervision && <SupervisionBanner name={session.supervision.tenant_name} expiresAt={session.supervision.expires_at} />}
         <header className="flex h-14 shrink-0 items-center gap-2 border-b bg-card px-2 sm:gap-4 sm:px-4 md:px-6">
           <button className="rounded-md p-2 text-muted-foreground hover:bg-muted md:hidden" aria-label={t("Ouvrir le menu")}
                   data-testid="mobile-menu" onClick={() => setMenuOpen(true)}>
@@ -294,9 +299,15 @@ export function AppShell() {
                   <Settings /> {t("Paramètres du compte")}
                 </DropdownItem>
                 <DropdownSeparator />
-                <DropdownItem onSelect={logout} destructive>
-                  <LogOut /> {t("Se déconnecter")}
-                </DropdownItem>
+                {session.supervision ? (
+                  <DropdownItem onSelect={() => void exitSupervision()}>
+                    <Eye /> {t("Quitter la vue administrateur")}
+                  </DropdownItem>
+                ) : (
+                  <DropdownItem onSelect={logout} destructive>
+                    <LogOut /> {t("Se déconnecter")}
+                  </DropdownItem>
+                )}
               </DropdownContent>
             </DropdownMenu>
           </div>
@@ -308,6 +319,26 @@ export function AppShell() {
         </main>
         {session.user.must_change_password && <ForcePasswordDialog />}
       </div>
+    </div>
+  );
+}
+
+
+function SupervisionBanner({ name, expiresAt }: { name: string; expiresAt: string }) {
+  const [left, setLeft] = useState(() => Math.max(0, Math.round((new Date(expiresAt).getTime() - Date.now()) / 60000)));
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const m = Math.max(0, Math.round((new Date(expiresAt).getTime() - Date.now()) / 60000));
+      setLeft(m);
+      if (m <= 0) void exitSupervision("expired");
+    }, 30000);
+    return () => window.clearInterval(id);
+  }, [expiresAt]);
+  return (
+    <div className="flex flex-wrap items-center gap-2 bg-amber-500 px-4 py-1.5 text-[13px] font-medium text-amber-950" role="status" data-testid="supervision-banner">
+      <Eye className="size-4" />
+      <span className="flex-1">{t("Vue administrateur de")} « {name} » · {t("lecture seule")} · {left} min</span>
+      <button className="rounded bg-amber-950/10 px-2 py-0.5 hover:bg-amber-950/20" onClick={() => void exitSupervision()}>{t("Quitter")}</button>
     </div>
   );
 }

@@ -16,9 +16,13 @@ export const useSessionStore = create<SessionState>((set) => ({
 }));
 
 /** Permission check helper — UI only; the backend always re-checks. */
+const WRITE_ACTIONS = new Set(["create", "update", "delete", "upload", "share", "approve", "sign", "manage_members", "purge"]);
+
 export function useCan() {
   const perms = useSessionStore((s) => s.session?.permissions);
-  return (p: string) => !!perms?.includes(p);
+  const supervising = useSessionStore((s) => !!s.session?.supervision);
+  // Pilot supervision is read-only: hide buttons that would change something (the API refuses them anyway).
+  return (p: string) => !!perms?.includes(p) && !(supervising && WRITE_ACTIONS.has(p.split(":")[1] ?? ""));
 }
 
 type Theme = "light" | "dark" | "system";

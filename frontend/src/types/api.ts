@@ -49,6 +49,8 @@ export interface Session {
   tenants: TenantBrief[];
   permissions: string[];
   platform_capabilities: string[];
+  /** Set while a Pilot views a tenant through its administrator's eyes (read-only). */
+  supervision?: { tenant_id: UUID; tenant_name: string; expires_at: string; read_only: true; session_id: UUID };
 }
 
 export interface Page<T> {

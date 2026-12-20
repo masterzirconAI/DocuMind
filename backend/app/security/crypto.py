@@ -52,9 +52,11 @@ class AccessClaims:
     user_id: uuid.UUID
     tenant_id: uuid.UUID | None
     session_id: uuid.UUID
+    supervise: bool = False
 
 
-def create_access_token(user_id: uuid.UUID, tenant_id: uuid.UUID | None, session_id: uuid.UUID) -> str:
+def create_access_token(user_id: uuid.UUID, tenant_id: uuid.UUID | None, session_id: uuid.UUID, *,
+                        supervise: bool = False, ttl_minutes: int | None = None) -> str:
     settings = get_settings()
     now = datetime.now(UTC)
     payload = {
@@ -62,9 +64,11 @@ def create_access_token(user_id: uuid.UUID, tenant_id: uuid.UUID | None, session
         "tid": str(tenant_id) if tenant_id else None,
         "sid": str(session_id),
         "iat": now,
-        "exp": now + timedelta(minutes=settings.access_token_ttl_minutes),
+        "exp": now + timedelta(minutes=ttl_minutes or settings.access_token_ttl_minutes),
         "typ": "access",
     }
+    if supervise:
+        payload["sv"] = True  # platform supervision of a tenant: read-only, see context.get_principal
     return jwt.encode(payload, settings.secret_key, algorithm=settings.jwt_algorithm)
 
 
@@ -83,6 +87,7 @@ def decode_access_token(token: str) -> AccessClaims:
             user_id=uuid.UUID(payload["sub"]),
             tenant_id=uuid.UUID(payload["tid"]) if payload.get("tid") else None,
             session_id=uuid.UUID(payload["sid"]),
+            supervise=payload.get("sv") is True,
         )
     except (KeyError, ValueError) as exc:
         raise Unauthorized("Malformed access token") from exc

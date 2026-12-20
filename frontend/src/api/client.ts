@@ -72,6 +72,11 @@ export async function api<T>(path: string, opts: Options = {}, retry = true): Pr
     body = JSON.stringify(opts.body);
   }
   const res = await fetch(buildUrl(path, opts.query), { ...opts, headers, body, credentials: "include" });
+  if (res.status === 401 && useSessionStore.getState().session?.supervision) {
+    // The supervision view expired or was closed: go back to the Pilot console, never silently elsewhere.
+    void import("@/lib/supervision").then((m) => m.exitSupervision("expired"));
+    throw new ApiError(401, "supervision_ended", "La vue administrateur est terminée");
+  }
   if (res.status === 401 && retry && !path.startsWith("/auth/login")) {
     const s = await refreshSession();
     if (s) return api<T>(path, opts, false);

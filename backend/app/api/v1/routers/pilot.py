@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends
@@ -21,6 +21,7 @@ from app.models import (
     SubscriptionPlan,
     Tenant,
     UserRole,
+    UserSession,
     UserTenant,
 )
 from app.security.context import Principal, require_platform
@@ -185,6 +186,55 @@ def set_tenant_modules(tenant_id: uuid.UUID, body: ModulesIn, p: Principal = Dep
     p.audit(db, "platform.tenant_modules_changed", tenant_id=None, resource_type="tenant", resource_id=t.id,
             details={"changes": body.modules})
     return out
+
+
+# ------------------------------------------------------------------ tenant supervision
+SUPERVISION_MINUTES = 60
+
+
+@router.post("/tenants/{tenant_id}/supervise")
+def supervise_tenant(tenant_id: uuid.UUID, p: Principal = Depends(ADMIN),
+                     db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Open a read-only view of a tenant as its administrator sees it (60 min, no refresh, audited in the tenant)."""
+    from datetime import timedelta
+
+    from app.core.config import get_settings
+    from app.schemas.identity import TenantBrief, UserOut
+    from app.security.context import supervision_permissions
+    from app.security.crypto import create_access_token, new_refresh_token
+
+    _db(db)
+    t = _tenant(db, tenant_id)
+    expires = datetime.now(UTC) + timedelta(minutes=SUPERVISION_MINUTES)
+    _, token_hash = new_refresh_token()  # never handed out: this session cannot be refreshed
+    session = UserSession(user_id=p.user.id, tenant_id=t.id, token_hash=token_hash, expires_at=expires,
+                          ip_address=p.ip, user_agent=(p.user_agent or "")[:400] or None)
+    db.add(session)
+    db.flush()
+    p.audit(db, "platform.supervision_started", tenant_id=t.id, resource_type="tenant", resource_id=t.id,
+            details={"read_only": True, "minutes": SUPERVISION_MINUTES})
+    return {
+        "access_token": create_access_token(p.user.id, t.id, session.id, supervise=True, ttl_minutes=SUPERVISION_MINUTES),
+        "token_type": "bearer", "expires_in": SUPERVISION_MINUTES * 60,
+        "user": UserOut.model_validate(p.user).model_dump(mode="json"),
+        "tenant": TenantBrief.model_validate(t).model_dump(mode="json"), "tenants": [],
+        "permissions": sorted(supervision_permissions(db, t.id)), "platform_capabilities": [],
+        "supervision": {"tenant_id": str(t.id), "tenant_name": t.name, "expires_at": expires.isoformat(),
+                        "read_only": True, "session_id": str(session.id)},
+        "public_app_url": get_settings().public_app_url,
+    }
+
+
+@router.post("/supervision/{session_id}/end")
+def end_supervision(session_id: uuid.UUID, p: Principal = Depends(ADMIN), db: Session = Depends(get_db)) -> dict[str, bool]:
+    _db(db)
+    s = db.get(UserSession, session_id)
+    if s is None or s.user_id != p.user.id:
+        raise NotFound("Supervision session not found")
+    if s.revoked_at is None:
+        s.revoked_at = datetime.now(UTC)
+        p.audit(db, "platform.supervision_ended", tenant_id=s.tenant_id, resource_type="tenant", resource_id=s.tenant_id)
+    return {"ended": True}
 
 
 # ------------------------------------------------------------------ user access

@@ -46,6 +46,7 @@ class Principal:
     user_agent: str | None = None
     api_key_id: uuid.UUID | None = None  # set when the request is authenticated with a public API key
     service_id: uuid.UUID | None = None
+    supervising: bool = False  # Pilot viewing a tenant through the admin's eyes (read-only)
 
     @property
     def tenant_id(self) -> uuid.UUID:
@@ -77,6 +78,18 @@ class Principal:
         if self.api_key_id is not None:
             kwargs["details"] = {**(kwargs.get("details") or {}), "via_api_key": str(self.api_key_id)}  # type: ignore[dict-item]
         return kwargs
+
+
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+SUPERVISION_ROLE = "tenant_admin"
+
+
+def supervision_permissions(db: Session, tenant_id: uuid.UUID) -> set[str]:
+    """What the organisation's administrator role can see; the Pilot borrows it read-only."""
+    from app.models import Role
+
+    return set(db.scalars(select(RolePermission.permission_code).join(Role, Role.id == RolePermission.role_id)
+                          .where(Role.tenant_id == tenant_id, Role.code == SUPERVISION_ROLE)))
 
 
 def load_permissions(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID) -> set[str]:
@@ -130,7 +143,8 @@ def _api_key_principal(request: Request, db: Session, raw: str) -> Principal:
 
 
 
-def _resolve_service(request: Request, db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID) -> uuid.UUID | None:
+def _resolve_service(request: Request, db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID,
+                     supervising: bool = False) -> uuid.UUID | None:
     """Resolve an optional explicit service scope; no header means tenant-global resources only."""
     raw = request.headers.get("x-service-id")
     if not raw:
@@ -149,7 +163,7 @@ def _resolve_service(request: Request, db: Session, tenant_id: uuid.UUID, user_i
         TenantServiceMember.tenant_id == tenant_id, TenantServiceMember.service_id == service_id,
         TenantServiceMember.user_id == user_id,
     ))
-    if service is None or member is None:
+    if service is None or (member is None and not supervising):
         raise Forbidden("You are not assigned to this active service", code="service_access_denied")
     db.info["service_id"] = service_id
     return service_id
@@ -178,7 +192,18 @@ def get_principal(
 
     tenant: Tenant | None = None
     permissions: set[str] = set()
-    if claims.tenant_id is not None:
+    if claims.supervise:
+        # Platform supervision: no membership, the Pilot sees what the tenant administrator sees and changes nothing.
+        caps = PLATFORM_CAPABILITIES.get(user.platform_role.value, set()) if user.platform_role else set()
+        if "platform:administer" not in caps or claims.tenant_id is None or session.tenant_id != claims.tenant_id:
+            raise Forbidden("Supervision is reserved to the platform administrators", code="platform_denied")
+        if request.method not in SAFE_METHODS:
+            raise Forbidden("Supervision is read-only: make changes from the Pilot console", code="supervision_read_only")
+        tenant = db.get(Tenant, claims.tenant_id)
+        if tenant is None:
+            raise Forbidden("No access to this tenant", code="tenant_access_denied")
+        permissions = supervision_permissions(db, tenant.id)
+    elif claims.tenant_id is not None:
         tenant = db.get(Tenant, claims.tenant_id)
         membership = db.scalar(
             select(UserTenant).where(
@@ -193,7 +218,7 @@ def get_principal(
     from app.security import doc_access
 
     doc_access.set_scope(db, doc_access.compute(db, tenant.id, user.id) if tenant else None)
-    service_id = _resolve_service(request, db, tenant.id, user.id) if tenant else None
+    service_id = _resolve_service(request, db, tenant.id, user.id, claims.supervise) if tenant else None
 
     # From here on, the session is strictly bound to the verified tenant (RLS enforced).
     set_session_tenant(db, tenant.id if tenant else None, bypass_rls=False)
@@ -207,6 +232,7 @@ def get_principal(
         ip=request.client.host if request.client else None,
         user_agent=request.headers.get("user-agent"),
         service_id=service_id,
+        supervising=claims.supervise,
     )
 
 
