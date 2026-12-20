@@ -1,6 +1,6 @@
 # PROJECT_STATUS — SmartGED (DocuMind AI)
 
-_Dernière mise à jour : 20 décembre 2026 — v1.2 (branche `dev`) : Infrastructure & stockage (Cloudflare R2), vue administrateur Pilote, édition des utilisateurs, nouvelle page de connexion. v1.1 : agents IA spécialisés, gestion de projet IA, connecteurs S3 / Azure Blob / Google Drive / SFTP, compte Pilote initial. v1.0 : réponses de Lina et Victor en direct, aperçu Word/Excel/PowerPoint/TIFF, signature électronique, multiservices et socles métier (PR n°1 fusionnée), certification documentaire, interface en anglais, version mobile, tests de bout en bout en CI_
+_Dernière mise à jour : 20 décembre 2026 — v1.2 : Infrastructure & stockage (Cloudflare R2), vue administrateur Pilote, édition des utilisateurs, nouvelle page de connexion. v1.1 : agents IA spécialisés, gestion de projet IA, connecteurs S3 / Azure Blob / Google Drive / SFTP, compte Pilote initial. v1.0 : réponses de Lina et Victor en direct, aperçu Word/Excel/PowerPoint/TIFF, signature électronique, multiservices et socles métier (PR n°1 fusionnée), certification documentaire, interface en anglais, version mobile, tests de bout en bout en CI_
 
 Dépôt : https://github.com/masterzirconAI/DocuMind (branches `main`, `dev`) — miroir historique : yassineelhif5-pixel/SmartGED
 
@@ -106,7 +106,7 @@ Dépôt : https://github.com/masterzirconAI/DocuMind (branches `main`, `dev`) �
 
 ## Problèmes connus / limites
 
-- **Supabase à jour** (projet `gfndyqtkvfcdmnpugwdk`, révision 0033, 84 tables (0034 préparée dans `supabase/migrations/`, non appliquée : en attente d'accord), pgvector dans le schéma `extensions`). Isolation vérifiée en tant que `smartged_app`, advisors sécurité sans alerte. Reste à activer le login de `smartged_app` avec votre mot de passe et à brancher l'API dessus.
+- **Supabase à jour** (projet `gfndyqtkvfcdmnpugwdk`, révision 0034, 86 tables, pgvector dans le schéma `extensions`). Isolation vérifiée en tant que `smartged_app`, advisors sécurité sans alerte. Reste à activer le login de `smartged_app` avec votre mot de passe et à brancher l'API dessus.
 - Les vues partagées ne mémorisent pas encore la sélection de colonnes du tableau.
 - **IA testée sans vraie clé** : adaptateurs vérifiés sur les formats de réponse officiels (transport HTTP simulé) et parcours navigateur avec un LLM local de test. Un essai avec une clé réelle reste à faire.
 - Recherche vectorielle exacte (pas d'index HNSW) : adaptée jusqu'à quelques centaines de milliers de passages par organisation ; un index par dimension sera ajouté au besoin.

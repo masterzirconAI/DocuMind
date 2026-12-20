@@ -1,4 +1,4 @@
--- 0034 Infrastructure & stockage (Supabase, schéma smartged) — NON APPLIQUÉE : en attente d'accord pour la production
+-- 0034 Infrastructure & stockage (Supabase, schéma smartged) — appliquée le 20/12/2026
 SET LOCAL search_path TO smartged, extensions, public;
 SET LOCAL app.bypass_rls = 'on';
 
