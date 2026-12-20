@@ -10,7 +10,7 @@ export function BridgeVisual() {
   const ys = [40, 100, 160, 220];
   const cx = 260, cy = 130;
   return (
-    <svg viewBox="0 0 520 260" className="w-full" role="img" aria-label={t("Vos sources reliées à vos décisions par DocuMind")}>
+    <svg viewBox="0 0 520 260" className="mx-auto block max-h-[200px] w-full" role="img" aria-label={t("Vos sources reliées à vos décisions par DocuMind")}>
       <defs>
         <linearGradient id="bridge-line" x1="0" x2="1">
           <stop offset="0" stopColor="#93c5fd" stopOpacity="0.15" />

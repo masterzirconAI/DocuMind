@@ -568,4 +568,9 @@ export const en: Record<string, string> = {
   "Écarts détectés": "Discrepancies found",
   "E-mail ou identifiant": "Email or username",
   "Adresse e-mail ou identifiant invalide": "Invalid email or username",
+  "Tous vos documents sont protégés par des règles de sécurité strictes — isolation par organisation, chiffrement, droits par rôle et journal d'audit infalsifiable — sur une plateforme conçue dans le respect du RGPD.": "All your documents are protected by strict security rules — per-organisation isolation, encryption, role-based rights and a tamper-proof audit log — on a platform designed with GDPR in mind.",
+  "Conçu et développé par": "Designed and built by",
+  "expert en SaaS intelligent, acteur de la transformation technologique européenne.": "experts in intelligent SaaS, driving Europe's technology transformation.",
+  "Développé par": "Built by",
+  "Documents protégés, conçu dans le respect du RGPD": "Protected documents, designed with GDPR in mind",
 };

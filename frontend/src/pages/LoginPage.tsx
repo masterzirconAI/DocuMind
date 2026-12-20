@@ -51,7 +51,7 @@ export function LoginPage() {
 
   return (
     <div className="grid min-h-full lg:grid-cols-[1.1fr_1fr]">
-      <div className="relative hidden overflow-hidden bg-sidebar p-12 text-sidebar-foreground lg:flex lg:flex-col">
+      <div className="relative hidden max-h-screen overflow-y-auto overflow-x-hidden bg-sidebar p-10 text-sidebar-foreground lg:flex lg:flex-col">
         <div className="absolute inset-0 opacity-[0.15] [background-image:radial-gradient(circle_at_1px_1px,white_1px,transparent_0)] [background-size:24px_24px]" />
         <div className="absolute -right-32 -top-32 size-[28rem] rounded-full bg-blue-500/20 blur-3xl" />
         <div className="relative">
@@ -61,16 +61,16 @@ export function LoginPage() {
           <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-medium text-blue-200">
             <span className="size-1.5 rounded-full bg-emerald-400" /> {t("Plateforme d'intelligence documentaire")}
           </span>
-          <h1 className="mt-5 text-4xl font-semibold leading-tight tracking-tight text-white">
+          <h1 className="mt-4 text-[2.15rem] font-semibold leading-tight tracking-tight text-white">
             {t("Le pont technologique entre vos documents et vos décisions.")}
           </h1>
           <p className="mt-4 text-base text-sidebar-foreground/80">
             {t("DocuMind relie toutes vos sources à une intelligence qui lit, comprend, orchestre et agit. Vos documents deviennent des données, des processus et des décisions.")}
           </p>
-          <div className="mt-8 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+          <div className="mt-6 rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-2">
             <BridgeVisual />
           </div>
-          <div className="mt-8 grid grid-cols-3 gap-4 text-sm">
+          <div className="mt-6 grid grid-cols-3 gap-4 text-sm">
             {[
               { icon: Cable, title: t("Connecter"), text: t("E-mails, scans, cloud, logiciels métier : une seule porte d'entrée.") },
               { icon: BrainCircuit, title: t("Comprendre"), text: t("OCR, classement, extraction et recherche par le sens.") },
@@ -83,10 +83,18 @@ export function LoginPage() {
               </div>
             ))}
           </div>
-          <div className="mt-8"><WhyDocuMind variant="hero" /></div>
-          <p className="mt-6 flex items-center gap-2 text-xs text-sidebar-foreground/60">
-            <ShieldCheck className="size-3.5" /> {t("Isolation par organisation, chiffrement et audit infalsifiable, par conception.")}
+          <div className="mt-5 flex items-start gap-3 rounded-xl border border-emerald-400/20 bg-emerald-400/[0.06] p-3 text-[13px] text-sidebar-foreground/85" data-testid="trust-banner">
+            <ShieldCheck className="mt-0.5 size-4 shrink-0 text-emerald-300" />
+            <p>{t("Tous vos documents sont protégés par des règles de sécurité strictes — isolation par organisation, chiffrement, droits par rôle et journal d'audit infalsifiable — sur une plateforme conçue dans le respect du RGPD.")}</p>
+          </div>
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+          <WhyDocuMind variant="hero" />
+          <p className="max-w-sm text-xs text-sidebar-foreground/60" data-testid="made-by">
+            {t("Conçu et développé par")}{" "}
+            <a href="https://zirconai.fr" target="_blank" rel="noopener noreferrer" className="font-semibold text-white underline-offset-2 hover:underline">ZirconAI</a>
+            {" — "}{t("expert en SaaS intelligent, acteur de la transformation technologique européenne.")}
           </p>
+          </div>
         </div>
       </div>
 
@@ -134,6 +142,11 @@ export function LoginPage() {
             </div>
           )}
           <div className="lg:hidden"><WhyDocuMind /></div>
+          <p className="mt-8 text-center text-xs text-muted-foreground">
+            {t("Développé par")}{" "}
+            <a href="https://zirconai.fr" target="_blank" rel="noopener noreferrer" className="font-medium text-foreground hover:underline">zirconai.fr</a>
+            {" · "}{t("Documents protégés, conçu dans le respect du RGPD")}
+          </p>
         </div>
       </div>
     </div>
