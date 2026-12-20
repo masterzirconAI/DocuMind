@@ -40,6 +40,7 @@ import {
   Users,
   Waypoints,
   Eye,
+  Server,
 } from "lucide-react";
 import { toast } from "sonner";
 import { exitSupervision } from "@/lib/supervision";
@@ -237,6 +238,8 @@ export function AppShell() {
               <NavEntry item={{ to: "/platform/support", label: t("Support"), icon: LifeBuoy }} />
               <NavEntry item={{ to: "/platform/staff", label: t("Équipe plateforme"), icon: ShieldCheck }} />
               <NavEntry item={{ to: "/platform/logs", label: t("Événements & logs"), icon: Activity }} />
+              {session.platform_capabilities.includes("platform:administer") &&
+                <NavEntry item={{ to: "/platform/infrastructure", label: t("Infrastructure & stockage"), icon: Server }} />}
             </div>
           )}
         </nav>

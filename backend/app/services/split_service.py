@@ -41,8 +41,8 @@ from app.models import (
     StepStatus,
 )
 from app.repositories.base import get_owned
-from app.storage.base import object_key
-from app.storage.providers import get_storage
+from app.services.storage_ops import tracked_put
+from app.storage.providers import get_storage, key_for, storage_for_new_document
 
 INHERITED_STEPS = ("antivirus", "text_extraction", "language")
 MAX_SEGMENTS = 200
@@ -163,8 +163,12 @@ def apply_split(db: Session, doc: Document, *, user_id: uuid.UUID | None,
             data = buf.getvalue()
             sha = hashlib.sha256(data).hexdigest()
             child_id = uuid.uuid4()
-            key = object_key(doc.tenant_id, child_id, 1, sha, "pdf")
-            get_storage().put(key, io.BytesIO(data), content_type="application/pdf")
+            target = storage_for_new_document()
+            key = key_for(target, tenant_id=doc.tenant_id, service_id=doc.service_id, document_id=child_id,
+                          version=1, sha256=sha, extension="pdf")
+            tracked_put(target, tenant_id=doc.tenant_id, key=key, data=io.BytesIO(data),
+                        content_type="application/pdf", sha256=sha, size=len(data), document_id=child_id, version=1,
+                        operation="split")
             pages_label = (f"p. {seg['start_page']}" if seg["start_page"] == seg["end_page"]
                            else f"p. {seg['start_page']}-{seg['end_page']}")
             title = (str(seg.get("title") or "").strip()
@@ -178,7 +182,7 @@ def apply_split(db: Session, doc: Document, *, user_id: uuid.UUID | None,
                 id=child_id, tenant_id=doc.tenant_id, folder_id=doc.folder_id, parent_document_id=doc.id,
                 document_type_id=type_id, title=title, file_name=file_name, original_file_name=file_name,
                 mime_type="application/pdf", extension="pdf", file_size=len(data), sha256=sha,
-                page_count=seg["end_page"] - seg["start_page"] + 1, storage_provider=get_storage().name,
+                page_count=seg["end_page"] - seg["start_page"] + 1, storage_provider=target.name,
                 storage_path=key, current_version=1, owner_id=user_id or doc.owner_id,
                 status=DocumentStatus.uploaded, language=doc.language, content_text=content,
                 scan_status=doc.scan_status, ocr_status=doc.ocr_status if ocr else StepStatus.pending,

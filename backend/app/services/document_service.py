@@ -27,8 +27,8 @@ from app.models import (
 )
 from app.repositories.base import get_owned, paginate
 from app.services import metadata_service, tenant_service
-from app.storage.base import object_key
-from app.storage.providers import get_storage
+from app.services.storage_ops import tracked_put
+from app.storage.providers import get_storage, key_for, storage_for_new_document
 from app.utils.files import inspect_upload
 
 SORTABLE = {
@@ -93,10 +93,12 @@ def upload_document(
                                details={"existing_id": str(duplicate.id), "title": duplicate.title,
                                         "sha256": inspected.sha256})
         doc_id = uuid.uuid4()
-        storage = get_storage()
-        key = object_key(tenant_id, doc_id, 1, inspected.sha256, inspected.extension)
+        storage = storage_for_new_document()
+        key = key_for(storage, tenant_id=tenant_id, service_id=service_id, document_id=doc_id, version=1,
+                      sha256=inspected.sha256, extension=inspected.extension)
         with open(inspected.path, "rb") as fh:
-            storage.put(key, fh, content_type=inspected.mime_type)
+            tracked_put(storage, tenant_id=tenant_id, key=key, data=fh, content_type=inspected.mime_type,
+                        sha256=inspected.sha256, size=inspected.size, document_id=doc_id, version=1)
     finally:
         Path(inspected.path).unlink(missing_ok=True)
 
@@ -139,10 +141,17 @@ def add_version(
     inspected = inspect_upload(stream, filename)
     try:
         _check_storage_quota(db, tenant_id, inspected.size)
-        version = doc.current_version + 1
-        key = object_key(tenant_id, doc.id, version, inspected.sha256, inspected.extension)
+        # Serialise concurrent uploads on the same document: the next number is computed under a row lock.
+        db.execute(select(Document.id).where(Document.id == doc.id).with_for_update())
+        db.refresh(doc, ["current_version"])
+        last = db.scalar(select(func.max(DocumentVersion.version_number)).where(DocumentVersion.document_id == doc.id))
+        version = max(doc.current_version, last or 0) + 1
+        storage = get_storage(doc.storage_provider)
+        key = key_for(storage, tenant_id=tenant_id, service_id=doc.service_id, document_id=doc.id, version=version,
+                      sha256=inspected.sha256, extension=inspected.extension)
         with open(inspected.path, "rb") as fh:
-            get_storage(doc.storage_provider).put(key, fh, content_type=inspected.mime_type)
+            tracked_put(storage, tenant_id=tenant_id, key=key, data=fh, content_type=inspected.mime_type,
+                        sha256=inspected.sha256, size=inspected.size, document_id=doc.id, version=version)
     finally:
         Path(inspected.path).unlink(missing_ok=True)
     db.add(DocumentVersion(
@@ -674,9 +683,11 @@ def copy_document(db: Session, tenant_id: uuid.UUID, document_id: uuid.UUID, use
         get_owned(db, Folder, tenant_id, folder_id, label="Folder")
     storage = get_storage(src.storage_provider)
     new_id = uuid.uuid4()
-    key = object_key(tenant_id, new_id, 1, src.sha256, src.extension)
+    key = key_for(storage, tenant_id=tenant_id, service_id=src.service_id, document_id=new_id, version=1,
+                  sha256=src.sha256, extension=src.extension)
     with storage.open(src.storage_path) as fh:
-        storage.put(key, fh, content_type=src.mime_type)
+        tracked_put(storage, tenant_id=tenant_id, key=key, data=fh, content_type=src.mime_type, sha256=src.sha256,
+                    size=src.file_size, document_id=new_id, version=1, operation="copy")
     copy = Document(
         id=new_id, tenant_id=tenant_id, folder_id=folder_id if folder_id else src.folder_id,
         document_type_id=src.document_type_id, title=f"{src.title} (copie)", file_name=src.file_name,
@@ -711,7 +722,23 @@ def get_version(db: Session, tenant_id: uuid.UUID, document_id: uuid.UUID, numbe
                                                       DocumentVersion.version_number == number))
     if version is None:
         raise NotFound("Version not found")
+    if version.status != "available":
+        raise NotFound("This version is not available", code="version_unavailable")
     return version
+
+
+def restore_version(db: Session, *, tenant_id: uuid.UUID, user_id: uuid.UUID, document_id: uuid.UUID,
+                    number: int) -> Document:
+    """Bring an older version back as a *new* version (history is never rewritten): the stored object is read
+    and re-uploaded through the normal version pipeline (checks, checksum, lock, traceability)."""
+    doc = get_owned(db, Document, tenant_id, document_id, label="Document")
+    old = get_version(db, tenant_id, doc.id, number)
+    if number == doc.current_version:
+        raise ValidationFailed("This version is already the current one", code="already_current")
+    with get_storage(doc.storage_provider).open(old.storage_path) as fh:
+        return add_version(db, tenant_id=tenant_id, user_id=user_id, document_id=doc.id, stream=fh,
+                           filename=old.file_name, comment=f"Restauration de la version {number}",
+                           change_reason="restore")
 
 
 def add_relation(db: Session, tenant_id: uuid.UUID, source_id: uuid.UUID, target_id: uuid.UUID,

@@ -270,6 +270,8 @@ class DocumentVersion(UUIDPk, TenantScoped, Base):
     file_size: Mapped[int] = mapped_column(BigInteger, nullable=False)
     sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     storage_path: Mapped[str] = mapped_column(String(1000), nullable=False)
+    # pending | available | failed | deletion_pending — only "available" versions can be downloaded
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="available", server_default="available")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=text("now()")
     )

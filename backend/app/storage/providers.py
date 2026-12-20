@@ -103,8 +103,54 @@ class AzureBlobStorage(StorageBackend):
         return bool(self.container.get_blob_client(key).exists())
 
 
-@lru_cache
+_r2_cache: dict[str, StorageBackend] = {}
+
+
+def _r2() -> StorageBackend:
+    """Cloudflare R2 configured from the Pilot console (system_storage_config). Reads keep working when R2 is
+    disabled for new uploads, so documents already stored there stay reachable."""
+    from app.services import infrastructure_service
+
+    cfg = infrastructure_service.load_r2_runtime()
+    if cfg is None:
+        raise StorageError("Cloudflare R2 is not configured")
+    cached = _r2_cache.get(cfg["fingerprint"])
+    if cached is None:
+        from app.storage.r2 import CloudflareR2StorageProvider
+
+        _r2_cache.clear()
+        cached = _r2_cache[cfg["fingerprint"]] = CloudflareR2StorageProvider(
+            endpoint_url=cfg["endpoint_url"], bucket=cfg["bucket"], region=cfg["region"],
+            access_key_id=cfg["access_key_id"], secret_access_key=cfg["secret_access_key"])
+    return cached
+
+
 def get_storage(provider: str | None = None) -> StorageBackend:
+    if provider == "r2":
+        return _r2()
+    return _env_storage(provider)
+
+
+def storage_for_new_document() -> StorageBackend:
+    """Where new documents go: Cloudflare R2 once enabled by the platform, otherwise the deployment default."""
+    from app.services import infrastructure_service
+
+    return _r2() if infrastructure_service.r2_enabled() else _env_storage(None)
+
+
+def key_for(storage: StorageBackend, *, tenant_id: object, service_id: object | None, document_id: object,
+            version: int, sha256: str, extension: str) -> str:
+    """Object key for a new version. R2 uses the hierarchical tenant/service/document/version layout; the other
+    providers keep their historical layout so nothing changes for existing deployments."""
+    from app.storage.base import object_key, versioned_object_key
+
+    if storage.name == "r2":
+        return versioned_object_key(tenant_id, service_id, document_id, version, extension)
+    return object_key(tenant_id, document_id, version, sha256, extension)
+
+
+@lru_cache
+def _env_storage(provider: str | None = None) -> StorageBackend:
     settings = get_settings()
     provider = provider or settings.storage_provider
     if provider == "local":

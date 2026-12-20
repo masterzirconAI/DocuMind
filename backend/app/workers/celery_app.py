@@ -35,6 +35,7 @@ celery_app.conf.update(
         "trash-purge": {"task": "documind.purge_expired_trash", "schedule": 86400.0},
         "retention-sweep": {"task": "documind.retention_sweep", "schedule": 86400.0},
         "signature-sweep": {"task": "documind.signature_sweep", "schedule": 3600.0},
+        "storage-reconcile": {"task": "documind.storage_reconcile", "schedule": 86400.0},
     },
 )
 
@@ -172,6 +173,18 @@ def deliver_webhook_task(self, tenant_id: str, delivery_id: str) -> str:  # type
 
 def enqueue_webhook(tenant_id: str, delivery_id: str) -> None:
     deliver_webhook_task.apply_async(args=[tenant_id, delivery_id], queue="documents")
+
+
+@celery_app.task(name="documind.storage_reconcile")
+def storage_reconcile_task() -> dict:
+    """Daily read-only comparison of Cloudflare R2 with the database (orphans / missing objects). Never deletes."""
+    from app.database.session import session_scope
+    from app.services import infrastructure_service
+
+    if infrastructure_service.load_r2_runtime() is None:
+        return {"status": "not_configured"}
+    with session_scope(bypass_rls=True) as db:
+        return infrastructure_service.reconcile(db)
 
 
 @celery_app.task(name="documind.poll_connectors")

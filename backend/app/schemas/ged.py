@@ -208,6 +208,7 @@ class VersionOut(ORM):
     mime_type: str
     file_size: int
     sha256: str
+    status: str = "available"
     created_at: datetime
 
 

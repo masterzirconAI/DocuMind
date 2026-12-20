@@ -245,6 +245,40 @@ def versions(document_id: uuid.UUID, p: Principal = Depends(require("document:re
                            .order_by(DocumentVersion.version_number.desc())))
 
 
+@router.post("/{document_id}/versions/{number}/restore", response_model=DocumentDetail, status_code=201)
+def restore_version(document_id: uuid.UUID, number: int, p: Principal = Depends(require("document:update")),
+                    db: Session = Depends(get_db)) -> DocumentDetail:
+    doc = document_service.restore_version(db, tenant_id=p.tenant_id, user_id=p.user.id, document_id=document_id,
+                                           number=number)
+    p.audit(db, "document.version_restored", resource_type="document", resource_id=doc.id,
+            details={"from_version": number, "new_version": doc.current_version})
+    db.commit()
+    enqueue_processing(p.tenant_id, doc.id)
+    db.refresh(doc)
+    return _detail(db, doc)
+
+
+@router.get("/{document_id}/versions/{number}/download-url")
+def download_url(document_id: uuid.UUID, number: int, p: Principal = Depends(require("document:download")),
+                 db: Session = Depends(get_db)) -> dict:
+    """Short-lived link for one version. Object stores that support it (Cloudflare R2) get a presigned URL valid
+    5 minutes; others get the authenticated streaming endpoint. Authorisation is always decided here, from the
+    verified document — never from an object key sent by the client."""
+    doc = get_owned(db, Document, p.tenant_id, document_id, include_deleted=True, label="Document")
+    if doc.scan_status == StepStatus.failed:
+        raise Forbidden("This file was quarantined by the antivirus", code="quarantined")
+    v = document_service.get_version(db, p.tenant_id, doc.id, number)
+    storage = get_storage(doc.storage_provider)
+    url = storage.generate_presigned_download_url(v.storage_path, file_name=v.file_name, expires_in=300) \
+        if storage.supports_presigned_urls else None
+    p.audit(db, "document.download_link", resource_type="document", resource_id=doc.id,
+            details={"version": number, "mode": "presigned" if url else "proxy"})
+    db.commit()
+    if url:
+        return {"mode": "presigned", "url": url, "expires_in": 300}
+    return {"mode": "proxy", "url": f"/api/v1/documents/{doc.id}/download?version={number}", "expires_in": None}
+
+
 @router.post("/{document_id}/versions", response_model=DocumentDetail, status_code=201)
 def new_version(document_id: uuid.UUID, file: UploadFile = File(...), comment: str | None = Form(default=None),
                 change_reason: str | None = Form(default=None), p: Principal = Depends(require("document:update")),

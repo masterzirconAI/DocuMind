@@ -14,7 +14,7 @@ celery==5.6.3
 redis==8.1.0
 pypdf==6.17.0
 # Optional storage providers (install for the provider you deploy):
-# boto3>=1.35          # S3 / S3-compatible
+# boto3: see Cloudflare R2 below (also used by the S3 provider)
 # azure-storage-blob>=12.23
 cryptography==50.0.1
 httpx==0.28.1
@@ -32,3 +32,6 @@ qrcode[pil]==8.2
 # Import connectors (SFTP, safe XML parsing of S3 / Azure listings)
 paramiko==5.1.0
 defusedxml==0.7.1
+
+# Cloudflare R2 / S3-compatible object storage (Infrastructure & storage module)
+boto3==1.45.5
