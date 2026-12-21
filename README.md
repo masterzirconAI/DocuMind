@@ -1,4 +1,4 @@
-# Folidoc AI (ex-DocuMind AI / SmartGED)
+# Doctasens AI (ex-DocuMind AI / SmartGED)
 
 Plateforme SaaS de GED intelligente, multi-tenant et AI-native.
 

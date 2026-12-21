@@ -61,7 +61,7 @@ export default function VerifyCertificatePage() {
         <p className="mt-8 text-xs text-muted-foreground">
           {t("Cette vérification confirme l’intégrité du document et du cachet système. Elle ne constitue pas, à elle seule, une signature électronique qualifiée.")}
         </p>
-        <Link className="mt-6 inline-block text-sm underline underline-offset-4" to="/">{t("Retour à Folidoc AI")}</Link>
+        <Link className="mt-6 inline-block text-sm underline underline-offset-4" to="/">{t("Retour à Doctasens AI")}</Link>
       </section>
     </main>
   );

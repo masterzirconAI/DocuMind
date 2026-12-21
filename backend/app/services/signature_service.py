@@ -432,7 +432,7 @@ def build_signed_pdf(source: bytes, req: SignatureRequest, signers: list[Signatu
         c = canvas.Canvas(buf, pagesize=(w, h))
         c.setFont("Helvetica", 6.5)
         c.setFillColor(colors.HexColor("#475569"))
-        c.drawString(8 * mm, 5 * mm, f"Signé électroniquement via Folidoc AI · Réf. {ref} · "
+        c.drawString(8 * mm, 5 * mm, f"Signé électroniquement via Doctasens AI · Réf. {ref} · "
                                      f"Empreinte SHA-256 de l'original : {req.document_sha256[:16]}… · Page {idx}/{total}")
         c.save()
         page.merge_page(PdfReader(io.BytesIO(buf.getvalue())).pages[0])
@@ -494,13 +494,13 @@ def build_signed_pdf(source: bytes, req: SignatureRequest, signers: list[Signatu
         line(chunk.strip(), 7.5, color="#334155", dy=4)
     y -= 3 * mm
     for note in ("Niveau : signature électronique simple (règlement eIDAS, art. 3.10). Chaque signataire a été identifié par un lien",
-                 "personnel envoyé à son adresse e-mail. L'original et ce fichier signé sont conservés dans Folidoc AI avec leur empreinte.",
-                 "Pour vérifier l'intégrité : comparez l'empreinte SHA-256 ci-dessus avec celle de la version présentée dans Folidoc AI."):
+                 "personnel envoyé à son adresse e-mail. L'original et ce fichier signé sont conservés dans Doctasens AI avec leur empreinte.",
+                 "Pour vérifier l'intégrité : comparez l'empreinte SHA-256 ci-dessus avec celle de la version présentée dans Doctasens AI."):
         line(note, 7, color="#64748b", dy=3.8)
     c.save()
     for page in PdfReader(io.BytesIO(buf.getvalue())).pages:
         writer.add_page(page)
-    writer.add_metadata({"/Title": doc_title, "/Producer": "Folidoc AI", "/DocuMindSignatureRequest": str(req.id)})
+    writer.add_metadata({"/Title": doc_title, "/Producer": "Doctasens AI", "/DocuMindSignatureRequest": str(req.id)})
     out = io.BytesIO()
     writer.write(out)
     return out.getvalue()

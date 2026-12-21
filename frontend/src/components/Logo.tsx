@@ -1,6 +1,6 @@
 import { cn } from "@/utils/format";
 
-/** Folidoc AI mark: a document with an AI spark, on a blue → indigo tile. */
+/** Doctasens AI mark: a document with an AI spark, on a blue → indigo tile. */
 export function LogoMark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 64 64" className={cn("size-7 shrink-0", className)} aria-hidden="true">
@@ -25,7 +25,7 @@ export function Logo({ className, markClassName, tone = "light" }: { className?:
     <span className={cn("inline-flex items-center gap-2.5", className)}>
       <LogoMark className={markClassName} />
       <span className={cn("text-[15px] font-semibold tracking-tight", tone === "light" ? "text-white" : "text-foreground")}>
-        Folidoc<span className="ml-1 bg-gradient-to-r from-blue-400 to-indigo-400 bg-clip-text text-transparent">AI</span>
+        Doctasens<span className="ml-1 bg-gradient-to-r from-blue-400 to-indigo-400 bg-clip-text text-transparent">AI</span>
       </span>
     </span>
   );

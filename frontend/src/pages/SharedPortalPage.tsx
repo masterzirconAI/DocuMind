@@ -88,7 +88,7 @@ export default function SharedPortalPage() {
         <div className="mx-auto flex max-w-5xl items-center gap-3 px-6 py-4">
           <div className="flex size-9 items-center justify-center rounded-lg bg-primary text-sm font-bold text-primary-foreground">D</div>
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold">{info?.organisation ?? t("Folidoc AI")}</p>
+            <p className="text-sm font-semibold">{info?.organisation ?? t("Doctasens AI")}</p>
             <p className="text-xs text-muted-foreground">{t("Documents partagés de façon sécurisée")}</p>
           </div>
           {info && <span className="flex items-center gap-1 text-xs text-muted-foreground"><ShieldCheck className="size-4" /> Accès jusqu'au {formatDateTime(info.expires_at)}</span>}

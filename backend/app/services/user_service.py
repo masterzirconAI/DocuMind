@@ -163,12 +163,12 @@ def change_identity(db: Session, user: User, *, email: str | None = None, full_n
 
             if user.id != actor_id:
                 access_service.revoke_sessions(db, user.id)
-            text = (f"Bonjour {user.full_name},\n\nL'adresse de connexion de votre compte Folidoc AI a été modifiée "
+            text = (f"Bonjour {user.full_name},\n\nL'adresse de connexion de votre compte Doctasens AI a été modifiée "
                     f"par un administrateur : {old} → {new}.\nSi vous n'êtes pas à l'origine de cette demande, "
                     "contactez votre administrateur.")
             for addr in (old, new):
                 try:
-                    send_email(addr, "Votre adresse de connexion Folidoc AI a changé", text)
+                    send_email(addr, "Votre adresse de connexion Doctasens AI a changé", text)
                 except Exception:  # noqa: BLE001 - mail is best effort, the change itself is audited
                     log.warning("email_change_notice_failed", extra={"to_domain": addr.split("@")[-1]})
     db.flush()

@@ -82,7 +82,7 @@ export default function SignPage() {
           <LogoMark className="size-8" />
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold">{view?.title ?? t("Signature électronique")}</p>
-            <p className="truncate text-xs text-muted-foreground">{view?.requested_by ? `Demandée par ${view.requested_by}` : t("Folidoc AI")}</p>
+            <p className="truncate text-xs text-muted-foreground">{view?.requested_by ? `Demandée par ${view.requested_by}` : t("Doctasens AI")}</p>
           </div>
           <span className="hidden items-center gap-1 text-xs text-muted-foreground sm:flex"><ShieldCheck className="size-4" /> {t("Lien personnel et sécurisé")}</span>
         </div>

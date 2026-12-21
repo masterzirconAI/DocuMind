@@ -1,4 +1,4 @@
-# PROJECT_STATUS — Folidoc AI (ex-DocuMind AI / SmartGED)
+# PROJECT_STATUS — Doctasens AI (ex-DocuMind AI / SmartGED)
 
 _Dernière mise à jour : 20 décembre 2026 — v1.2 : Infrastructure & stockage (Cloudflare R2), vue administrateur Pilote, édition des utilisateurs, nouvelle page de connexion. v1.1 : agents IA spécialisés, gestion de projet IA, connecteurs S3 / Azure Blob / Google Drive / SFTP, compte Pilote initial. v1.0 : réponses de Lina et Victor en direct, aperçu Word/Excel/PowerPoint/TIFF, signature électronique, multiservices et socles métier (PR n°1 fusionnée), certification documentaire, interface en anglais, version mobile, tests de bout en bout en CI_
 
