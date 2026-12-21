@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Ban, KeyRound, LogOut, Pencil, Play, Plus, ShieldCheck, ShieldOff, Trash2, UserPlus } from "lucide-react";
 import { UserProfileDialog } from "@/features/users/UserProfileDialog";
+import { SectorsPanel } from "@/features/pilot/SectorsPanel";
 import { api } from "@/api/client";
 import { act } from "@/lib/act";
 import { formatBytes, formatDate, timeAgo } from "@/utils/format";
@@ -20,7 +21,7 @@ const fmtMetric = (m: string, v: number | null) => (v == null ? "—" : m.includ
 
 export function TenantManager({ tenant, canAdmin, onClose }: { tenant: { id: string; name: string }; canAdmin: boolean; onClose: () => void }) {
   const qc = useQueryClient();
-  const [tab, setTab] = useState<"licences" | "modules" | "users" | "connectors">("licences");
+  const [tab, setTab] = useState<"licences" | "modules" | "sectors" | "users" | "connectors">("licences");
   const { data: cat } = useQuery({ queryKey: ["pilot-modules"], queryFn: () => api<Catalogue>("/platform/modules") });
   const { data: plans = [] } = useQuery({ queryKey: ["pilot-plans"], queryFn: () => api<Plan[]>("/platform/plans") });
   const lic = useQuery({ queryKey: ["pilot-lic", tenant.id], queryFn: () => api<LicenceView>(`/platform/tenants/${tenant.id}/licenses`) });
@@ -79,7 +80,7 @@ export function TenantManager({ tenant, canAdmin, onClose }: { tenant: { id: str
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} title={`Gérer « ${tenant.name} »`} size="xl">
       <div className="mb-4 flex gap-1 border-b">
-        {([["licences", "Pack & licences"], ["modules", "Modules & composants"], ["users", "Utilisateurs"], ["connectors", "Connecteurs"]] as const).map(([k, l]) => (
+        {([["licences", "Pack & licences"], ["modules", "Modules & composants"], ["sectors", "Secteurs & socles"], ["users", "Utilisateurs"], ["connectors", "Connecteurs"]] as const).map(([k, l]) => (
           <button key={k} onClick={() => setTab(k)} className={`-mb-px border-b-2 px-3 py-2 text-sm ${tab === k ? "border-primary font-medium" : "border-transparent text-muted-foreground"}`}>{l}</button>))}
       </div>
       {tab === "licences" && lic.data && (
@@ -203,6 +204,7 @@ export function TenantManager({ tenant, canAdmin, onClose }: { tenant: { id: str
                          initial={profileFor && { email: profileFor.email, full_name: profileFor.full_name, department: profileFor.department, job_title: profileFor.job_title, locale: profileFor.locale }}
                          emailHint="Adresse de connexion, valable pour toutes les organisations de la personne."
                          onSave={(changes) => api(`/platform/tenants/${tenant.id}/users/${profileFor!.id}`, { method: "PATCH", body: changes }).then(() => qc.invalidateQueries({ queryKey: ["pilot-users", tenant.id] }))} />
+      {tab === "sectors" && <SectorsPanel tenantId={tenant.id} canAdmin={canAdmin} />}
       {tab === "connectors" && (
         <ul className="divide-y rounded-lg border text-sm">{(conns.data ?? []).map((c) => (
           <li key={c.id} className="flex items-center gap-2 px-3 py-2">

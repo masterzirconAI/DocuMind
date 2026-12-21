@@ -186,3 +186,50 @@ def test_pilot_creates_many_users_at_once(client: TestClient, root_token: str, t
     assert r["results"][0]["invitation_link"]
     assert client.post(f"/api/v1/platform/tenants/{tid}/users/bulk", headers=auth(two_tenants["token_a"]),
                        json={"users": [{"email": "z@acme.example.com", "full_name": "Z"}]}).status_code == 403
+
+
+def test_pilot_activates_sectors_with_default_and_extra_socles(client: TestClient, root_token: str, two_tenants: dict) -> None:
+    root, tid = auth(root_token), two_tenants["a"]["id"]
+    cat = {c["code"]: c for c in client.get("/api/v1/platform/socles", headers=root).json()}
+    assert cat["ged-generique"]["is_base"] and cat["cabinet-comptable"]["dependencies"] == ["ged-generique", "administration-finance-pme"]
+
+    # Sector 1: accounting firm → default socle pulls its dependencies, plus an additional HR socle.
+    r = client.post(f"/api/v1/platform/tenants/{tid}/sectors", headers=root, json={
+        "service_code": "compta", "service_name": "Comptabilité", "socles": ["cabinet-comptable", "rh-paie-formation"]})
+    assert r.status_code == 200, r.text
+    out = r.json()
+    assert out["ok"] and out["service"]["code"] == "COMPTA" and out["service"]["created"], out
+    assert [s["socle"] for s in out["steps"]] == ["ged-generique", "administration-finance-pme", "cabinet-comptable", "rh-paie-formation"]
+    assert {s["status"] for s in out["steps"]} <= {"completed", "completed_with_warnings"}
+
+    # Sector 2 in the same organisation: the base socle is shared, not installed twice.
+    r = client.post(f"/api/v1/platform/tenants/{tid}/sectors", headers=root, json={
+        "service_code": "TRANSPORT", "service_name": "Transit", "socles": ["transit-transport"]}).json()
+    assert r["ok"], r
+    steps = {s["socle"]: s for s in r["steps"]}
+    assert steps["ged-generique"]["status"] == "shared" and steps["ged-generique"]["from_service"] == "Comptabilité"
+    assert steps["transit-transport"]["status"] in ("completed", "completed_with_warnings")
+
+    # Re-running is harmless (idempotent).
+    again = client.post(f"/api/v1/platform/tenants/{tid}/sectors", headers=root, json={
+        "service_code": "COMPTA", "service_name": "Comptabilité", "socles": ["cabinet-comptable"]}).json()
+    assert again["ok"] and not again["service"]["created"] and {s["status"] for s in again["steps"]} == {"already_installed"}
+
+    view = {s["code"]: s for s in client.get(f"/api/v1/platform/tenants/{tid}/sectors", headers=root).json()}
+    assert {x["code"] for x in view["COMPTA"]["socles"]} == {"ged-generique", "administration-finance-pme", "cabinet-comptable", "rh-paie-formation"}
+    assert view["TRANSPORT"]["shared_resources"] > 0
+    assert client.post(f"/api/v1/platform/tenants/{tid}/sectors", headers=root, json={
+        "service_code": "X1", "service_name": "X", "socles": ["inconnu"]}).json()["error"]["code"] == "unknown_socle"
+    assert client.post(f"/api/v1/platform/tenants/{tid}/sectors", headers=auth(two_tenants["token_a"]), json={
+        "service_code": "X2", "service_name": "X", "socles": ["ged-generique"]}).status_code == 403
+
+
+def test_sector_overlapping_codes_are_shared(client: TestClient, root_token: str, two_tenants: dict) -> None:
+    """Finance (owns "customer") then Transport (also uses "customer"): shared instead of a blocking conflict."""
+    root, tid = auth(root_token), two_tenants["b"]["id"]
+    a = client.post(f"/api/v1/platform/tenants/{tid}/sectors", headers=root, json={
+        "service_code": "FIN", "service_name": "Finance", "socles": ["administration-finance-pme"]}).json()
+    assert a["ok"], a
+    b = client.post(f"/api/v1/platform/tenants/{tid}/sectors", headers=root, json={
+        "service_code": "TRP", "service_name": "Transport", "socles": ["transit-transport", "rh-paie-formation"]}).json()
+    assert b["ok"], b

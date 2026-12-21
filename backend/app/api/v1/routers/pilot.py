@@ -424,6 +424,44 @@ def remove_tenant_admin(tenant_id: uuid.UUID, user_id: uuid.UUID, p: Principal =
     return {"id": str(user_id), "roles": remaining}
 
 
+# ------------------------------------------------------------------ sectors & socles
+class SectorIn(BaseModel):
+    service_code: str = Field(min_length=2, max_length=60)
+    service_name: str = Field(min_length=1, max_length=160)
+    socles: list[str] = Field(min_length=1, max_length=20)
+
+
+@router.get("/socles")
+def socle_catalog(_: Principal = Depends(READ)) -> list[dict[str, Any]]:
+    from app.services import sector_service
+
+    return sector_service.catalog()
+
+
+@router.get("/tenants/{tenant_id}/sectors")
+def tenant_sectors(tenant_id: uuid.UUID, _: Principal = Depends(READ), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+    from app.services import sector_service
+
+    _db(db)
+    return sector_service.overview(db, _tenant(db, tenant_id).id)
+
+
+@router.post("/tenants/{tenant_id}/sectors")
+def activate_sector(tenant_id: uuid.UUID, body: SectorIn, p: Principal = Depends(ADMIN),
+                    db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Create (or reuse) the service of a business sector and load its default socle plus additional socles."""
+    from app.services import sector_service
+
+    _db(db)
+    t = _tenant(db, tenant_id)
+    result = sector_service.activate(db, t.id, service_code=body.service_code, service_name=body.service_name,
+                                     socles=body.socles, actor_id=p.user.id)
+    p.audit(db, "platform.sector_activated", tenant_id=t.id, resource_type="service",
+            resource_id=uuid.UUID(result["service"]["id"]),
+            details={"service": result["service"]["code"], "socles": [s["socle"] + ":" + s["status"] for s in result["steps"]]})
+    return result
+
+
 class PilotUserUpdate(BaseModel):
     email: EmailStr | None = None
     full_name: str | None = Field(default=None, max_length=200)

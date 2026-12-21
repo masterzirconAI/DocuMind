@@ -22,6 +22,7 @@ from app.models import (
     MetadataDefinition,
     ObjectType,
     Role,
+    ServiceResourceShare,
     SocleInstallation,
     SocleInstallationItem,
     TenantService,
@@ -97,10 +98,12 @@ def preview(db: Session, tenant_id, service_id, code: str) -> dict[str, Any]:
     deps = []
     for dependency in manifest.get("dependencies", []):
         dep_code = dependency.split("@", 1)[0]
+        # A base socle installed in another service of the tenant also counts: its resources are shared with
+        # this service (see sector_service), since reference codes are unique per organisation.
         installed = db.scalar(select(SocleInstallation.id).where(
-            SocleInstallation.tenant_id == tenant_id, SocleInstallation.service_id == service_id,
-            SocleInstallation.socle_code == dep_code,
-            SocleInstallation.status.in_([InstallationStatus.completed, InstallationStatus.completed_with_warnings])))
+            SocleInstallation.tenant_id == tenant_id, SocleInstallation.socle_code == dep_code,
+            SocleInstallation.status.in_([InstallationStatus.completed, InstallationStatus.completed_with_warnings])
+        ).limit(1))
         deps.append({"code": dep_code, "installed": installed is not None})
     actions = []
     for item in manifest.get("roles", []):
@@ -116,7 +119,11 @@ def preview(db: Session, tenant_id, service_id, code: str) -> dict[str, Any]:
                              ("object_type", ObjectType, "object_types")):
         for item in manifest.get(key, []):
             existing = _existing(db, model, tenant_id, item["code"])
-            action = ("reuse" if existing and existing.service_id in (None, service_id)
+            shared = existing is not None and existing.service_id not in (None, service_id) and db.scalar(
+                select(ServiceResourceShare.id).where(
+                    ServiceResourceShare.tenant_id == tenant_id, ServiceResourceShare.service_id == service_id,
+                    ServiceResourceShare.resource_kind == kind, ServiceResourceShare.resource_id == existing.id)) is not None
+            action = ("reuse" if existing and (existing.service_id in (None, service_id) or shared)
                       else "conflict" if existing else "create")
             actions.append({"kind": kind, "code": item["code"], "action": action,
                             "properties_pending": list(item.get("properties", []))})
