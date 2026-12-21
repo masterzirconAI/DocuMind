@@ -5,10 +5,10 @@ import { z } from "zod";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useState } from "react";
 import {
-  ArrowLeft, ArrowRight, BrainCircuit, Building2, Cable, Eye, EyeOff, FileLock2, KeyRound, Lock, MailCheck, Quote, ShieldCheck, Sparkles, Unplug, UserCheck,
+  ArrowLeft, ArrowRight, BrainCircuit, Building2, Cable, Eye, EyeOff, FileLock2, KeyRound, Lock, MailCheck, ShieldCheck,
   UserRound, Workflow,
 } from "lucide-react";
-import { BridgeVisual } from "@/features/auth/BridgeVisual";
+import { TreeVisual } from "@/features/auth/TreeVisual";
 import { WhyDocuMind } from "@/features/auth/WhyDocuMind";
 import { api, ApiError } from "@/api/client";
 import { useSessionStore } from "@/stores/session";
@@ -30,12 +30,6 @@ const PILLARS = [
   { icon: Cable, title: "Connecter", text: "E-mails, scans, cloud, logiciels métier : une seule porte d'entrée." },
   { icon: BrainCircuit, title: "Comprendre", text: "OCR, classement, extraction et recherche par le sens." },
   { icon: Workflow, title: "Orchestrer", text: "Workflows, agents IA et projets qui passent à l'action." },
-];
-const DIFFERENT = [
-  { icon: Quote, title: "Des réponses sourcées", text: "L'IA cite les pages exactes de vos documents, et dit « rien trouvé » plutôt que d'inventer." },
-  { icon: UserCheck, title: "L'humain garde la main", text: "Classement, extraction, actions des agents : rien n'est appliqué sans validation." },
-  { icon: Unplug, title: "Aucune dépendance", text: "Vos modèles d'IA, vos clés, votre stockage (local, S3, Azure, R2) : vous choisissez." },
-  { icon: Building2, title: "Pensé pour vos métiers", text: "Cabinets et PME, multiservices et socles métier prêts à l'emploi, sans développement." },
 ];
 const TRUST = ["Chiffrement", "Isolation par organisation", "Audit infalsifiable", "Conçu pour le RGPD"];
 
@@ -111,8 +105,8 @@ export function LoginPage() {
               {t("Doctasens AI relie toutes vos sources à une intelligence qui lit, comprend, orchestre et agit. Vos documents deviennent des données, des processus et des décisions.")}
             </p>
 
-            <div className="mt-6 rounded-2xl border border-white/10 bg-white/[0.035] px-3 py-1.5 backdrop-blur-sm [@media(max-height:700px)]:hidden">
-              <BridgeVisual />
+            <div className="mt-5 [@media(max-height:700px)]:hidden">
+              <TreeVisual />
             </div>
 
             <ol className="mt-5 grid grid-cols-3 gap-3">
@@ -254,31 +248,10 @@ export function LoginPage() {
               )}
             </div>
 
-            <div className="mt-5 flex items-center justify-center gap-2 text-xs text-muted-foreground">
-              <Lock className="size-3.5" /> {t("Connexion chiffrée · documents protégés · conçu dans le respect du RGPD")}
-            </div>
-
-            <section className="mt-7" aria-labelledby="different-title" data-testid="differentiators">
-              <h3 id="different-title" className="mb-3 flex items-center justify-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                <Sparkles className="size-3.5 text-primary" /> {t("Ce qui nous différencie")}
-              </h3>
-              <ul className="grid gap-2.5 sm:grid-cols-2">
-                {DIFFERENT.map(({ icon: Icon, title, text }) => (
-                  <li key={title} className="rounded-xl border bg-card/70 p-3 backdrop-blur">
-                    <div className="flex items-center gap-2 text-[13px] font-semibold"><Icon className="size-4 text-primary" /> {t(title)}</div>
-                    <p className="mt-1 text-xs leading-snug text-muted-foreground">{t(text)}</p>
-                  </li>
-                ))}
-              </ul>
-            </section>
             <div className="mt-4 lg:hidden"><WhyDocuMind /></div>
           </div>
         </div>
 
-        <p className="relative pb-5 text-center text-xs text-muted-foreground">
-          {t("Développé par")}{" "}
-          <a href="https://zirconai.fr" target="_blank" rel="noopener noreferrer" className="font-medium text-foreground hover:underline">zirconai.fr</a>
-        </p>
       </section>
     </div>
   );

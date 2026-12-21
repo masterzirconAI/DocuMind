@@ -618,4 +618,12 @@ export const en: Record<string, string> = {
   "Créer mes types de documents": "Create my document types",
   "Tous les traitements fonctionnent": "All processing is running fine",
   "Dépôts": "Uploads",
+  "Un arbre : vos documents en racines, Doctasens AI en tronc, vos décisions en branches": "A tree: your documents as roots, Doctasens AI as the trunk, your decisions as branches",
+  "Factures": "Invoices",
+  "Contrats": "Contracts",
+  "Scans": "Scans",
+  "Dossiers RH": "HR files",
+  "Classement": "Classification",
+  "Extraction": "Extraction",
+  "Recherche": "Search",
 };
