@@ -108,7 +108,7 @@ def _certified_pdf(source: bytes, verification_url: str) -> bytes:
     layer.drawImage(ImageReader(qr_stream), width - margin - size, margin, width=size, height=size,
                     preserveAspectRatio=True, mask="auto")
     layer.setFont("Helvetica", 5)
-    layer.drawRightString(width - margin, margin - 2, "DocuMind certified")
+    layer.drawRightString(width - margin, margin - 2, "Folidoc AI certified")
     layer.save()
     overlay_stream.seek(0)
     overlay = PdfReader(overlay_stream).pages[0]

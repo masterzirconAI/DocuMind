@@ -1,6 +1,6 @@
 import { t } from "@/i18n";
 
-/** Login hero: sources on the left, the DocuMind core in the middle, outcomes on the right, with data flowing
+/** Login hero: sources on the left, the Folidoc AI core in the middle, outcomes on the right, with data flowing
  *  across. Pure SVG; the motion is dropped for people who prefer reduced motion. */
 const LEFT = ["E-mails", "Scans & papier", "Cloud & GED", "ERP & API"];
 const RIGHT = ["Décisions", "Workflows", "Projets", "Conformité"];
@@ -10,7 +10,7 @@ export function BridgeVisual() {
   const ys = [40, 100, 160, 220];
   const cx = 260, cy = 130;
   return (
-    <svg viewBox="0 0 520 260" className="mx-auto block max-h-[180px] w-full" role="img" aria-label={t("Vos sources reliées à vos décisions par DocuMind")}>
+    <svg viewBox="0 0 520 260" className="mx-auto block max-h-[180px] w-full" role="img" aria-label={t("Vos sources reliées à vos décisions par Folidoc AI")}>
       <defs>
         <linearGradient id="bridge-line" x1="0" x2="1">
           <stop offset="0" stopColor="#93c5fd" stopOpacity="0.15" />
@@ -58,7 +58,7 @@ export function BridgeVisual() {
           <animate attributeName="stroke-opacity" values="0.5;0;0.5" dur="3.2s" repeatCount="indefinite" />
         </circle>
       )}
-      <text x={cx} y={cy - 3} textAnchor="middle" fontSize="12" fontWeight="600" fill="#ffffff">DocuMind</text>
+      <text x={cx} y={cy - 3} textAnchor="middle" fontSize="12" fontWeight="600" fill="#ffffff">Folidoc AI</text>
       <text x={cx} y={cy + 12} textAnchor="middle" fontSize="8.5" fill="#93c5fd">{t("IA · OCR · Agents")}</text>
     </svg>
   );

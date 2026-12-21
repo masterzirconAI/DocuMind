@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_prefix="DOCUMIND_", extra="ignore")
 
     # --- General -----------------------------------------------------------
-    app_name: str = "DocuMind AI"
+    app_name: str = "Folidoc AI"
     environment: Literal["dev", "test", "uat", "prod"] = "dev"
     debug: bool = False
     api_prefix: str = "/api/v1"
@@ -96,7 +96,7 @@ class Settings(BaseSettings):
     smtp_username: str | None = None
     smtp_password: str | None = None
     smtp_starttls: bool = True
-    smtp_from: str = "DocuMind AI <no-reply@documind.local>"
+    smtp_from: str = "Folidoc AI <no-reply@documind.local>"
     public_app_url: str = "http://localhost:5173"
 
     # --- System document certification (Azure Key Vault; no local private-key fallback) ---

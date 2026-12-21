@@ -108,7 +108,7 @@ export function LoginPage() {
               {t("Le pont technologique entre vos documents et vos décisions.")}
             </h1>
             <p className="mt-4 max-w-lg text-[15px] leading-relaxed text-sidebar-foreground/75">
-              {t("DocuMind relie toutes vos sources à une intelligence qui lit, comprend, orchestre et agit. Vos documents deviennent des données, des processus et des décisions.")}
+              {t("Folidoc AI relie toutes vos sources à une intelligence qui lit, comprend, orchestre et agit. Vos documents deviennent des données, des processus et des décisions.")}
             </p>
 
             <div className="mt-6 rounded-2xl border border-white/10 bg-white/[0.035] px-3 py-1.5 backdrop-blur-sm [@media(max-height:700px)]:hidden">
@@ -132,7 +132,7 @@ export function LoginPage() {
               <blockquote className="text-[15px] italic leading-relaxed text-white/90">
                 « {t("Vos documents ne dorment plus dans des dossiers : ils travaillent pour vous. L'intelligence artificielle propose, l'humain décide.")} »
               </blockquote>
-              <figcaption className="mt-2 text-xs text-sidebar-foreground/60">— {t("L'équipe ZirconAI, créatrice de DocuMind")}</figcaption>
+              <figcaption className="mt-2 text-xs text-sidebar-foreground/60">— {t("L'équipe ZirconAI, créatrice de Folidoc AI")}</figcaption>
             </figure>
           </main>
 

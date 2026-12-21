@@ -97,8 +97,8 @@ for _ in $(seq 1 60); do curl -sf http://localhost:8000/api/v1/health/live >/dev
 curl -sf http://localhost:8000/api/v1/health/live >/dev/null || { tail -40 /var/log/documind/api.log; exit 1; }
 for _ in $(seq 1 30); do curl -sf http://localhost:8080 >/dev/null && break; sleep 1; done
 
-printf '\n\033[1;32mDocuMind est lance : http://localhost:8080\033[0m\n'
+printf '\n\033[1;32mFolidoc AI est lance : http://localhost:8080\033[0m\n'
 printf 'Connexion : pilote@documind.internal (ou pilote, ou admin@zirconai.fr) / pilote   (ou %s / %s, nouveau mot de passe demande a la 1re connexion)\n' "$PILOT_EMAIL" "$PILOT_PASSWORD"
-printf 'LAISSEZ CETTE FENETRE OUVERTE. La fermer arrete DocuMind (les donnees sont conservees).\n\n'
+printf 'LAISSEZ CETTE FENETRE OUVERTE. La fermer arrete Folidoc AI (les donnees sont conservees).\n\n'
 touch /tmp/documind-up
 tail -n0 -F /var/log/documind/api.log /var/log/documind/worker.log

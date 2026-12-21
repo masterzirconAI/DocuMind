@@ -140,7 +140,7 @@ def test_webhook(webhook_id: uuid.UUID, p: Principal = Depends(require(ADMIN)), 
     ep = get_owned(db, WebhookEndpoint, p.tenant_id, webhook_id, label="Webhook")
     d = WebhookDelivery(tenant_id=p.tenant_id, endpoint_id=ep.id, event="ping", status="pending", attempts=0,
                         payload={"event": "ping", "created_at": datetime.now(UTC).isoformat(),
-                                 "tenant_id": str(p.tenant_id), "data": {"message": "Test DocuMind"}})
+                                 "tenant_id": str(p.tenant_id), "data": {"message": "Test Folidoc AI"}})
     db.add(d)
     db.commit()
     status = webhook_service.deliver(p.tenant_id, d.id)

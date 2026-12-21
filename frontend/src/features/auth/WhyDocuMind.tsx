@@ -41,7 +41,7 @@ const SECTIONS = [
   ] },
 ] as const;
 
-/** Public "Why DocuMind?" help on the sign-in page. */
+/** Public "Why Folidoc AI?" help on the sign-in page. */
 export function WhyDocuMind({ variant = "link" }: { variant?: "link" | "hero" }) {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<string>("gains");
@@ -52,9 +52,9 @@ export function WhyDocuMind({ variant = "link" }: { variant?: "link" | "hero" })
               className={variant === "hero"
                 ? "inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/10 px-3 py-2 text-sm font-medium text-white hover:bg-white/15"
                 : "mt-6 inline-flex w-full items-center justify-center gap-2 rounded-md border px-3 py-2 text-sm text-muted-foreground hover:bg-muted"}>
-        <CircleHelp className="size-4" /> {t("Pourquoi DocuMind ?")}
+        <CircleHelp className="size-4" /> {t("Pourquoi Folidoc AI ?")}
       </button>
-      <Dialog open={open} onOpenChange={setOpen} size="xl" title={t("Ce que DocuMind change pour vous")}
+      <Dialog open={open} onOpenChange={setOpen} size="xl" title={t("Ce que Folidoc AI change pour vous")}
               description={t("Plus qu'un outil de stockage : un pont entre vos documents, vos outils et vos décisions.")}>
         <div className="grid gap-4 md:grid-cols-[200px_1fr]">
           <nav className="flex gap-1 overflow-x-auto md:flex-col" aria-label={t("Rubriques")}>

@@ -71,11 +71,11 @@ def send_invitation(db: Session, user: User, tenant_id: uuid.UUID | None, invite
 
     raw = issue(db, user, "invite", tenant_id)
     url = link("invite", raw)
-    org = db.get(Tenant, tenant_id).name if tenant_id else "DocuMind AI"
+    org = db.get(Tenant, tenant_id).name if tenant_id else "Folidoc AI"
     if email_configured():
         from app.workers.celery_app import enqueue_email
 
-        enqueue_email(user.email, f"Invitation à rejoindre {org} sur DocuMind AI",
+        enqueue_email(user.email, f"Invitation à rejoindre {org} sur Folidoc AI",
                       f"Bonjour {user.full_name},\n\n{inviter or 'Un administrateur'} vous invite à rejoindre {org}.\n"
                       f"Choisissez votre mot de passe (lien valable 7 jours) :\n{url}\n")
         return {"invitation_status": "sent", "invitation_link": None}
@@ -92,6 +92,6 @@ def send_reset(db: Session, email: str) -> None:
     raw = issue(db, user, "reset")
     from app.workers.celery_app import enqueue_email
 
-    enqueue_email(user.email, "Réinitialisation de votre mot de passe DocuMind AI",
+    enqueue_email(user.email, "Réinitialisation de votre mot de passe Folidoc AI",
                   f"Bonjour {user.full_name},\n\nPour choisir un nouveau mot de passe (lien valable 2 heures) :\n"
                   f"{link('reset', raw)}\n\nSi vous n'êtes pas à l'origine de cette demande, ignorez ce message.")

@@ -1,4 +1,4 @@
-"""DocuMind AI — FastAPI application entry point."""
+"""Folidoc AI — FastAPI application entry point."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ async def lifespan(_: FastAPI):  # type: ignore[no-untyped-def]
 def create_app() -> FastAPI:
     settings = get_settings()
     app = FastAPI(
-        title="DocuMind AI API",
+        title="Folidoc AI API",
         version="0.2.0",
         description="Enterprise intelligent document management — multi-tenant, AI-native.",
         openapi_url=f"{settings.api_prefix}/openapi.json",

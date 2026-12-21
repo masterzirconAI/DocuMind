@@ -143,7 +143,7 @@ def render_pdf(inv: Invoice) -> bytes:
 
     buf = io.BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=16 * mm, bottomMargin=16 * mm,
-                            title=f"Facture {inv.number}", author=inv.seller.get("name") or "DocuMind AI")
+                            title=f"Facture {inv.number}", author=inv.seller.get("name") or "Folidoc AI")
     ss = getSampleStyleSheet()
     small = ParagraphStyle("small", parent=ss["Normal"], fontSize=8.5, leading=11)
     normal = ParagraphStyle("n", parent=ss["Normal"], fontSize=9.5, leading=13)

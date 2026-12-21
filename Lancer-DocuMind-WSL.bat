@@ -1,5 +1,5 @@
 @echo off
-title DocuMind (WSL) - laissez cette fenetre ouverte
+title Folidoc AI (WSL) - laissez cette fenetre ouverte
 cd /d "%~dp0"
 wsl -d Ubuntu-24.04 -u root -- true >nul 2>&1
 if %errorlevel% equ 0 goto run
@@ -16,5 +16,5 @@ exit /b 1
 start "" /min cmd /c "for /l %%i in (1,1,900) do (timeout /t 2 >nul & curl -s -o nul http://localhost:8080 && start http://localhost:8080 && exit)"
 wsl -d Ubuntu-24.04 -u root --cd "%~dp0." -- bash -c "bash scripts/wsl-documind.sh 2>&1 | tee documind-launch.log"
 echo.
-echo DocuMind s'est arrete.
+echo Folidoc AI s'est arrete.
 pause
