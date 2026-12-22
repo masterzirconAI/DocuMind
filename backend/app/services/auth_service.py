@@ -90,6 +90,16 @@ def login(
     return issued
 
 
+def login_external(db: Session, *, user: User, provider: str, ip: str | None, user_agent: str | None) -> IssuedTokens:
+    """Session for an account authenticated by an external provider (Google, Microsoft)."""
+    tenant = _pick_tenant(db, user, None)
+    issued = _issue(db, user, tenant, ip, user_agent)
+    user.last_login_at = datetime.now(UTC)
+    audit_service.record(db, action="auth.login", tenant_id=tenant.id if tenant else None, actor_user_id=user.id,
+                         actor_email=user.email, ip_address=ip, user_agent=user_agent, details={"via": provider})
+    return issued
+
+
 def _issue(db: Session, user: User, tenant: Tenant | None, ip: str | None, user_agent: str | None) -> IssuedTokens:
     token, token_hash = new_refresh_token()
     session = UserSession(

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  KeySquare,
   FolderKanban,
   Menu,
   X,
@@ -241,6 +242,7 @@ export function AppShell() {
               <NavEntry item={{ to: "/platform/logs", label: t("Événements & logs"), icon: Activity }} />
               {session.platform_capabilities.includes("platform:administer") &&
                 <NavEntry item={{ to: "/platform/infrastructure", label: t("Infrastructure & stockage"), icon: Server }} />}
+              <NavEntry item={{ to: "/platform/sso", label: t("SSO Google & Microsoft"), icon: KeySquare }} />
             </div>
           )}
         </nav>

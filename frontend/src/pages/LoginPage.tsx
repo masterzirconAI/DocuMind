@@ -12,7 +12,8 @@ import { TreeVisual } from "@/features/auth/TreeVisual";
 import { WhyDocuMind } from "@/features/auth/WhyDocuMind";
 import { ZirconShieldStamp } from "@/features/auth/ZirconShieldStamp";
 import { DemoSignupForm } from "@/features/demo/DemoSignupForm";
-import { api, ApiError } from "@/api/client";
+import { api, ApiError, API_BASE, refreshSession } from "@/api/client";
+import { GoogleLogo, MicrosoftLogo } from "@/features/auth/ProviderLogos";
 import { useSessionStore } from "@/stores/session";
 import type { Session } from "@/types/api";
 import { Button } from "@/components/ui/primitives";
@@ -33,6 +34,17 @@ const PILLARS = [
   { icon: BrainCircuit, title: "Comprendre", text: "OCR, classement, extraction et recherche par le sens." },
   { icon: Workflow, title: "Orchestrer", text: "Workflows, agents IA et projets qui passent à l'action." },
 ];
+const SSO_ERRORS: Record<string, string> = {
+  sso_no_account: "Aucun compte n'existe pour cette adresse. Demandez à votre administrateur de vous inviter.",
+  sso_email_unverified: "Votre fournisseur n'a pas confirmé cette adresse e-mail.",
+  sso_not_configured: "Cette connexion n'est pas configurée.",
+  sso_cancelled: "Connexion annulée.",
+  sso_state: "La session de connexion a expiré. Réessayez.",
+  sso_unreachable: "Le fournisseur de connexion est injoignable pour le moment.",
+  account_disabled: "Ce compte est désactivé.",
+  demo_expired: "Votre démo gratuite est terminée. Contactez-nous pour retrouver votre espace et vos documents.",
+  no_tenant: "Votre compte n'est rattaché à aucune organisation active.",
+};
 const TRUST = ["Chiffrement", "Isolation par organisation", "Audit infalsifiable", "Conçu pour le RGPD"];
 
 /** The EU flag's ring of twelve stars, drawn small. */
@@ -74,9 +86,28 @@ export function LoginPage() {
   const [view, setView] = useState<"login" | "forgot" | "demo">(params.get("start") === "demo" ? "demo" : "login");
   const [demo, setDemo] = useState<{ enabled: boolean; days: number }>({ enabled: false, days: 3 });
   const demoExpired = params.get("demo") === "expired";
+  const [sso, setSso] = useState<{ id: "google" | "microsoft"; label: string; enabled: boolean }[]>([
+    { id: "google", label: "Google", enabled: false }, { id: "microsoft", label: "Microsoft", enabled: false }]);
+  const [ssoNote, setSsoNote] = useState<string | null>(null);
   useEffect(() => {
     api<{ enabled: boolean; days: number }>("/auth/demo").then(setDemo).catch(() => setDemo({ enabled: false, days: 3 }));
+    api<typeof sso>("/auth/sso/providers").then(setSso).catch(() => undefined);
   }, []);
+  useEffect(() => {
+    // Back from Google / Microsoft: the session cookie is set, fetch the session like a page reload would.
+    if (params.get("sso") === "ok") {
+      void refreshSession().then((s) => {
+        if (s) { useSessionStore.getState().markReady(); navigate(s.tenant ? "/" : "/platform", { replace: true }); }
+        else setError(t("La connexion n'a pas pu être finalisée. Réessayez."));
+      });
+    } else if (params.get("sso") === "error") {
+      setError(t(SSO_ERRORS[params.get("reason") ?? ""] ?? "La connexion externe a échoué. Réessayez ou utilisez votre mot de passe."));
+    }
+  }, [params, navigate]);
+  const startSso = (p: (typeof sso)[number]) => {
+    if (!p.enabled) { setSsoNote(t("La connexion {label} n'est pas encore configurée par l'équipe plateforme.").replace("{label}", p.label)); return; }
+    window.location.assign(`${API_BASE}/auth/sso/${p.id}/start`);
+  };
   const [forgotEmail, setForgotEmail] = useState("");
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
@@ -260,9 +291,24 @@ export function LoginPage() {
                     </Button>
                   </form>
 
+                  <div className="mt-5 flex items-center gap-3 text-xs text-muted-foreground">
+                    <span className="h-px flex-1 bg-border" /> {t("ou continuer avec")} <span className="h-px flex-1 bg-border" />
+                  </div>
+                  <div className="mt-3 grid grid-cols-2 gap-2.5" data-testid="sso-buttons">
+                    {sso.map((p) => (
+                      <button key={p.id} type="button" onClick={() => startSso(p)} data-testid={`sso-${p.id}`}
+                              title={p.enabled ? undefined : t("Pas encore configurée")}
+                              className={cn("flex h-11 items-center justify-center gap-2.5 rounded-xl border bg-background text-sm font-medium shadow-sm transition hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/10",
+                                            !p.enabled && "opacity-60")}>
+                        {p.id === "google" ? <GoogleLogo /> : <MicrosoftLogo />} {p.label}
+                      </button>
+                    ))}
+                  </div>
+                  {ssoNote && <p className="mt-2 text-center text-xs text-muted-foreground" role="status">{ssoNote}</p>}
+
                   {demo.enabled && (
                     <>
-                      <div className="my-6 flex items-center gap-3 text-xs text-muted-foreground">
+                      <div className="mb-4 mt-6 flex items-center gap-3 text-xs text-muted-foreground">
                         <span className="h-px flex-1 bg-border" /> {t("Nouveau sur Doctasens AI ?")} <span className="h-px flex-1 bg-border" />
                       </div>
                       <button type="button" onClick={() => setView("demo")} data-testid="start-demo"
