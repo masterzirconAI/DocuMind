@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.database.session import get_db
 from app.ocr.engine import get_ocr_provider
+from app.services.notification_service import email_configured
 
 router = APIRouter(tags=["Health"])
 
@@ -40,7 +41,7 @@ def ready(db: Session = Depends(get_db)) -> dict:
             "antivirus": "clamav" if settings.clamav_host else "not_configured",
             "ai": "per_tenant",
             "certification": "azure_key_vault" if (settings.certification_key_vault_url and settings.certification_key_name) else "not_configured",
-            "email": "smtp" if settings.smtp_host else "not_configured",
+            "email": "smtp" if email_configured() else "not_configured",
         },
         "environment": settings.environment,
     }

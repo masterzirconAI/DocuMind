@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-
-import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
@@ -13,17 +10,6 @@ from tests.conftest import PASSWORD, auth, login
 
 BODY = {"full_name": "Inès Martin", "email": "ines@atelier.example.com", "organisation": "Atelier Lumière",
         "password": PASSWORD, "accept_terms": True}
-
-
-@pytest.fixture(autouse=True)
-def _no_signup_limit() -> Iterator[None]:
-    """The hourly per-IP limit is shared (Redis) across test runs, so lift it here."""
-    from app.core.config import get_settings
-
-    s = get_settings()
-    old, s.demo_signup_per_hour = s.demo_signup_per_hour, 10_000
-    yield
-    s.demo_signup_per_hour = old
 
 
 def _expire(slug: str) -> None:

@@ -51,6 +51,17 @@ def _clean_db() -> Iterator[None]:
     reset_local()
 
 
+@pytest.fixture(autouse=True)
+def _no_demo_signup_limit() -> Iterator[None]:
+    """The hourly per-IP demo limit lives in Redis and outlasts a test run: lift it for tests."""
+    from app.core.config import get_settings
+
+    s = get_settings()
+    old, s.demo_signup_per_hour = s.demo_signup_per_hour, 10_000
+    yield
+    s.demo_signup_per_hour = old
+
+
 @pytest.fixture
 def client() -> Iterator[TestClient]:
     from app.main import app

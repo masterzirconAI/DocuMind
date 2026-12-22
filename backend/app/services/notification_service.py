@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import smtplib
-import ssl
 import uuid
 from email.message import EmailMessage
 
@@ -18,7 +16,10 @@ log = get_logger(__name__)
 
 
 def email_configured() -> bool:
-    return bool(get_settings().smtp_host)
+    """SMTP settings from the Pilot portal (read at call time) or, failing that, from the environment."""
+    from app.services import smtp_service
+
+    return smtp_service.effective().configured
 
 
 def notify(db: Session, tenant_id: uuid.UUID, user_ids: list[uuid.UUID], *, kind: str, title: str,
@@ -38,23 +39,20 @@ def notify(db: Session, tenant_id: uuid.UUID, user_ids: list[uuid.UUID], *, kind
 
 def send_email(to: str, subject: str, text: str, *, cc: list[str] | None = None,
                attachments: list[tuple[str, str, bytes]] | None = None, reply_to: str | None = None) -> None:
-    s = get_settings()
-    if not s.smtp_host:
+    from app.services import smtp_service
+
+    cfg = smtp_service.effective()
+    if not cfg.configured:
         log.info("email_not_configured", extra={"to_domain": to.split("@")[-1]})
         return
     msg = EmailMessage()
-    msg["From"], msg["To"], msg["Subject"] = s.smtp_from, to, subject[:200]
+    msg["From"], msg["To"], msg["Subject"] = cfg.from_header, to, subject[:200]
     if cc:
         msg["Cc"] = ", ".join(cc)
-    if reply_to:
-        msg["Reply-To"] = reply_to
+    if reply_to or cfg.reply_to:
+        msg["Reply-To"] = reply_to or cfg.reply_to
     msg.set_content(text)
     for name, mime, data in attachments or []:
         maintype, _, subtype = (mime or "application/octet-stream").partition("/")
         msg.add_attachment(data, maintype=maintype, subtype=subtype or "octet-stream", filename=name)
-    with smtplib.SMTP(s.smtp_host, s.smtp_port, timeout=20) as smtp:
-        if s.smtp_starttls:
-            smtp.starttls(context=ssl.create_default_context())
-        if s.smtp_username:
-            smtp.login(s.smtp_username, s.smtp_password or "")
-        smtp.send_message(msg)
+    smtp_service.deliver(cfg, msg)

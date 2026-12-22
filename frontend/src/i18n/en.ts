@@ -726,4 +726,5 @@ export const en: Record<string, string> = {
   "Pas encore configurée": "Not set up yet",
   "Connexion Google & Microsoft": "Google & Microsoft sign-in",
   "SSO Google & Microsoft": "Google & Microsoft SSO",
+  "Envoi des e-mails": "E-mail delivery",
 };
