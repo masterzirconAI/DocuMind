@@ -193,7 +193,7 @@ function Board({ project, tasks, sprints, canEdit, onOpen, onChanged }: { projec
             <div key={status} className="flex w-72 shrink-0 flex-col rounded-lg bg-muted/50" data-testid={`column-${status}`}
                  onDragOver={(e) => { if (canEdit) e.preventDefault(); }}
                  onDrop={(e) => { const tid = e.dataTransfer.getData("text/task"); if (tid && canEdit) drop(status, tid); }}>
-              <div className="flex items-center justify-between px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              <div className="flex items-center justify-between px-3 py-2 text-xs font-semibold text-muted-foreground">
                 <span>{TASK_STATUS[status]}</span><span>{items.length} · {items.reduce((s, t) => s + (t.story_points ?? 0), 0)} pts</span>
               </div>
               <div className="flex min-h-24 flex-col gap-2 px-2 pb-2">{items.map((t) => <TaskCard key={t.id} t={t} onOpen={onOpen} draggable={canEdit} />)}</div>

@@ -1,7 +1,7 @@
 import { TypeScopePicker } from "@/pages/GroupsPage";
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { KeyRound, Mail, MoreHorizontal, Pencil, Plus, ShieldCheck, UserMinus, UserX, UserCheck } from "lucide-react";
+import { Globe2, KeyRound, Users, Mail, MoreHorizontal, Pencil, Plus, ShieldCheck, UserMinus, UserX, UserCheck } from "lucide-react";
 import { UserProfileDialog } from "@/features/users/UserProfileDialog";
 import { DomainsPanel } from "@/features/domains/DomainsPanel";
 import { toast } from "sonner";
@@ -10,7 +10,7 @@ import { useMembers, useRoles } from "@/hooks/queries";
 import { useCan, useSessionStore } from "@/stores/session";
 import type { Member, Role } from "@/types/api";
 import { cn, formatDateTime, initials } from "@/utils/format";
-import { Badge, Button, Card, Field, Input, PageHeader, Switch, SwitchField } from "@/components/ui/primitives";
+import { Badge, Button, Card, Field, Input, PageHeader, Switch, SwitchField, Tabs } from "@/components/ui/primitives";
 import { ConfirmDialog, Dialog, DropdownContent, DropdownItem, DropdownMenu, DropdownSeparator, DropdownTrigger } from "@/components/ui/overlay";
 
 export default function UsersPage() {
@@ -19,14 +19,10 @@ export default function UsersPage() {
   return (
     <>
       <PageHeader title="Utilisateurs & rôles" description="Gérez les membres de votre organisation, leurs rôles et leurs permissions." />
-      <div className="mb-4 flex gap-1 border-b">
-        {(["members", "roles", "domains"] as const).filter((t) => t === "members" || (t === "roles" ? can("role:read") : can("user:read"))).map((t) => (
-          <button key={t} onClick={() => setTab(t)}
-                  className={cn("border-b-2 px-4 py-2 text-sm font-medium", tab === t ? "border-primary" : "border-transparent text-muted-foreground")}>
-            {t === "members" ? "Membres" : t === "roles" ? "Rôles & permissions" : "Domaines autorisés"}
-          </button>
-        ))}
-      </div>
+      <Tabs value={tab} onChange={setTab} items={([
+        { value: "members", label: "Membres", icon: Users }, { value: "roles", label: "Rôles & permissions", icon: ShieldCheck },
+        { value: "domains", label: "Domaines autorisés", icon: Globe2 },
+      ] as const).filter((x) => x.value === "members" || (x.value === "roles" ? can("role:read") : can("user:read"))).map((x) => ({ ...x }))} />
       {tab === "members" ? <Members /> : tab === "roles" ? <Roles /> : <DomainsPanel mode="tenant" canManage={can("tenant_settings:administer")} />}
     </>
   );

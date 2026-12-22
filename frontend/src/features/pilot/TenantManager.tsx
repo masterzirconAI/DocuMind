@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ban, Hourglass, KeyRound, LogOut, Pencil, Play, Plus, ShieldCheck, ShieldOff, Trash2, UserPlus } from "lucide-react";
+import { Ban, Blocks, Bot, Cable, Coins, Globe2, HardDrive, Hourglass, KeyRound, Layers, LogOut, Package, Pencil, Play, Plus, ShieldCheck, ShieldOff, Trash2, UserPlus, Users } from "lucide-react";
 import { trialLeft } from "@/features/demo/trial";
 import { UserProfileDialog } from "@/features/users/UserProfileDialog";
 import { SectorsPanel } from "@/features/pilot/SectorsPanel";
@@ -9,7 +9,7 @@ import { DomainsPanel } from "@/features/domains/DomainsPanel";
 import { api } from "@/api/client";
 import { act } from "@/lib/act";
 import { formatBytes, formatDate, timeAgo } from "@/utils/format";
-import { Badge, Button, Field, Input, Select, Switch } from "@/components/ui/primitives";
+import { Badge, Button, Input, Select, Switch, Tabs } from "@/components/ui/primitives";
 import { Dialog } from "@/components/ui/overlay";
 
 type Catalogue = { modules: Record<string, { label: string; group?: string; parent?: string }>; metrics: Record<string, string> };
@@ -83,15 +83,16 @@ export function TenantManager({ tenant, canAdmin, onClose }: { tenant: { id: str
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} title={`Gérer « ${tenant.name} »`} size="xl">
-      <div className="mb-4 flex gap-1 border-b">
-        {([["licences", "Pack & licences"], ["modules", "Modules & composants"], ["sectors", "Secteurs & socles"], ["users", "Utilisateurs"], ["domains", "Domaines"], ["connectors", "Connecteurs"]] as const).map(([k, l]) => (
-          <button key={k} onClick={() => setTab(k)} className={`-mb-px border-b-2 px-3 py-2 text-sm ${tab === k ? "border-primary font-medium" : "border-transparent text-muted-foreground"}`}>{l}</button>))}
-      </div>
+      <Tabs value={tab} onChange={setTab} items={[
+        { value: "licences", label: "Pack & licences", icon: Package }, { value: "modules", label: "Modules", icon: Blocks },
+        { value: "sectors", label: "Secteurs & socles", icon: Layers }, { value: "users", label: "Utilisateurs", icon: Users },
+        { value: "domains", label: "Domaines", icon: Globe2 }, { value: "connectors", label: "Connecteurs", icon: Cable },
+      ]} />
       {tab === "domains" && <DomainsPanel mode="pilot" tenantId={tenant.id} canManage={canAdmin} />}
       {tab === "licences" && lic.data && (
         <div className="space-y-5">
           {trialEnd && (
-            <div className="flex flex-wrap items-center gap-3 rounded-lg border border-indigo-200 bg-indigo-50 p-3 text-sm text-indigo-950" data-testid="pilot-trial">
+            <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-indigo-200 bg-indigo-50 p-4 text-sm text-indigo-950 dark:border-indigo-900 dark:bg-indigo-950/40 dark:text-indigo-100" data-testid="pilot-trial">
               <Hourglass className="size-4 text-indigo-600" />
               <div className="min-w-0 flex-1">
                 <div className="font-medium">{trialLeft(trialEnd).urgency === "over" ? "Démo gratuite expirée — connexion bloquée" : `Démo gratuite · il reste ${trialLeft(trialEnd).label}`}</div>
@@ -111,20 +112,34 @@ export function TenantManager({ tenant, canAdmin, onClose }: { tenant: { id: str
               )}
             </div>
           )}
-          <div className="flex items-end gap-3">
-            <Field label="Pack de licences"><Select value={lic.data.plan?.code ?? ""} disabled={!canAdmin} onChange={(e) => setPlan(e.target.value)}>
-              {plans.map((p) => <option key={p.id} value={p.code}>{p.name}</option>)}</Select></Field>
+          <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-border/80 bg-gradient-to-br from-accent/70 to-card p-4">
+            <span className="flex size-11 items-center justify-center rounded-xl gradient-brand text-white shadow-glow"><Package className="size-5" /></span>
+            <div className="min-w-0 flex-1">
+              <div className="text-xs font-medium text-muted-foreground">Pack de licences</div>
+              <div className="text-lg font-semibold tracking-tight">{lic.data.plan?.name ?? "Aucun"}</div>
+            </div>
+            <div className="w-48"><Select value={lic.data.plan?.code ?? ""} disabled={!canAdmin} onChange={(e) => setPlan(e.target.value)} aria-label="Changer de pack">
+              {plans.map((p) => <option key={p.id} value={p.code}>{p.name}</option>)}</Select></div>
           </div>
-          <table className="w-full text-sm">
-            <thead className="border-b text-xs text-muted-foreground"><tr><th className="py-2 text-left font-medium">Licence</th><th className="text-right font-medium">Incluses</th><th className="text-right font-medium">Supplémentaires</th><th className="text-right font-medium">Limite</th><th className="text-right font-medium">Utilisé</th></tr></thead>
-            <tbody className="divide-y">{lic.data.metrics.map((m) => (
-              <tr key={m.metric}><td className="py-2">{m.label}</td><td className="text-right tabular-nums">{fmtMetric(m.metric, m.included)}</td>
-                <td className="text-right tabular-nums">{m.extra ? `+${fmtMetric(m.metric, m.extra)}` : "—"}</td><td className="text-right font-medium tabular-nums">{fmtMetric(m.metric, m.limit)}</td>
-                <td className="text-right tabular-nums">{fmtMetric(m.metric, m.used)}</td></tr>))}</tbody>
-          </table>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {lic.data.metrics.map((m) => {
+              const Icon = m.metric.includes("storage") ? HardDrive : m.metric.includes("ai") ? Bot : m.metric === "users" ? Users : Coins;
+              const pct = m.used != null && m.limit ? Math.min(1, m.used / m.limit) : null;
+              return (
+                <div key={m.metric} className="rounded-2xl border border-border/80 bg-card p-4 shadow-sm">
+                  <div className="flex items-center justify-between text-[13px] font-medium text-muted-foreground">{m.label.replace(" (octets)", "")}
+                    <span className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary"><Icon className="size-4" /></span></div>
+                  <div className="mt-2 flex items-baseline gap-1.5"><span className="text-2xl font-semibold tabular-nums">{fmtMetric(m.metric, m.used)}</span>
+                    <span className="text-sm text-muted-foreground">/ {fmtMetric(m.metric, m.limit)}</span></div>
+                  <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted">{pct !== null && <div className={`h-full rounded-full ${pct > 0.9 ? "bg-destructive" : "gradient-brand"}`} style={{ width: `${Math.max(pct * 100, 2)}%` }} />}</div>
+                  <div className="mt-2 text-xs text-muted-foreground">{fmtMetric(m.metric, m.included)} inclus{m.extra ? ` · +${fmtMetric(m.metric, m.extra)} supplémentaires` : ""}{m.used == null ? " · consommation non suivie" : ""}</div>
+                </div>
+              );
+            })}
+          </div>
           {canAdmin && (
-            <div className="rounded-lg border p-3">
-              <div className="mb-2 text-sm font-semibold">Affecter des licences supplémentaires</div>
+            <div className="rounded-2xl border border-dashed border-primary/30 bg-primary/[0.03] p-4">
+              <div className="mb-3 flex items-center gap-2 text-sm font-semibold"><Plus className="size-4 text-primary" /> Affecter des licences supplémentaires</div>
               <div className="grid gap-2 sm:grid-cols-[1fr_100px_1fr_150px_auto]">
                 <Select value={grant.metric} onChange={(e) => setGrant({ ...grant, metric: e.target.value })}>{Object.entries(cat?.metrics ?? {}).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select>
                 <Input type="number" min={1} value={grant.quantity} onChange={(e) => setGrant({ ...grant, quantity: Number(e.target.value) })} />

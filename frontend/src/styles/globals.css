@@ -4,7 +4,7 @@
 
 @layer base {
   :root {
-    --background: 220 33% 98%;
+    --background: 225 40% 98%;
     --foreground: 222 47% 11%;
     --card: 0 0% 100%;
     --card-foreground: 222 47% 11%;
@@ -20,10 +20,10 @@
     --destructive-foreground: 0 0% 100%;
     --success: 152 60% 36%;
     --warning: 35 92% 45%;
-    --border: 220 16% 89%;
+    --border: 222 20% 90%;
     --input: 220 16% 86%;
     --ring: 224 76% 48%;
-    --radius: 0.6rem;
+    --radius: 0.75rem;
     --sidebar: 224 64% 14%;
     --sidebar-foreground: 214 40% 92%;
     --sidebar-muted: 220 30% 65%;
@@ -57,7 +57,23 @@
   * { @apply border-border; }
   html, body, #root { height: 100%; }
   body { @apply bg-background text-foreground antialiased; font-feature-settings: "cv11", "ss01"; }
+  /* A faint brand tint behind every screen: depth without decoration. */
+  main.app-main { background-image: radial-gradient(1100px 420px at 100% -10%, hsl(var(--primary) / 0.06), transparent 60%),
+                                    radial-gradient(800px 360px at -10% 0%, hsl(262 83% 58% / 0.04), transparent 60%); }
+  /* Tables everywhere share one calm style; utility classes on a table still win (zero specificity). */
+  :where(table) { border-collapse: separate; border-spacing: 0; }
+  :where(thead) :where(th) { @apply bg-muted/50 text-[11.5px] font-semibold text-muted-foreground; letter-spacing: 0.01em; }
+  :where(thead tr:first-child th:first-child) { border-top-left-radius: 0; }
+  :where(tbody) :where(tr) { transition: background-color 120ms ease; }
+  :where(tbody) :where(tr:hover) { background-color: hsl(var(--primary) / 0.035); }
+  :where(tbody) :where(td) { border-color: hsl(var(--border) / 0.8); }
   ::selection { background: hsl(var(--primary) / 0.2); }
+}
+
+@layer components {
+  .surface { @apply rounded-2xl border border-border/80 bg-card shadow-soft; }
+  .gradient-brand { background-image: linear-gradient(135deg, #2563eb 0%, #4f46e5 55%, #7c3aed 100%); }
+  .text-gradient-brand { @apply bg-clip-text text-transparent; background-image: linear-gradient(90deg, #2563eb, #7c3aed); }
 }
 
 @layer utilities {

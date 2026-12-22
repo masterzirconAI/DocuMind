@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { api } from "@/api/client";
 import type { WorkflowTaskT } from "@/types/api";
 import { cn, formatDateTime, timeAgo } from "@/utils/format";
-import { Badge, Button, Card, EmptyState, PageHeader, Spinner, Textarea } from "@/components/ui/primitives";
+import { Badge, Button, Card, EmptyState, PageHeader, Spinner, Textarea, Tabs } from "@/components/ui/primitives";
 import { Dialog } from "@/components/ui/overlay";
 
 const STATUS: Record<WorkflowTaskT["status"], { label: string; tone: "green" | "red" | "neutral" | "amber" }> = {
@@ -48,14 +48,7 @@ export default function TasksPage() {
   return (
     <div>
       <PageHeader title="Mes tâches" description="Documents qui attendent votre décision dans un circuit de validation." />
-      <div className="mb-4 flex gap-1 border-b" role="tablist">
-        {(["pending", "done"] as const).map((t) => (
-          <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
-                  className={cn("border-b-2 px-3 py-2 text-sm font-medium", tab === t ? "border-primary" : "border-transparent text-muted-foreground")}>
-            {t === "pending" ? "À traiter" : "Traitées"}
-          </button>
-        ))}
-      </div>
+      <Tabs value={tab} onChange={setTab} items={[{ value: "pending", label: "À traiter" }, { value: "done", label: "Traitées" }]} />
       {isLoading ? (
         <div className="flex justify-center py-16"><Spinner className="size-6" /></div>
       ) : tasks.length === 0 ? (

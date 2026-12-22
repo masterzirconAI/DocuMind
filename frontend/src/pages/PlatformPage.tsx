@@ -1,14 +1,26 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Building2, HardDrive, Pause, Play, Plus, Settings2, Users } from "lucide-react";
+import { Building2, ChevronRight, Database, FileText, HardDrive, Pause, Play, Plus, Search, Settings2, Users } from "lucide-react";
 import { TenantManager } from "@/features/pilot/TenantManager";
 import { trialLeft } from "@/features/demo/trial";
 import { toast } from "sonner";
 import { api } from "@/api/client";
 import { useSessionStore } from "@/stores/session";
 import type { Plan, TenantDetail } from "@/types/api";
-import { formatBytes, formatDate } from "@/utils/format";
-import { Badge, Button, Card, CardHeader, Field, Input, PageHeader, Select } from "@/components/ui/primitives";
+import { cn, formatBytes, formatDate, initials } from "@/utils/format";
+import { Badge, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader, Select, StatCard } from "@/components/ui/primitives";
+
+const STATUS: Record<string, { label: string; tone: "green" | "amber" | "neutral" | "blue" }> = {
+  active: { label: "Actif", tone: "green" }, suspended: { label: "Suspendu", tone: "amber" },
+  provisioning: { label: "En création", tone: "blue" }, archived: { label: "Archivé", tone: "neutral" },
+};
+const AVATARS = ["from-blue-500 to-indigo-600", "from-violet-500 to-fuchsia-600", "from-emerald-500 to-teal-600", "from-amber-500 to-orange-600", "from-sky-500 to-cyan-600", "from-rose-500 to-pink-600"];
+const avatarFor = (id: string) => AVATARS[parseInt(id.replace(/-/g, "").slice(-4), 16) % AVATARS.length];
+
+function StatusBadge({ status }: { status: string }) {
+  const s = STATUS[status] ?? { label: status, tone: "neutral" as const };
+  return <Badge tone={s.tone}><span className="size-1.5 rounded-full bg-current" />{s.label}</Badge>;
+}
 import { Dialog } from "@/components/ui/overlay";
 
 export default function PlatformPage() {
@@ -19,6 +31,9 @@ export default function PlatformPage() {
   const plans = useQuery({ queryKey: ["platform-plans"], queryFn: () => api<Plan[]>("/platform/plans") });
   const metrics = useQuery({ queryKey: ["platform-metrics"], queryFn: () => api<{ tenants: Record<string, number>; users: number; documents: number; storage_bytes: number }>("/platform/metrics") });
   const [selected, setSelected] = useState<string | null>(null);
+  const [q, setQ] = useState("");
+  const list = useMemo(() => (tenants.data ?? []).filter((t) => !q || `${t.name} ${t.slug}`.toLowerCase().includes(q.toLowerCase())), [tenants.data, q]);
+  useEffect(() => { if (!selected && tenants.data?.length) setSelected(tenants.data[0].id); }, [selected, tenants.data]);
   const detail = useQuery({ queryKey: ["platform-tenant", selected], queryFn: () => api<TenantDetail>(`/platform/tenants/${selected}`), enabled: !!selected });
   const [open, setOpen] = useState(false);
   const [managing, setManaging] = useState(false);
@@ -59,74 +74,102 @@ export default function PlatformPage() {
   const m = metrics.data;
   return (
     <>
-      <PageHeader title="Pilot — Administration plateforme" description="Vision globale : clients, plans, quotas et consommation."
+      <PageHeader title="Console Pilote" description="Vos organisations clientes, leurs packs, quotas et consommation, en un coup d'œil."
                   actions={canAdmin && <Button onClick={() => setOpen(true)}><Plus /> Nouveau tenant</Button>} />
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {[
-          { icon: Building2, label: "Tenants actifs", value: m?.tenants.active ?? "—", sub: m ? `${m.tenants.suspended} suspendu(s)` : "" },
-          { icon: Users, label: "Utilisateurs", value: m?.users ?? "—" },
-          { icon: HardDrive, label: "Documents", value: m?.documents.toLocaleString("fr-FR") ?? "—" },
-          { icon: HardDrive, label: "Stockage", value: formatBytes(m?.storage_bytes) },
-        ].map((k) => (
-          <Card key={k.label} className="p-5">
-            <div className="flex items-center justify-between text-xs font-medium uppercase tracking-wide text-muted-foreground">{k.label}<k.icon className="size-4" /></div>
-            <div className="tabular mt-3 text-2xl font-semibold">{k.value}</div>
-            {k.sub && <div className="mt-1 text-xs text-muted-foreground">{k.sub}</div>}
-          </Card>
-        ))}
+      <div className="mb-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard icon={Building2} tone="blue" label="Tenants actifs" value={m?.tenants.active ?? "—"} hint={m ? `${m.tenants.suspended} suspendu(s)` : undefined} />
+        <StatCard icon={Users} tone="violet" label="Utilisateurs" value={m?.users ?? "—"} hint="Toutes organisations confondues" />
+        <StatCard icon={FileText} tone="emerald" label="Documents" value={m?.documents.toLocaleString("fr-FR") ?? "—"} hint="Versions courantes" />
+        <StatCard icon={Database} tone="amber" label="Stockage" value={formatBytes(m?.storage_bytes)} hint="Fichiers et versions" />
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-[1fr_380px]">
-        <Card>
-          <CardHeader title="Tenants" description={`${tenants.data?.length ?? 0} organisation(s)`} />
-          <table className="w-full text-sm">
-            <thead className="border-b bg-muted/40 text-xs text-muted-foreground">
-              <tr><th className="px-5 py-2.5 text-left font-medium">Organisation</th><th className="px-4 py-2.5 text-left font-medium">Plan</th><th className="px-4 py-2.5 text-left font-medium">Statut</th><th className="hidden px-4 py-2.5 text-left font-medium md:table-cell">Créé le</th></tr>
-            </thead>
-            <tbody className="divide-y">
-              {tenants.data?.map((t) => (
-                <tr key={t.id} className={`cursor-pointer hover:bg-muted/40 ${selected === t.id ? "bg-accent/40" : ""}`} onClick={() => setSelected(t.id)}>
-                  <td className="px-5 py-3"><div className="font-medium">{t.name}</div><div className="font-mono text-xs text-muted-foreground">{t.slug}</div></td>
-                  <td className="px-4 py-3">{t.plan?.name ?? "—"}</td>
-                  <td className="px-4 py-3"><div className="flex flex-wrap gap-1"><Badge tone={t.status === "active" ? "green" : t.status === "suspended" ? "amber" : "neutral"}>{t.status}</Badge>
-                    {t.trial_ends_at && <Badge tone={new Date(t.trial_ends_at) < new Date() ? "red" : "blue"}>{new Date(t.trial_ends_at) < new Date() ? "Démo expirée" : `Démo · ${trialLeft(t.trial_ends_at).label}`}</Badge>}</div></td>
-                  <td className="hidden px-4 py-3 text-muted-foreground md:table-cell">{formatDate(t.created_at)}</td>
-                </tr>
+      <div className="grid gap-6 xl:grid-cols-[1fr_400px]">
+        <Card className="overflow-hidden">
+          <CardHeader icon={Building2} title="Organisations" description={`${tenants.data?.length ?? 0} tenant(s)`}
+                      actions={<div className="relative w-56 max-w-full"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher…" className="h-9 pl-9" aria-label="Rechercher un tenant" /></div>} />
+          {tenants.data && !tenants.data.length ? (
+            <EmptyState icon={Building2} title="Aucune organisation" description="Créez votre premier tenant : il recevra ses quotas, ses rôles et son administrateur."
+                        action={canAdmin && <Button onClick={() => setOpen(true)}><Plus /> Nouveau tenant</Button>} />
+          ) : (
+            <ul className="divide-y divide-border/70">
+              {list.map((t) => (
+                <li key={t.id}>
+                  <button type="button" onClick={() => setSelected(t.id)}
+                          className={cn("group relative flex w-full items-center gap-4 px-5 py-3.5 text-left transition",
+                                        selected === t.id ? "bg-primary/[0.05]" : "hover:bg-muted/50")}>
+                    {selected === t.id && <span className="absolute inset-y-2 left-0 w-[3px] rounded-r-full gradient-brand" aria-hidden="true" />}
+                    <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-sm font-semibold text-white shadow-sm", avatarFor(t.id))}>{initials(t.name)}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-semibold">{t.name}</span>
+                      <span className="block truncate font-mono text-xs text-muted-foreground">{t.slug}</span>
+                    </span>
+                    <span className="hidden w-28 text-sm sm:block"><span className="rounded-md bg-muted px-2 py-0.5 text-xs font-medium">{t.plan?.name ?? "—"}</span></span>
+                    <span className="flex w-40 flex-wrap justify-end gap-1">
+                      <StatusBadge status={t.status} />
+                      {t.trial_ends_at && <Badge tone={new Date(t.trial_ends_at) < new Date() ? "red" : "blue"}>{new Date(t.trial_ends_at) < new Date() ? "Démo expirée" : `Démo · ${trialLeft(t.trial_ends_at).label}`}</Badge>}
+                    </span>
+                    <span className="hidden w-28 text-right text-xs text-muted-foreground md:block">{formatDate(t.created_at)}</span>
+                    <ChevronRight className="size-4 text-muted-foreground/60 transition group-hover:translate-x-0.5" />
+                  </button>
+                </li>
               ))}
-            </tbody>
-          </table>
+              {tenants.data && !list.length && <li className="px-5 py-8 text-center text-sm text-muted-foreground">Aucun tenant ne correspond à « {q} ».</li>}
+            </ul>
+          )}
         </Card>
 
-        <Card className="h-fit">
-          <CardHeader title={detail.data?.name ?? "Détail du tenant"} description={detail.data ? `Plan ${detail.data.plan?.name}` : "Sélectionnez un tenant"} />
-          {detail.data && (
-            <div className="space-y-5 p-5 text-sm">
-              {[
-                { label: "Utilisateurs", used: detail.data.usage?.users ?? 0, limit: detail.data.quotas?.users, fmt: (v: number) => String(v) },
-                { label: "Stockage", used: detail.data.usage?.storage_bytes ?? 0, limit: detail.data.quotas?.storage_bytes, fmt: formatBytes },
-              ].map((q) => {
-                const pct = q.limit ? Math.min(100, (q.used / q.limit) * 100) : 0;
-                return (
-                  <div key={q.label}>
-                    <div className="mb-1.5 flex justify-between text-xs"><span className="font-medium">{q.label}</span><span className="tabular text-muted-foreground">{q.fmt(q.used)} / {q.limit !== undefined ? q.fmt(q.limit) : "∞"}</span></div>
-                    <div className="h-2 overflow-hidden rounded-full bg-muted"><div className={`h-full rounded-full ${pct > 90 ? "bg-destructive" : "bg-primary"}`} style={{ width: `${pct}%` }} /></div>
+        <Card className="h-fit overflow-hidden xl:sticky xl:top-2">
+          {!detail.data ? (
+            <EmptyState icon={Building2} title="Détail du tenant" description="Sélectionnez une organisation pour voir ses quotas et la gérer." />
+          ) : (
+            <>
+              <div className="relative overflow-hidden px-5 pb-5 pt-6">
+                <div className="absolute inset-x-0 top-0 h-20 gradient-brand opacity-[0.12]" aria-hidden="true" />
+                <div className="relative flex items-center gap-4">
+                  <span className={cn("flex size-14 items-center justify-center rounded-2xl bg-gradient-to-br text-lg font-semibold text-white shadow-lift", avatarFor(detail.data.id))}>{initials(detail.data.name)}</span>
+                  <div className="min-w-0">
+                    <div className="truncate text-lg font-semibold tracking-tight">{detail.data.name}</div>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5"><StatusBadge status={detail.data.status} /><Badge tone="outline">Pack {detail.data.plan?.name ?? "—"}</Badge></div>
                   </div>
-                );
-              })}
-              <div>
-                <div className="mb-1.5 text-xs font-medium">Modules activés</div>
-                <div className="flex flex-wrap gap-1">{detail.data.modules?.map((x) => <Badge key={x} tone="blue">{x}</Badge>)}</div>
+                </div>
               </div>
-              <div className="text-xs text-muted-foreground">Documents : {detail.data.usage?.documents ?? 0} · Crédits IA mensuels : {detail.data.quotas?.ai_credits_monthly?.toLocaleString("fr-FR")}</div>
-              <Button size="sm" onClick={() => setManaging(true)}><Settings2 /> Gérer pack, licences, modules, utilisateurs</Button>
-              {canAdmin && (
-                detail.data.status === "active" ? (
-                  <Button variant="outline" size="sm" onClick={() => setStatus(detail.data!.id, "suspended")}><Pause /> Suspendre</Button>
-                ) : detail.data.status === "suspended" ? (
-                  <Button size="sm" onClick={() => setStatus(detail.data!.id, "active")}><Play /> Réactiver</Button>
-                ) : null
-              )}
-            </div>
+              <div className="space-y-5 border-t border-border/70 p-5 text-sm">
+                {[
+                  { label: "Utilisateurs", icon: Users, used: detail.data.usage?.users ?? 0, limit: detail.data.quotas?.users, fmt: (v: number) => String(v) },
+                  { label: "Stockage", icon: HardDrive, used: detail.data.usage?.storage_bytes ?? 0, limit: detail.data.quotas?.storage_bytes, fmt: formatBytes },
+                ].map((qq) => {
+                  const pct = qq.limit ? Math.min(100, (qq.used / qq.limit) * 100) : 0;
+                  return (
+                    <div key={qq.label}>
+                      <div className="mb-2 flex items-center justify-between text-[13px]">
+                        <span className="inline-flex items-center gap-2 font-medium"><qq.icon className="size-4 text-muted-foreground" />{qq.label}</span>
+                        <span className="tabular-nums text-muted-foreground">{qq.fmt(qq.used)} / {qq.limit !== undefined ? qq.fmt(qq.limit) : "∞"}</span>
+                      </div>
+                      <div className="h-2 overflow-hidden rounded-full bg-muted"><div className={cn("h-full rounded-full", pct > 90 ? "bg-destructive" : "gradient-brand")} style={{ width: `${Math.max(pct, 2)}%` }} /></div>
+                    </div>
+                  );
+                })}
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="rounded-xl border border-border/70 bg-muted/30 p-3"><div className="text-xs text-muted-foreground">Documents</div><div className="mt-1 text-lg font-semibold tabular-nums">{detail.data.usage?.documents ?? 0}</div></div>
+                  <div className="rounded-xl border border-border/70 bg-muted/30 p-3"><div className="text-xs text-muted-foreground">Crédits IA / mois</div><div className="mt-1 text-lg font-semibold tabular-nums">{detail.data.quotas?.ai_credits_monthly?.toLocaleString("fr-FR") ?? "—"}</div></div>
+                </div>
+                <div>
+                  <div className="mb-2 text-[13px] font-medium">Modules activés</div>
+                  <div className="flex flex-wrap gap-1.5">{detail.data.modules?.map((x) => <Badge key={x} tone="blue">{x}</Badge>)}</div>
+                </div>
+                <div className="grid gap-2 pt-1">
+                  <Button onClick={() => setManaging(true)}><Settings2 /> Gérer l'organisation</Button>
+                  {canAdmin && (
+                    detail.data.status === "active" ? (
+                      <Button variant="outline" onClick={() => setStatus(detail.data!.id, "suspended")}><Pause /> Suspendre</Button>
+                    ) : detail.data.status === "suspended" ? (
+                      <Button variant="outline" onClick={() => setStatus(detail.data!.id, "active")}><Play /> Réactiver</Button>
+                    ) : null
+                  )}
+                </div>
+              </div>
+            </>
           )}
         </Card>
       </div>

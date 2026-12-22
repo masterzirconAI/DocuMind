@@ -56,7 +56,7 @@ export default function ReportsPage() {
 
   const Section = ({ title, items, icon: Icon }: { title: string; items: ReportT[]; icon: typeof Lock }) => items.length ? (
     <div>
-      <div className="mb-1 flex items-center gap-1.5 px-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"><Icon className="size-3" /> {title}</div>
+      <div className="mb-1 flex items-center gap-1.5 px-2 text-[11px] font-semibold text-muted-foreground"><Icon className="size-3" /> {title}</div>
       {items.map((r) => (
         <button key={r.id} onClick={() => { setSelected(r.id); setParams({ id: r.id }, { replace: true }); }}
                 className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm ${r.id === selected ? "bg-accent text-accent-foreground" : "hover:bg-muted"}`}>

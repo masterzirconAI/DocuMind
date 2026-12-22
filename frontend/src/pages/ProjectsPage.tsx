@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { AlertTriangle, FolderKanban, ListChecks, Plus, Users } from "lucide-react";
 import { api } from "@/api/client";
 import { useCan } from "@/stores/session";
-import { Badge, Button, Card, EmptyState, Field, Input, PageHeader, Select, Skeleton, Textarea } from "@/components/ui/primitives";
+import { Badge, Button, Card, EmptyState, Field, Input, PageHeader, Select, Skeleton, Textarea, Tabs } from "@/components/ui/primitives";
 import { Dialog } from "@/components/ui/overlay";
 import { cn, formatDate } from "@/utils/format";
 import { type CapacityRow, HEALTH, METHODOLOGY, type Methodology, type PortfolioItem, PROJECT_STATUS, type Task, TASK_STATUS } from "@/features/projects/types";
@@ -24,14 +24,7 @@ export default function ProjectsPage() {
     <div className="space-y-4">
       <PageHeader title="Projets" description="Portefeuille, avancement, risques et charge des équipes — analysés en continu par le chef de projet IA."
                   actions={can("project:create") && <Button onClick={() => setCreating(true)}><Plus /> Nouveau projet</Button>} />
-      <div className="flex gap-1 overflow-x-auto border-b" role="tablist">
-        {TABS.map((t) => (
-          <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
-                  className={cn("-mb-px flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-sm", tab === t.id ? "border-primary font-medium text-primary" : "border-transparent text-muted-foreground hover:text-foreground")}>
-            <t.icon className="size-4" /> {t.label}
-          </button>
-        ))}
-      </div>
+      <Tabs value={tab} onChange={setTab} items={TABS.map((x) => ({ value: x.id, label: x.label, icon: x.icon }))} />
       {tab === "portfolio" && <Portfolio onCreate={() => setCreating(true)} />}
       {tab === "mine" && <MyTasks />}
       {tab === "capacity" && <Capacity />}

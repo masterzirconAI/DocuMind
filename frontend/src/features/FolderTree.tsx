@@ -135,7 +135,7 @@ export function FolderTree({ selected, onSelect }: Props) {
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center justify-between px-2 pb-2">
-        <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("Dossiers")}</span>
+        <span className="text-xs font-semibold text-muted-foreground">{t("Dossiers")}</span>
         {can("folder:create") && (
           <Button variant="ghost" size="icon" className="size-7" aria-label={t("Nouveau dossier")}
                   onClick={() => { setName(""); setEditor({ mode: "create", parent: null }); }}>

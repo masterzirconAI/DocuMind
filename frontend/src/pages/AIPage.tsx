@@ -8,7 +8,7 @@ import { useDocuments } from "@/hooks/queries";
 import { useCan } from "@/stores/session";
 import type { AIProviderT, AIUsage, LinaStatus, Prompt, PromptTestResult, PromptVersion, ProviderKind } from "@/types/api";
 import { cn, formatDateTime, timeAgo } from "@/utils/format";
-import { Badge, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader, Select, Switch, Textarea } from "@/components/ui/primitives";
+import { Badge, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader, Select, Switch, Textarea, Tabs } from "@/components/ui/primitives";
 import { ConfirmDialog, Dialog } from "@/components/ui/overlay";
 
 const KINDS: { value: ProviderKind; label: string; key: boolean; url: "none" | "optional" | "required"; hint: string }[] = [
@@ -26,12 +26,7 @@ export default function AIPage() {
     <>
       <PageHeader title="Intelligence IA"
                   description="Fournisseurs d'IA de votre organisation, consignes (prompts) versionnées et consommation. Le pipeline classe les documents et extrait leurs métadonnées avec ces réglages." />
-      <div className="mb-5 flex gap-1 border-b" role="tablist">
-        {([["providers", "Fournisseurs"], ["prompts", "Prompt Studio"], ["usage", "Consommation"]] as const).map(([k, l]) => (
-          <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-                  className={cn("border-b-2 px-4 py-2 text-sm font-medium", tab === k ? "border-primary" : "border-transparent text-muted-foreground")}>{l}</button>
-        ))}
-      </div>
+      <Tabs value={tab} onChange={setTab} items={[{ value: "providers", label: "Fournisseurs" }, { value: "prompts", label: "Prompt Studio" }, { value: "usage", label: "Consommation" }]} />
       {tab === "providers" && <Providers />}
       {tab === "prompts" && <PromptStudio />}
       {tab === "usage" && <Usage />}
@@ -371,13 +366,13 @@ function Usage() {
     <div className="space-y-6">
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Card className="p-5">
-          <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Crédits ce mois</div>
+          <div className="text-[13px] font-medium text-muted-foreground">Crédits ce mois</div>
           <div className="tabular mt-3 text-2xl font-semibold">{data.credits_used_month.toLocaleString("fr-FR")}<span className="text-sm font-normal text-muted-foreground"> / {data.credits_limit_month?.toLocaleString("fr-FR") ?? "∞"}</span></div>
           <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted"><div className={cn("h-full", pct > 90 ? "bg-destructive" : "bg-primary")} style={{ width: `${pct}%` }} /></div>
         </Card>
-        <Card className="p-5"><div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Appels (30 j)</div><div className="tabular mt-3 text-2xl font-semibold">{data.totals.calls}</div><div className="mt-1 text-xs text-muted-foreground">{data.totals.errors} en erreur</div></Card>
-        <Card className="p-5"><div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Tokens (30 j)</div><div className="tabular mt-3 text-2xl font-semibold">{(data.totals.input_tokens + data.totals.output_tokens).toLocaleString("fr-FR")}</div><div className="mt-1 text-xs text-muted-foreground">{data.totals.avg_latency_ms ? `latence moy. ${(data.totals.avg_latency_ms / 1000).toFixed(1)} s` : ""}</div></Card>
-        <Card className="p-5"><div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Coût estimé (30 j)</div><div className="tabular mt-3 text-2xl font-semibold">{data.totals.cost !== null ? `${data.totals.cost.toFixed(2)} $` : "—"}</div><div className="mt-1 text-xs text-muted-foreground">selon les tarifs configurés</div></Card>
+        <Card className="p-5"><div className="text-[13px] font-medium text-muted-foreground">Appels (30 j)</div><div className="tabular mt-3 text-2xl font-semibold">{data.totals.calls}</div><div className="mt-1 text-xs text-muted-foreground">{data.totals.errors} en erreur</div></Card>
+        <Card className="p-5"><div className="text-[13px] font-medium text-muted-foreground">Tokens (30 j)</div><div className="tabular mt-3 text-2xl font-semibold">{(data.totals.input_tokens + data.totals.output_tokens).toLocaleString("fr-FR")}</div><div className="mt-1 text-xs text-muted-foreground">{data.totals.avg_latency_ms ? `latence moy. ${(data.totals.avg_latency_ms / 1000).toFixed(1)} s` : ""}</div></Card>
+        <Card className="p-5"><div className="text-[13px] font-medium text-muted-foreground">Coût estimé (30 j)</div><div className="tabular mt-3 text-2xl font-semibold">{data.totals.cost !== null ? `${data.totals.cost.toFixed(2)} $` : "—"}</div><div className="mt-1 text-xs text-muted-foreground">selon les tarifs configurés</div></Card>
       </div>
       <Card>
         <CardHeader title="Crédits consommés par jour" />

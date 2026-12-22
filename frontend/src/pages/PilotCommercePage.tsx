@@ -5,7 +5,7 @@ import { api } from "@/api/client";
 import { act, euros } from "@/lib/act";
 import { useSessionStore } from "@/stores/session";
 import { timeAgo } from "@/utils/format";
-import { Badge, Button, Card, CardHeader, Field, Input, PageHeader, Select, SwitchField, Textarea } from "@/components/ui/primitives";
+import { Badge, Button, Card, CardHeader, Field, Input, PageHeader, Select, SwitchField, Textarea, Tabs } from "@/components/ui/primitives";
 import { InvoiceList, type InvoiceT } from "@/features/billing/InvoiceList";
 import { Dialog } from "@/components/ui/overlay";
 import { BillingTable, REQ_STATUS, type BillingT, type LicenceRequestT } from "@/pages/LicencesPage";
@@ -46,10 +46,9 @@ export default function PilotCommercePage() {
   return (
     <div className="space-y-5">
       <PageHeader title="Licences & facturation" description="Demandes de licences validées par les administrateurs, grille de prix, facturation et connecteurs par organisation." />
-      <div className="flex gap-1 border-b">
-        {([["requests", `Demandes (${requests.filter((r) => r.status === "pending_pilot").length})`], ["invoices", "Factures"], ["prices", "Prix des modules"], ["billing", "Facturation"], ["connectors", "Connecteurs"]] as const).map(([key, l]) => (
-          <button key={key} onClick={() => setTab(key)} className={`-mb-px border-b-2 px-3 py-2 text-sm ${tab === key ? "border-primary font-medium" : "border-transparent text-muted-foreground"}`}>{l}</button>))}
-      </div>
+      <Tabs value={tab} onChange={setTab} items={[
+        { value: "requests", label: "Demandes", count: requests.filter((r) => r.status === "pending_pilot").length }, { value: "invoices", label: "Factures" },
+        { value: "prices", label: "Prix des modules" }, { value: "billing", label: "Facturation" }, { value: "connectors", label: "Connecteurs" }]} />
       {tab === "requests" && (
         <Card><ul className="divide-y">{requests.map((r) => (
           <li key={r.id} className="flex flex-wrap items-center gap-3 px-5 py-3 text-sm">

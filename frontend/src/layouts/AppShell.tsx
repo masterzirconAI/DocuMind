@@ -126,17 +126,17 @@ function NavEntry({ item }: { item: NavItem }) {
       end={item.to === "/" || item.to === "/platform" || item.to === "/admin/users"}
       className={({ isActive }) =>
         cn(
-          "group flex items-center gap-3 rounded-md px-3 py-2 text-[13px] font-medium transition-colors",
+          "group relative flex items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium transition-all",
           isActive && !item.soon
-            ? "bg-sidebar-active text-white"
-            : "text-sidebar-foreground/80 hover:bg-sidebar-active/60 hover:text-white",
+            ? "bg-gradient-to-r from-blue-500/25 via-indigo-500/15 to-transparent text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.06)] before:absolute before:left-0 before:top-1/2 before:h-5 before:w-[3px] before:-translate-y-1/2 before:rounded-r-full before:bg-gradient-to-b before:from-sky-300 before:to-violet-400"
+            : "text-sidebar-foreground/75 hover:bg-white/[0.06] hover:text-white",
         )
       }
     >
-      <item.icon className="size-4 shrink-0 opacity-90" />
+      <item.icon className="size-4 shrink-0 opacity-90 transition group-hover:scale-110" />
       <span className="truncate">{item.label}</span>
       {item.soon && (
-        <span className="ml-auto rounded bg-white/10 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-sidebar-muted">
+        <span className="ml-auto rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-sidebar-muted">
           {t("À venir")}
         </span>
       )}
@@ -256,7 +256,11 @@ export function AppShell() {
 
   return (
     <div className="flex h-full">
-      <aside className="hidden w-64 shrink-0 flex-col bg-sidebar text-sidebar-foreground md:flex">{sidebar}</aside>
+      <aside className="relative hidden w-64 shrink-0 flex-col overflow-hidden bg-sidebar text-sidebar-foreground md:flex">
+        <div className="pointer-events-none absolute -left-24 -top-24 size-64 rounded-full bg-blue-500/20 blur-3xl" aria-hidden="true" />
+        <div className="pointer-events-none absolute -bottom-32 -right-24 size-64 rounded-full bg-violet-500/15 blur-3xl" aria-hidden="true" />
+        <div className="relative flex min-h-0 flex-1 flex-col">{sidebar}</div>
+      </aside>
       {menuOpen && (
         <div className="fixed inset-0 z-50 flex md:hidden" role="dialog" aria-modal="true" aria-label={t("Menu")}>
           <button className="absolute inset-0 bg-black/50" aria-label={t("Fermer le menu")} onClick={() => setMenuOpen(false)} />
@@ -272,7 +276,7 @@ export function AppShell() {
       <div className="flex min-w-0 flex-1 flex-col">
         {session.supervision && <SupervisionBanner name={session.supervision.tenant_name} expiresAt={session.supervision.expires_at} />}
         {!session.supervision && session.tenant?.trial_ends_at && <TrialBanner endsAt={session.tenant.trial_ends_at} />}
-        <header className="flex h-14 shrink-0 items-center gap-2 border-b bg-card px-2 sm:gap-4 sm:px-4 md:px-6">
+        <header className="relative z-10 flex h-14 shrink-0 items-center gap-2 border-b border-border/70 bg-card/80 px-2 backdrop-blur-md sm:gap-4 sm:px-4 md:px-6">
           <button className="rounded-md p-2 text-muted-foreground hover:bg-muted md:hidden" aria-label={t("Ouvrir le menu")}
                   data-testid="mobile-menu" onClick={() => setMenuOpen(true)}>
             <Menu className="size-5" />
@@ -321,8 +325,8 @@ export function AppShell() {
             </DropdownMenu>
           </div>
         </header>
-        <main className="flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-[1400px] px-4 py-6 md:px-8">
+        <main className="app-main flex-1 overflow-y-auto">
+          <div className="mx-auto w-full max-w-[1400px] px-4 py-7 md:px-8">
             <Outlet />
           </div>
         </main>
