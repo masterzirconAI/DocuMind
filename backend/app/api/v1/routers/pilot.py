@@ -316,7 +316,7 @@ def add_tenant_admin(tenant_id: uuid.UUID, body: TenantAdminIn, p: Principal = D
         if body.temporary_password and existing is None:
             validate_password_strength(body.temporary_password)
         m = user_service.add_member(db, t.id, email=email, full_name=body.full_name, password=None,
-                                    department=body.department, job_title=body.job_title, role_codes=[ADMIN_ROLE])
+                                    department=body.department, job_title=body.job_title, role_codes=[ADMIN_ROLE], by_platform=True)
         user, created = m.user, existing is None
         if created and body.temporary_password:
             user.password_hash = hash_password(body.temporary_password)
@@ -382,7 +382,7 @@ def bulk_create_users(tenant_id: uuid.UUID, body: BulkUsersIn, p: Principal = De
             with db.begin_nested():
                 m = user_service.add_member(db, t.id, email=email, full_name=row.full_name, password=None,
                                             department=row.department, job_title=row.job_title,
-                                            role_codes=[row.role_code])
+                                            role_codes=[row.role_code], by_platform=True)
                 out: dict[str, Any] = {"email": email, "id": str(m.user_id), "full_name": m.user.full_name,
                                        "role_code": row.role_code, "status": "created"}
                 if m.user.password_hash:

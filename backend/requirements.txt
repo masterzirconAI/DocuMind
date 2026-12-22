@@ -35,3 +35,4 @@ defusedxml==0.7.1
 
 # Cloudflare R2 / S3-compatible object storage (Infrastructure & storage module)
 boto3==1.45.5
+dnspython==2.9.2

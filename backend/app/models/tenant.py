@@ -106,3 +106,20 @@ class LicenseGrant(UUIDPk, TenantScoped, Base):
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class TenantDomain(UUIDPk, Timestamps, TenantScoped, Base):
+    """An e-mail domain the organisation controls: its people are managed by this organisation only.
+
+    Added by the Pilot → verified at once. Added by the tenant admin → pending until a DNS TXT record proves
+    ownership, or the Pilot approves it."""
+
+    __tablename__ = "tenant_domains"
+    __table_args__ = (Index("ix_tenant_domains_added_by_fk", "added_by"),)
+
+    domain: Mapped[str] = mapped_column(String(253), unique=True, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")  # pending | verified
+    verification_token: Mapped[str] = mapped_column(String(64), nullable=False)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    verified_by: Mapped[str | None] = mapped_column(String(20))  # dns | platform
+    added_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))

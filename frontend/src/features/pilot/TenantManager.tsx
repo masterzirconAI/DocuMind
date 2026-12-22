@@ -5,6 +5,7 @@ import { Ban, Hourglass, KeyRound, LogOut, Pencil, Play, Plus, ShieldCheck, Shie
 import { trialLeft } from "@/features/demo/trial";
 import { UserProfileDialog } from "@/features/users/UserProfileDialog";
 import { SectorsPanel } from "@/features/pilot/SectorsPanel";
+import { DomainsPanel } from "@/features/domains/DomainsPanel";
 import { api } from "@/api/client";
 import { act } from "@/lib/act";
 import { formatBytes, formatDate, timeAgo } from "@/utils/format";
@@ -24,7 +25,7 @@ export function TenantManager({ tenant, canAdmin, onClose }: { tenant: { id: str
   const qc = useQueryClient();
   const [trialEnd, setTrialEnd] = useState<string | null>(tenant.trial_ends_at ?? null);
   const [convertTo, setConvertTo] = useState("business");
-  const [tab, setTab] = useState<"licences" | "modules" | "sectors" | "users" | "connectors">("licences");
+  const [tab, setTab] = useState<"licences" | "modules" | "sectors" | "users" | "domains" | "connectors">("licences");
   const { data: cat } = useQuery({ queryKey: ["pilot-modules"], queryFn: () => api<Catalogue>("/platform/modules") });
   const { data: plans = [] } = useQuery({ queryKey: ["pilot-plans"], queryFn: () => api<Plan[]>("/platform/plans") });
   const lic = useQuery({ queryKey: ["pilot-lic", tenant.id], queryFn: () => api<LicenceView>(`/platform/tenants/${tenant.id}/licenses`) });
@@ -39,7 +40,7 @@ export function TenantManager({ tenant, canAdmin, onClose }: { tenant: { id: str
   const [tempPwd, setTempPwd] = useState("");
   const [paste, setPaste] = useState("");
   const [bulkResult, setBulkResult] = useState<{ email: string; status: string; error?: string; code?: string; invitation_link?: string | null }[] | null>(null);
-  const ROW_ERRORS: Record<string, string> = { already_member: "Déjà membre de l'organisation", quota_exceeded: "Quota d'utilisateurs atteint : ajoutez des licences",
+  const ROW_ERRORS: Record<string, string> = { already_member: "Déjà membre de l'organisation", domain_claimed: "Adresse d'un domaine géré par une autre organisation", quota_exceeded: "Quota d'utilisateurs atteint : ajoutez des licences",
                                                unknown_role: "Rôle inconnu dans cette organisation" };
   const roles = useQuery({ queryKey: ["pilot-roles", tenant.id], enabled: tab === "users" && !!rows,
                            queryFn: () => api<{ code: string; name: string }[]>(`/platform/tenants/${tenant.id}/roles`) });
@@ -83,9 +84,10 @@ export function TenantManager({ tenant, canAdmin, onClose }: { tenant: { id: str
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} title={`Gérer « ${tenant.name} »`} size="xl">
       <div className="mb-4 flex gap-1 border-b">
-        {([["licences", "Pack & licences"], ["modules", "Modules & composants"], ["sectors", "Secteurs & socles"], ["users", "Utilisateurs"], ["connectors", "Connecteurs"]] as const).map(([k, l]) => (
+        {([["licences", "Pack & licences"], ["modules", "Modules & composants"], ["sectors", "Secteurs & socles"], ["users", "Utilisateurs"], ["domains", "Domaines"], ["connectors", "Connecteurs"]] as const).map(([k, l]) => (
           <button key={k} onClick={() => setTab(k)} className={`-mb-px border-b-2 px-3 py-2 text-sm ${tab === k ? "border-primary font-medium" : "border-transparent text-muted-foreground"}`}>{l}</button>))}
       </div>
+      {tab === "domains" && <DomainsPanel mode="pilot" tenantId={tenant.id} canManage={canAdmin} />}
       {tab === "licences" && lic.data && (
         <div className="space-y-5">
           {trialEnd && (

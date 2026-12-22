@@ -32,6 +32,7 @@ const ERRORS: Record<string, string> = {
   rate_limited: "Trop de démos créées depuis cette connexion. Réessayez dans une heure.",
   demo_disabled: "La démo gratuite n'est pas disponible pour le moment.",
   weak_password: "Le mot de passe ne respecte pas les règles.",
+  domain_claimed: "Votre organisation utilise déjà Doctasens AI : demandez un accès à son administrateur.",
 };
 
 type Field = React.InputHTMLAttributes<HTMLInputElement> & { icon: React.ComponentType<{ className?: string }>; invalid?: boolean };

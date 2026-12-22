@@ -69,7 +69,12 @@ def _assert_admin_remains(db: Session, tenant_id: uuid.UUID) -> None:
 
 
 def add_member(db: Session, tenant_id: uuid.UUID, *, email: str, full_name: str, password: str | None,
-               department: str | None, job_title: str | None, role_codes: list[str]) -> UserTenant:
+               department: str | None, job_title: str | None, role_codes: list[str],
+               by_platform: bool = False) -> UserTenant:
+    from app.services import domain_service
+
+    if not by_platform:
+        domain_service.assert_not_foreign(tenant_id, email)
     limit = tenant_service.get_quota(db, tenant_id, "users")
     if limit is not None and tenant_service.tenant_usage(db, tenant_id)["users"] >= limit:
         raise QuotaExceeded("User quota reached for this organisation", details={"limit": limit})
@@ -128,6 +133,13 @@ def belongs_elsewhere(user_id: uuid.UUID, tenant_id: uuid.UUID | None) -> bool:
             UserTenant.user_id == user_id, UserTenant.tenant_id != tenant_id)))
 
 
+def _owns_domain(tenant_id: uuid.UUID | None, email: str) -> bool:
+    """The organisation verified this address's domain: its admin manages the person even across organisations."""
+    from app.services import domain_service
+
+    return tenant_id is not None and domain_service.owner_of(email) == tenant_id
+
+
 def change_identity(db: Session, user: User, *, email: str | None = None, full_name: str | None = None,
                     locale: str | None = None, platform: bool = False, tenant_id: uuid.UUID | None = None,
                     actor_id: uuid.UUID | None = None) -> dict:
@@ -150,7 +162,11 @@ def change_identity(db: Session, user: User, *, email: str | None = None, full_n
                 if user.platform_role is not None:
                     raise Forbidden("This is a platform account: only the platform team can change its e-mail",
                                     code="platform_account")
-                if belongs_elsewhere(user.id, tenant_id):
+                from app.services import domain_service
+
+                if tenant_id is not None:
+                    domain_service.assert_not_foreign(tenant_id, new)
+                if belongs_elsewhere(user.id, tenant_id) and not _owns_domain(tenant_id, user.email):
                     raise ValidationFailed("This account belongs to several organisations: ask the platform support "
                                            "to change its e-mail", code="multi_tenant_account")
             if db.scalar(select(User.id).where(func.lower(User.email) == new, User.id != user.id)):
@@ -179,7 +195,7 @@ def set_member_password(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, p
     m = get_member(db, tenant_id, user_id)
     validate_password_strength(password)
     # A tenant admin may only set a password for accounts that belong exclusively to their tenant.
-    if belongs_elsewhere(user_id, tenant_id):
+    if belongs_elsewhere(user_id, tenant_id) and not _owns_domain(tenant_id, m.user.email):
         raise ValidationFailed("This account belongs to several organisations; the user must reset it himself")
     m.user.password_hash = hash_password(password)
     m.user.password_changed_at = datetime.now(UTC)

@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyRound, Mail, MoreHorizontal, Pencil, Plus, ShieldCheck, UserMinus, UserX, UserCheck } from "lucide-react";
 import { UserProfileDialog } from "@/features/users/UserProfileDialog";
+import { DomainsPanel } from "@/features/domains/DomainsPanel";
 import { toast } from "sonner";
 import { api } from "@/api/client";
 import { useMembers, useRoles } from "@/hooks/queries";
@@ -13,20 +14,20 @@ import { Badge, Button, Card, Field, Input, PageHeader, Switch, SwitchField } fr
 import { ConfirmDialog, Dialog, DropdownContent, DropdownItem, DropdownMenu, DropdownSeparator, DropdownTrigger } from "@/components/ui/overlay";
 
 export default function UsersPage() {
-  const [tab, setTab] = useState<"members" | "roles">("members");
+  const [tab, setTab] = useState<"members" | "roles" | "domains">("members");
   const can = useCan();
   return (
     <>
       <PageHeader title="Utilisateurs & rôles" description="Gérez les membres de votre organisation, leurs rôles et leurs permissions." />
       <div className="mb-4 flex gap-1 border-b">
-        {(["members", "roles"] as const).filter((t) => t === "members" || can("role:read")).map((t) => (
+        {(["members", "roles", "domains"] as const).filter((t) => t === "members" || (t === "roles" ? can("role:read") : can("user:read"))).map((t) => (
           <button key={t} onClick={() => setTab(t)}
                   className={cn("border-b-2 px-4 py-2 text-sm font-medium", tab === t ? "border-primary" : "border-transparent text-muted-foreground")}>
-            {t === "members" ? "Membres" : "Rôles & permissions"}
+            {t === "members" ? "Membres" : t === "roles" ? "Rôles & permissions" : "Domaines autorisés"}
           </button>
         ))}
       </div>
-      {tab === "members" ? <Members /> : <Roles />}
+      {tab === "members" ? <Members /> : tab === "roles" ? <Roles /> : <DomainsPanel mode="tenant" canManage={can("tenant_settings:administer")} />}
     </>
   );
 }

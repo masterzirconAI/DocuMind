@@ -43,6 +43,11 @@ def signup(db: Session, *, full_name: str, email: str, organisation: str, passwo
     email = email.strip().lower()
     if db.scalar(select(User.id).where(User.email == email)):
         raise Conflict("An account already exists with this e-mail", code="email_taken")
+    from app.services import domain_service
+
+    if domain_service.owner_of(email) is not None:
+        raise Conflict("Your organisation already uses Doctasens AI: ask its administrator for access",
+                       code="domain_claimed")
     if len(organisation.strip()) < 2:
         raise ValidationFailed("Organisation name is required", code="organisation_required")
     slug = _slug(organisation)
