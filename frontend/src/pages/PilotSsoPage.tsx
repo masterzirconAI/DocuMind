@@ -8,9 +8,9 @@ import { Badge, Button, Card, Field, Input, PageHeader, Switch } from "@/compone
 import { GoogleLogo, MicrosoftLogo } from "@/features/auth/ProviderLogos";
 import { formatDateTime } from "@/utils/format";
 
-type Cfg = { provider: "google" | "microsoft"; label: string; enabled: boolean; configured: boolean; client_id: string | null;
+export type Cfg = { provider: "google" | "microsoft"; label: string; enabled: boolean; configured: boolean; client_id: string | null;
              client_secret_hint: string | null; directory: string | null; auto_provision: boolean; redirect_uri: string;
-             last_test_status: string | null; last_test_at: string | null; updated_at: string | null };
+             last_test_status: string | null; last_test_at: string | null; updated_at: string | null; enforce?: boolean };
 
 const HELP = {
   google: { console: "https://console.cloud.google.com/apis/credentials", steps: "Google Cloud Console → API et services → Identifiants → Créer un ID client OAuth (application Web). Collez l'URI de redirection ci-dessous dans « URI de redirection autorisés »." },
@@ -39,14 +39,16 @@ export default function PilotSsoPage() {
   );
 }
 
-function ProviderCard({ cfg, canAdmin }: { cfg: Cfg; canAdmin: boolean }) {
+export function ProviderCard({ cfg, canAdmin, base = "/platform/sso", queryKey = ["pilot-sso"], organisation = false }: {
+  cfg: Cfg; canAdmin: boolean; base?: string; queryKey?: unknown[]; organisation?: boolean;
+}) {
   const qc = useQueryClient();
-  const [form, setForm] = useState({ client_id: "", client_secret: "", directory: "", enabled: false, auto_provision: false });
+  const [form, setForm] = useState({ client_id: "", client_secret: "", directory: "", enabled: false, auto_provision: false, enforce: false });
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [test, setTest] = useState<{ ok: boolean; detail: string } | null>(null);
   useEffect(() => {
-    setForm({ client_id: cfg.client_id ?? "", client_secret: "", directory: cfg.directory ?? "organizations", enabled: cfg.enabled, auto_provision: cfg.auto_provision });
+    setForm({ client_id: cfg.client_id ?? "", client_secret: "", directory: cfg.directory ?? "organizations", enabled: cfg.enabled, auto_provision: cfg.auto_provision, enforce: !!cfg.enforce });
   }, [cfg]);
   const Logo = cfg.provider === "google" ? GoogleLogo : MicrosoftLogo;
   const help = HELP[cfg.provider];
@@ -54,18 +56,19 @@ function ProviderCard({ cfg, canAdmin }: { cfg: Cfg; canAdmin: boolean }) {
   const save = async () => {
     setSaving(true);
     try {
-      await api(`/platform/sso/${cfg.provider}`, { method: "PUT", body: { ...form, client_secret: form.client_secret || null } });
+      await api(`${base}/${cfg.provider}`, { method: "PUT", body: { ...form, client_secret: form.client_secret || null, ...(organisation ? {} : { enforce: undefined }) } });
       toast.success(`Connexion ${cfg.label} enregistrée`);
-      await qc.invalidateQueries({ queryKey: ["pilot-sso"] });
+      await qc.invalidateQueries({ queryKey });
     } catch (e) {
-      toast.error((e as { code?: string }).code === "sso_incomplete" ? "Renseignez l'ID client et le secret avant d'activer." : (e as Error).message);
+      const code = (e as { code?: string }).code;
+      toast.error(code === "sso_incomplete" ? "Renseignez l'ID client et le secret avant d'activer." : code === "sso_enforce_disabled" ? "Activez la connexion avant de la rendre obligatoire." : (e as Error).message);
     } finally { setSaving(false); }
   };
   const runTest = async () => {
     setTesting(true);
-    try { setTest(await api<{ ok: boolean; detail: string }>(`/platform/sso/${cfg.provider}/test`, { method: "POST" })); }
+    try { setTest(await api<{ ok: boolean; detail: string }>(`${base}/${cfg.provider}/test`, { method: "POST" })); }
     catch (e) { setTest({ ok: false, detail: (e as Error).message }); }
-    finally { setTesting(false); void qc.invalidateQueries({ queryKey: ["pilot-sso"] }); }
+    finally { setTesting(false); void qc.invalidateQueries({ queryKey }); }
   };
 
   return (
@@ -76,6 +79,7 @@ function ProviderCard({ cfg, canAdmin }: { cfg: Cfg; canAdmin: boolean }) {
           <div className="font-semibold">Connexion {cfg.label}</div>
           <div className="text-xs text-muted-foreground">{cfg.updated_at ? `Modifiée le ${formatDateTime(cfg.updated_at)}` : "Jamais configurée"}</div>
         </div>
+        {cfg.enforce && <Badge tone="blue">Obligatoire</Badge>}
         {cfg.enabled ? <Badge tone="green">Active</Badge> : cfg.configured ? <Badge tone="amber">Désactivée</Badge> : <Badge tone="neutral">Non configurée</Badge>}
       </div>
       <div className="space-y-4 p-5">
@@ -110,9 +114,15 @@ function ProviderCard({ cfg, canAdmin }: { cfg: Cfg; canAdmin: boolean }) {
             <Switch checked={form.enabled} disabled={!canAdmin} onChange={(v) => setForm({ ...form, enabled: v })} label={`Activer ${cfg.label}`} />
           </div>
           <div className="flex items-center justify-between gap-3 text-sm">
-            <span><span className="font-medium">Créer automatiquement les comptes</span><span className="block text-xs text-muted-foreground">Seulement pour les adresses d'un domaine vérifié par une organisation.</span></span>
+            <span><span className="font-medium">Créer automatiquement les comptes</span><span className="block text-xs text-muted-foreground">{organisation ? "Pour les adresses des domaines vérifiés de cette organisation." : "Seulement pour les adresses d'un domaine vérifié par une organisation."}</span></span>
             <Switch checked={form.auto_provision} disabled={!canAdmin} onChange={(v) => setForm({ ...form, auto_provision: v })} label="Création automatique" />
           </div>
+          {organisation && (
+            <div className="flex items-center justify-between gap-3 text-sm">
+              <span><span className="font-medium">Rendre obligatoire</span><span className="block text-xs text-muted-foreground">Les personnes des domaines vérifiés ne peuvent plus se connecter par mot de passe. Les administrateurs de l'organisation et l'équipe plateforme gardent l'accès par mot de passe.</span></span>
+              <Switch checked={form.enforce} disabled={!canAdmin} onChange={(v) => setForm({ ...form, enforce: v })} label="Rendre obligatoire" />
+            </div>
+          )}
         </div>
         {test && (
           <div className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm ${test.ok ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-800"}`}>

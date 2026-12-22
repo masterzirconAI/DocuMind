@@ -81,6 +81,12 @@ def login(
                              ip_address=ip, user_agent=user_agent, details={"reason": "invalid_credentials"})
         db.commit()  # keep the failed-attempt trail even though the request fails
         raise Unauthorized("Invalid email or password", code="invalid_credentials")
+    from app.services import sso_service
+
+    required = sso_service.enforced_for(db, user)
+    if required:
+        raise Forbidden("Your organisation requires signing in with " + " / ".join(p.title() for p in required),
+                        code="sso_required", details={"providers": required})
 
     tenant = _pick_tenant(db, user, tenant_slug)
     issued = _issue(db, user, tenant, ip, user_agent)

@@ -11,7 +11,7 @@ from sqlalchemy import Boolean, DateTime, ForeignKey, Index, String, Text, Uniqu
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.database.base import Base, Timestamps, UUIDPk
+from app.database.base import Base, TenantScoped, Timestamps, UUIDPk
 
 
 class IdentityProvider(UUIDPk, Timestamps, Base):
@@ -45,3 +45,25 @@ class UserIdentity(UUIDPk, Timestamps, Base):
     subject: Mapped[str] = mapped_column(String(255), nullable=False)
     email: Mapped[str | None] = mapped_column(String(320))
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class TenantIdentityProvider(UUIDPk, Timestamps, TenantScoped, Base):
+    """An organisation's own Google / Microsoft sign-in (its own OAuth app), set by its admin or by the Pilot.
+
+    Used for people whose e-mail domain the organisation has verified. With ``enforce``, those people must sign in
+    through it (password refused), except the organisation's administrators and platform staff (no lock-out)."""
+
+    __tablename__ = "tenant_identity_providers"
+    __table_args__ = (UniqueConstraint("tenant_id", "provider"), Index("ix_tenant_identity_providers_updated_by_fk", "updated_by"))
+
+    provider: Mapped[str] = mapped_column(String(20), nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    enforce: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    client_id: Mapped[str | None] = mapped_column(String(300))
+    client_secret_encrypted: Mapped[str | None] = mapped_column(Text)
+    client_secret_hint: Mapped[str | None] = mapped_column(String(10))
+    directory: Mapped[str | None] = mapped_column(String(100))
+    auto_provision: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    last_test_status: Mapped[str | None] = mapped_column(String(30))
+    last_test_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))

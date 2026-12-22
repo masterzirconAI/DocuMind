@@ -1,9 +1,10 @@
 import { TypeScopePicker } from "@/pages/GroupsPage";
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Globe2, KeyRound, Users, Mail, MoreHorizontal, Pencil, Plus, ShieldCheck, UserMinus, UserX, UserCheck } from "lucide-react";
+import { Globe2, KeyRound, KeySquare, Users, Mail, MoreHorizontal, Pencil, Plus, ShieldCheck, UserMinus, UserX, UserCheck } from "lucide-react";
 import { UserProfileDialog } from "@/features/users/UserProfileDialog";
 import { DomainsPanel } from "@/features/domains/DomainsPanel";
+import { TenantSsoPanel } from "@/features/sso/TenantSsoPanel";
 import { toast } from "sonner";
 import { api } from "@/api/client";
 import { useMembers, useRoles } from "@/hooks/queries";
@@ -14,16 +15,16 @@ import { Badge, Button, Card, Field, Input, PageHeader, Switch, SwitchField, Tab
 import { ConfirmDialog, Dialog, DropdownContent, DropdownItem, DropdownMenu, DropdownSeparator, DropdownTrigger } from "@/components/ui/overlay";
 
 export default function UsersPage() {
-  const [tab, setTab] = useState<"members" | "roles" | "domains">("members");
+  const [tab, setTab] = useState<"members" | "roles" | "domains" | "sso">("members");
   const can = useCan();
   return (
     <>
       <PageHeader title="Utilisateurs & rôles" description="Gérez les membres de votre organisation, leurs rôles et leurs permissions." />
       <Tabs value={tab} onChange={setTab} items={([
         { value: "members", label: "Membres", icon: Users }, { value: "roles", label: "Rôles & permissions", icon: ShieldCheck },
-        { value: "domains", label: "Domaines autorisés", icon: Globe2 },
-      ] as const).filter((x) => x.value === "members" || (x.value === "roles" ? can("role:read") : can("user:read"))).map((x) => ({ ...x }))} />
-      {tab === "members" ? <Members /> : tab === "roles" ? <Roles /> : <DomainsPanel mode="tenant" canManage={can("tenant_settings:administer")} />}
+        { value: "domains", label: "Domaines autorisés", icon: Globe2 }, { value: "sso", label: "Connexion SSO", icon: KeySquare },
+      ] as const).filter((x) => x.value === "members" || (x.value === "roles" ? can("role:read") : x.value === "sso" ? can("tenant_settings:administer") : can("user:read"))).map((x) => ({ ...x }))} />
+      {tab === "members" ? <Members /> : tab === "roles" ? <Roles /> : tab === "sso" ? <TenantSsoPanel mode="tenant" canManage={can("tenant_settings:administer")} /> : <DomainsPanel mode="tenant" canManage={can("tenant_settings:administer")} />}
     </>
   );
 }

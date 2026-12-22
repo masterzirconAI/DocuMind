@@ -86,7 +86,7 @@ export function LoginPage() {
   const [view, setView] = useState<"login" | "forgot" | "demo">(params.get("start") === "demo" ? "demo" : "login");
   const [demo, setDemo] = useState<{ enabled: boolean; days: number }>({ enabled: false, days: 3 });
   const demoExpired = params.get("demo") === "expired";
-  const [sso, setSso] = useState<{ id: "google" | "microsoft"; label: string; enabled: boolean }[]>([
+  const [sso, setSso] = useState<{ id: "google" | "microsoft"; label: string; enabled: boolean; organisation?: boolean; required?: boolean }[]>([
     { id: "google", label: "Google", enabled: false }, { id: "microsoft", label: "Microsoft", enabled: false }]);
   const [ssoNote, setSsoNote] = useState<string | null>(null);
   useEffect(() => {
@@ -104,14 +104,22 @@ export function LoginPage() {
       setError(t(SSO_ERRORS[params.get("reason") ?? ""] ?? "La connexion externe a échoué. Réessayez ou utilisez votre mot de passe."));
     }
   }, [params, navigate]);
-  const startSso = (p: (typeof sso)[number]) => {
-    if (!p.enabled) { setSsoNote(t("La connexion {label} n'est pas encore configurée par l'équipe plateforme.").replace("{label}", p.label)); return; }
-    window.location.assign(`${API_BASE}/auth/sso/${p.id}/start`);
-  };
   const [forgotEmail, setForgotEmail] = useState("");
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
-  const { register, handleSubmit, formState } = useForm<FormValues>({ resolver: zodResolver(schema) });
+  const { register, handleSubmit, formState, getValues } = useForm<FormValues>({ resolver: zodResolver(schema) });
+  const typedEmail = () => (getValues("email") ?? "").trim().toLowerCase();
+  // Once an address is typed, ask which sign-ins apply: an organisation may have its own (and require it).
+  const discover = (email: string) => {
+    if (!email.includes("@")) return;
+    api<typeof sso>(`/auth/sso/providers?email=${encodeURIComponent(email)}`).then(setSso).catch(() => undefined);
+  };
+  const startSso = (p: (typeof sso)[number]) => {
+    if (!p.enabled) { setSsoNote(t("La connexion {label} n'est pas encore configurée par l'équipe plateforme.").replace("{label}", p.label)); return; }
+    const email = typedEmail();
+    window.location.assign(`${API_BASE}/auth/sso/${p.id}/start${email.includes("@") ? `?email=${encodeURIComponent(email)}` : ""}`);
+  };
+  const orgSso = sso.find((p) => p.organisation && p.enabled);
 
   const onSubmit = async (values: FormValues) => {
     setError(null);
@@ -122,6 +130,11 @@ export function LoginPage() {
       const from = (location.state as { from?: string } | null)?.from;
       navigate(from ?? (s.tenant ? "/" : "/platform"), { replace: true });
     } catch (e) {
+      if (e instanceof ApiError && e.code === "sso_required") {
+        discover(values.email.trim().toLowerCase());
+        setError(t("Votre organisation demande de se connecter avec son compte professionnel : utilisez le bouton ci-dessous."));
+        return;
+      }
       setError(e instanceof ApiError && e.code === "demo_expired"
         ? t("Votre démo gratuite est terminée. Contactez-nous pour retrouver votre espace et vos documents.")
         : e instanceof ApiError ? e.message : t("Connexion impossible"));
@@ -250,7 +263,7 @@ export function LoginPage() {
                     <div className="space-y-1.5">
                       <label htmlFor="email" className="text-sm font-medium">{t("E-mail ou identifiant")}</label>
                       <IconInput id="email" icon={UserRound} type="text" inputMode="email" autoCapitalize="none" spellCheck={false} autoComplete="username" autoFocus
-                                 placeholder={t("vous@entreprise.fr")} invalid={!!formState.errors.email} {...register("email")} />
+                                 placeholder={t("vous@entreprise.fr")} invalid={!!formState.errors.email} {...register("email", { onBlur: (ev) => discover(String(ev.target.value).trim().toLowerCase()) })} />
                       {formState.errors.email && <p className="text-xs text-destructive">{formState.errors.email.message}</p>}
                     </div>
 
@@ -294,11 +307,19 @@ export function LoginPage() {
                   <div className="mt-5 flex items-center gap-3 text-xs text-muted-foreground">
                     <span className="h-px flex-1 bg-border" /> {t("ou continuer avec")} <span className="h-px flex-1 bg-border" />
                   </div>
+                  {orgSso && (
+                    <div className="mt-3 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-center text-[12.5px] text-indigo-900 dark:border-indigo-900 dark:bg-indigo-950/40 dark:text-indigo-100" data-testid="org-sso-hint">
+                      {orgSso.required
+                        ? t("Votre organisation se connecte avec {label} : le mot de passe n'est pas utilisé.").replace("{label}", orgSso.label)
+                        : t("Votre organisation propose la connexion avec {label}.").replace("{label}", orgSso.label)}
+                    </div>
+                  )}
                   <div className="mt-3 grid grid-cols-2 gap-2.5" data-testid="sso-buttons">
                     {sso.map((p) => (
                       <button key={p.id} type="button" onClick={() => startSso(p)} data-testid={`sso-${p.id}`}
                               title={p.enabled ? undefined : t("Pas encore configurée")}
-                              className="flex h-11 items-center justify-center gap-2.5 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-800 shadow-sm transition hover:bg-slate-50 hover:shadow focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20 dark:border-slate-200">
+                              className={cn("flex h-11 items-center justify-center gap-2.5 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-800 shadow-sm transition hover:bg-slate-50 hover:shadow focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20 dark:border-slate-200",
+                                            p.organisation && p.enabled && "border-indigo-400 ring-4 ring-indigo-500/15")}>
                         {p.id === "google" ? <GoogleLogo className="size-5" /> : <MicrosoftLogo className="size-5" />} {p.label}
                       </button>
                     ))}

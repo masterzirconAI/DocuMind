@@ -35,8 +35,7 @@ def _sign_in(client: TestClient, ext: ExternalIdentity, provider: str = "google"
 
 
 def test_pilot_configures_providers_without_exposing_secrets(client: TestClient, root_token: str, two_tenants: dict) -> None:
-    assert client.get("/api/v1/auth/sso/providers").json() == [
-        {"id": "google", "label": "Google", "enabled": False}, {"id": "microsoft", "label": "Microsoft", "enabled": False}]
+    assert [(x["id"], x["enabled"]) for x in client.get("/api/v1/auth/sso/providers").json()] == [("google", False), ("microsoft", False)]
     r = client.put("/api/v1/platform/sso/google", headers=auth(root_token), json={"client_id": "x", "enabled": True})
     assert r.json()["error"]["code"] == "sso_incomplete"
     v = _configure(client, root_token)
@@ -83,3 +82,47 @@ def test_auto_provisioning_through_a_verified_domain(client: TestClient, root_to
     members = client.get("/api/v1/users", headers=auth(two_tenants["token_a"])).json()
     lea = next(m for m in members if m["user"]["email"] == "lea@acme-industrie.fr")
     assert lea["status"] == "active" and lea["user"]["full_name"] == "Léa Durand"
+
+
+def test_organisation_sso_set_by_admin_or_pilot_and_enforced(client: TestClient, root_token: str, two_tenants: dict) -> None:
+    from tests.conftest import PASSWORD
+    from tests.test_pilot import add_user
+
+    a, root = auth(two_tenants["token_a"]), auth(root_token)
+    tid = two_tenants["a"]["id"]
+    client.post(f"/api/v1/platform/tenants/{tid}/domains", headers=root, json={"domain": "acme-industrie.fr"})
+    # The admin configures the organisation's own Microsoft sign-in; mandatory requires it enabled.
+    body = {"client_id": "acme-app-id", "client_secret": "acme-secret-xyz", "directory": "acme.onmicrosoft.com", "enabled": False, "enforce": True}
+    assert client.put("/api/v1/tenant/sso/microsoft", headers=a, json=body).json()["error"]["code"] == "sso_enforce_disabled"
+    v = client.put("/api/v1/tenant/sso/microsoft", headers=a, json={**body, "enabled": True, "auto_provision": True}).json()
+    assert v["enabled"] and v["enforce"] and v["client_secret_hint"] == "…-xyz"
+    # The Pilot sees and can change the same settings; the other organisation sees nothing.
+    pilot_view = client.get(f"/api/v1/platform/tenants/{tid}/sso", headers=root).json()
+    assert next(x for x in pilot_view if x["provider"] == "microsoft")["enforce"] is True
+    assert all(not x["enabled"] for x in client.get("/api/v1/tenant/sso", headers=auth(two_tenants["token_b"])).json())
+
+    # Discovery by e-mail: the organisation's sign-in is offered and marked required, only for its domain.
+    p = {x["id"]: x for x in client.get("/api/v1/auth/sso/providers", params={"email": "paul@acme-industrie.fr"}).json()}
+    assert p["microsoft"]["enabled"] and p["microsoft"]["organisation"] and p["microsoft"]["required"] and not p["google"]["enabled"]
+    assert not {x["id"]: x for x in client.get("/api/v1/auth/sso/providers", params={"email": "x@other-corp.com"}).json()}["microsoft"]["enabled"]
+
+    # A member of that domain can no longer use a password; the organisation's admin still can (no lock-out).
+    add_user(client, two_tenants["token_a"], "paul@acme-industrie.fr")
+    r = client.post("/api/v1/auth/login", json={"email": "paul@acme-industrie.fr", "password": PASSWORD})
+    assert r.status_code == 403 and r.json()["error"]["code"] == "sso_required" and r.json()["error"]["details"]["providers"] == ["microsoft"]
+    assert client.post("/api/v1/auth/login", json={"email": "admin@acme.example.com", "password": PASSWORD}).status_code == 200
+
+    # Signing in through the organisation's app uses its configuration and creates domain accounts.
+    with patch("app.services.sso_service._metadata", return_value=META):
+        r = client.get("/api/v1/auth/sso/microsoft/start", params={"email": "lea@acme-industrie.fr"}, follow_redirects=False)
+    q = parse_qs(urlparse(r.headers["location"]).query)
+    assert q["client_id"] == ["acme-app-id"] and q["login_hint"] == ["lea@acme-industrie.fr"]
+    ext = ExternalIdentity(subject="tid:oid-lea", email="lea@acme-industrie.fr", email_verified=True, name="Léa")
+    with patch("app.services.sso_service._metadata", return_value=META), patch("app.services.sso_service._identity", return_value=ext):
+        r = client.get("/api/v1/auth/sso/microsoft/callback", params={"code": "c", "state": q["state"][0]},
+                       cookies={"documind_sso": r.cookies.get("documind_sso")}, follow_redirects=False)
+    assert r.headers["location"].endswith("/login?sso=ok"), r.headers["location"]
+
+    # The Pilot can lift the obligation.
+    client.put(f"/api/v1/platform/tenants/{tid}/sso/microsoft", headers=root, json={**body, "client_secret": None, "enabled": True, "enforce": False})
+    assert client.post("/api/v1/auth/login", json={"email": "paul@acme-industrie.fr", "password": PASSWORD}).status_code == 200

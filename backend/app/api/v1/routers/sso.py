@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from typing import Any
 from urllib.parse import urlencode
 
@@ -14,7 +15,7 @@ from app.core.config import get_settings
 from app.core.errors import DomainError
 from app.core.logging import get_logger
 from app.database.session import get_db, set_session_tenant
-from app.security.context import Principal, require_platform
+from app.security.context import Principal, require, require_platform
 from app.services import auth_service, sso_service
 
 router = APIRouter(tags=["SSO"])
@@ -27,17 +28,18 @@ def _login_url(**params: str) -> str:
 
 
 @router.get("/auth/sso/providers")
-def providers(db: Session = Depends(get_db)) -> list[dict[str, Any]]:
-    """Public: which external sign-ins the login page can offer."""
+def providers(email: str | None = None, db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+    """Public: which external sign-ins the login page can offer (with an e-mail: the organisation's own, if any).
+    Answers the same shape for every address, so it does not reveal whether an account exists."""
     set_session_tenant(db, None, bypass_rls=True)
-    return sso_service.public_list(db)
+    return sso_service.public_list(db, (email or "").strip().lower()[:320] or None)
 
 
 @router.get("/auth/sso/{provider}/start")
-def start(provider: str, db: Session = Depends(get_db)) -> RedirectResponse:
+def start(provider: str, email: str | None = None, db: Session = Depends(get_db)) -> RedirectResponse:
     set_session_tenant(db, None, bypass_rls=True)
     try:
-        url, state = sso_service.start(db, provider)
+        url, state = sso_service.start(db, provider, (email or "").strip().lower()[:320] or None)
     except DomainError as exc:
         return RedirectResponse(_login_url(sso="error", reason=exc.code or "sso_error"), status_code=303)
     except Exception:  # noqa: BLE001 - provider unreachable
@@ -115,3 +117,62 @@ def test_config(provider: str, _: Principal = Depends(require_platform("platform
     set_session_tenant(db, None, bypass_rls=True)
     sso_service._spec(provider)
     return sso_service.test(db, provider)
+
+
+# ------------------------------------------------------------------ organisation's own sign-in (admin or Pilot)
+class TenantProviderIn(ProviderIn):
+    enforce: bool = False
+
+
+def _tenant_save(db: Session, tenant_id: uuid.UUID, provider: str, body: TenantProviderIn, p: Principal,
+                 by_platform: bool) -> dict[str, Any]:
+    cfg = sso_service.save_tenant(db, tenant_id, provider, client_id=body.client_id, client_secret=body.client_secret,
+                                  directory=body.directory, enabled=body.enabled, auto_provision=body.auto_provision,
+                                  enforce=body.enforce, actor_id=p.user.id)
+    p.audit(db, "platform.tenant_sso_configured" if by_platform else "tenant.sso_configured",
+            tenant_id=None if by_platform else p.tenant_id, resource_type="tenant_identity_provider", resource_id=cfg.id,
+            details={"provider": provider, "enabled": cfg.enabled, "enforce": cfg.enforce, "tenant_id": str(tenant_id),
+                     "secret_changed": bool(body.client_secret)})
+    return sso_service.view(provider, cfg)
+
+
+@router.get("/tenant/sso")
+def tenant_list(p: Principal = Depends(require("tenant_settings:administer")), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+    return sso_service.tenant_views(db, p.tenant_id)
+
+
+@router.put("/tenant/sso/{provider}")
+def tenant_save(provider: str, body: TenantProviderIn, p: Principal = Depends(require("tenant_settings:administer")),
+                db: Session = Depends(get_db)) -> dict[str, Any]:
+    return _tenant_save(db, p.tenant_id, provider, body, p, by_platform=False)
+
+
+@router.post("/tenant/sso/{provider}/test")
+def tenant_test(provider: str, p: Principal = Depends(require("tenant_settings:administer")), db: Session = Depends(get_db)) -> dict[str, Any]:
+    return sso_service.test(db, provider, sso_service.get_tenant(db, p.tenant_id, provider))
+
+
+@router.get("/platform/tenants/{tenant_id}/sso")
+def pilot_tenant_list(tenant_id: uuid.UUID, _: Principal = Depends(require_platform("platform:read")),
+                      db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+    set_session_tenant(db, None, bypass_rls=True)
+    return sso_service.tenant_views(db, tenant_id)
+
+
+@router.put("/platform/tenants/{tenant_id}/sso/{provider}")
+def pilot_tenant_save(tenant_id: uuid.UUID, provider: str, body: TenantProviderIn,
+                      p: Principal = Depends(require_platform("platform:administer")), db: Session = Depends(get_db)) -> dict[str, Any]:
+    from app.core.errors import NotFound
+    from app.models import Tenant
+
+    set_session_tenant(db, None, bypass_rls=True)
+    if db.get(Tenant, tenant_id) is None:
+        raise NotFound("Tenant not found")
+    return _tenant_save(db, tenant_id, provider, body, p, by_platform=True)
+
+
+@router.post("/platform/tenants/{tenant_id}/sso/{provider}/test")
+def pilot_tenant_test(tenant_id: uuid.UUID, provider: str, _: Principal = Depends(require_platform("platform:administer")),
+                      db: Session = Depends(get_db)) -> dict[str, Any]:
+    set_session_tenant(db, None, bypass_rls=True)
+    return sso_service.test(db, provider, sso_service.get_tenant(db, tenant_id, provider))

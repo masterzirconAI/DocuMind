@@ -67,7 +67,7 @@ from app.models.reporting import Report  # noqa: E402
 from app.models.sharing import ExternalShare, ExternalShareAccess
 from app.models.signature import SignatureRequest, SignatureSigner
 from app.models.splitting import DocumentSplitProposal, SplitStatus
-from app.models.sso import IdentityProvider, UserIdentity
+from app.models.sso import IdentityProvider, TenantIdentityProvider, UserIdentity
 from app.models.support import SupportMessage, SupportTicket
 from app.models.tenant import (
     LicenseGrant,
@@ -115,5 +115,5 @@ __all__ = [
     "TenantStatus", "BusinessObject", "DocumentObjectLink", "ObjectStatus", "ObjectType", "DocumentView",
     "UserPreference", "ViewScope", "AIModelPrice", "AIPrompt", "AIPromptTest", "AIPromptVersion", "AIProvider",
     "AIUsageEvent", "PromptStatus", "ProviderKind",
-    "StorageHealthCheck", "StorageOperation", "SystemStorageConfig", "TenantStorageProfile", "IdentityProvider", "UserIdentity",
+    "StorageHealthCheck", "StorageOperation", "SystemStorageConfig", "TenantStorageProfile", "IdentityProvider", "TenantIdentityProvider", "UserIdentity",
 ]

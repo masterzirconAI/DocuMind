@@ -727,4 +727,7 @@ export const en: Record<string, string> = {
   "Connexion Google & Microsoft": "Google & Microsoft sign-in",
   "SSO Google & Microsoft": "Google & Microsoft SSO",
   "Envoi des e-mails": "E-mail delivery",
+  "Votre organisation demande de se connecter avec son compte professionnel : utilisez le bouton ci-dessous.": "Your organisation requires signing in with your work account: use the button below.",
+  "Votre organisation se connecte avec {label} : le mot de passe n'est pas utilisé.": "Your organisation signs in with {label}: passwords are not used.",
+  "Votre organisation propose la connexion avec {label}.": "Your organisation offers sign-in with {label}.",
 };

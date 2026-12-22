@@ -31,7 +31,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.errors import Forbidden, NotFound, ValidationFailed
 from app.core.logging import get_logger
-from app.models import IdentityProvider, User, UserIdentity
+from app.models import IdentityProvider, Role, TenantIdentityProvider, User, UserIdentity, UserRole
 from app.security import secrets as secret_box
 
 log = get_logger(__name__)
@@ -54,11 +54,14 @@ def _spec(provider: str) -> Spec:
     return SPECS[provider]
 
 
-def _directory(cfg: IdentityProvider) -> str:
+Cfg = IdentityProvider | TenantIdentityProvider
+
+
+def _directory(cfg: Cfg) -> str:
     return (cfg.directory or "organizations").strip() or "organizations"
 
 
-def discovery_url(provider: str, cfg: IdentityProvider | None) -> str:
+def discovery_url(provider: str, cfg: Cfg | None) -> str:
     if provider == "google":
         return "https://accounts.google.com/.well-known/openid-configuration"
     return f"https://login.microsoftonline.com/{_directory(cfg) if cfg else 'organizations'}/v2.0/.well-known/openid-configuration"
@@ -75,14 +78,15 @@ def get(db: Session, provider: str) -> IdentityProvider | None:
     return db.scalar(select(IdentityProvider).where(IdentityProvider.provider == provider))
 
 
-def view(provider: str, cfg: IdentityProvider | None) -> dict:
+def view(provider: str, cfg: Cfg | None) -> dict:
     return {"provider": provider, "label": SPECS[provider].label, "enabled": bool(cfg and cfg.enabled),
             "configured": bool(cfg and cfg.client_id and cfg.client_secret_encrypted),
             "client_id": cfg.client_id if cfg else None, "client_secret_hint": cfg.client_secret_hint if cfg else None,
             "directory": (cfg.directory if cfg else None) if provider == "microsoft" else None,
             "auto_provision": bool(cfg and cfg.auto_provision), "redirect_uri": redirect_uri(provider),
             "last_test_status": cfg.last_test_status if cfg else None, "last_test_at": cfg.last_test_at if cfg else None,
-            "updated_at": cfg.updated_at if cfg else None}
+            "updated_at": cfg.updated_at if cfg else None,
+            **({"enforce": bool(cfg and cfg.enforce)} if isinstance(cfg, TenantIdentityProvider) or cfg is None else {})}
 
 
 def save(db: Session, provider: str, *, client_id: str | None, client_secret: str | None, directory: str | None,
@@ -91,6 +95,38 @@ def save(db: Session, provider: str, *, client_id: str | None, client_secret: st
     if cfg is None:
         cfg = IdentityProvider(provider=provider)
         db.add(cfg)
+    _apply(db, cfg, provider, client_id=client_id, client_secret=client_secret, directory=directory, enabled=enabled,
+           auto_provision=auto_provision, actor_id=actor_id)
+    return cfg
+
+
+def get_tenant(db: Session, tenant_id: uuid.UUID, provider: str) -> TenantIdentityProvider | None:
+    _spec(provider)
+    return db.scalar(select(TenantIdentityProvider).where(TenantIdentityProvider.tenant_id == tenant_id,
+                                                          TenantIdentityProvider.provider == provider))
+
+
+def tenant_views(db: Session, tenant_id: uuid.UUID) -> list[dict]:
+    return [view(p, get_tenant(db, tenant_id, p)) for p in SPECS]
+
+
+def save_tenant(db: Session, tenant_id: uuid.UUID, provider: str, *, client_id: str | None, client_secret: str | None,
+                directory: str | None, enabled: bool, auto_provision: bool, enforce: bool, actor_id: uuid.UUID) -> TenantIdentityProvider:
+    cfg = get_tenant(db, tenant_id, provider)
+    if cfg is None:
+        cfg = TenantIdentityProvider(tenant_id=tenant_id, provider=provider)
+        db.add(cfg)
+    _apply(db, cfg, provider, client_id=client_id, client_secret=client_secret, directory=directory, enabled=enabled,
+           auto_provision=auto_provision, actor_id=actor_id)
+    if enforce and not cfg.enabled:
+        raise ValidationFailed("Enable this sign-in before making it mandatory", code="sso_enforce_disabled")
+    cfg.enforce = enforce
+    db.flush()
+    return cfg
+
+
+def _apply(db: Session, cfg: Cfg, provider: str, *, client_id: str | None, client_secret: str | None,
+           directory: str | None, enabled: bool, auto_provision: bool, actor_id: uuid.UUID) -> None:
     cfg.client_id = (client_id or "").strip() or None
     if client_secret:  # empty = keep the stored secret
         cfg.client_secret_encrypted = secret_box.encrypt(client_secret.strip())
@@ -104,12 +140,11 @@ def save(db: Session, provider: str, *, client_id: str | None, client_secret: st
         raise ValidationFailed("Enter the client id and secret before enabling this sign-in", code="sso_incomplete")
     cfg.enabled, cfg.auto_provision, cfg.updated_by = enabled, auto_provision, actor_id
     db.flush()
-    return cfg
 
 
-def test(db: Session, provider: str) -> dict:
+def test(db: Session, provider: str, cfg: Cfg | None = None) -> dict:
     """Reach the provider's discovery document (checks the directory and the server's network access)."""
-    cfg = get(db, provider)
+    cfg = cfg if cfg is not None else get(db, provider)
     try:
         r = httpx.get(discovery_url(provider, cfg), timeout=8)
         r.raise_for_status()
@@ -123,9 +158,39 @@ def test(db: Session, provider: str) -> dict:
     return {"ok": ok, "detail": detail, "configured": bool(cfg and cfg.client_id and cfg.client_secret_encrypted)}
 
 
-def public_list(db: Session) -> list[dict]:
+def _tenant_cfgs_for(db: Session, email: str | None) -> dict[str, TenantIdentityProvider]:
+    if not email or "@" not in email:
+        return {}
+    from app.services import domain_service
+
+    owner = domain_service.owner_of(email)
+    if owner is None:
+        return {}
+    return {c.provider: c for c in db.scalars(select(TenantIdentityProvider).where(
+        TenantIdentityProvider.tenant_id == owner, TenantIdentityProvider.enabled))}
+
+
+def public_list(db: Session, email: str | None = None) -> list[dict]:
+    """Providers the login page can offer; with an e-mail, the organisation's own sign-in is taken into account."""
     rows = {c.provider: c for c in db.scalars(select(IdentityProvider))}
-    return [{"id": p, "label": s.label, "enabled": bool(rows.get(p) and rows[p].enabled)} for p, s in SPECS.items()]
+    own = _tenant_cfgs_for(db, email)
+    return [{"id": p, "label": s.label, "enabled": bool(p in own or (rows.get(p) and rows[p].enabled)),
+             "organisation": p in own, "required": bool(own.get(p) and own[p].enforce)} for p, s in SPECS.items()]
+
+
+def enforced_for(db: Session, user: User) -> list[str]:
+    """Providers a person must use instead of a password (empty = password allowed). Never locks out platform
+    staff or the organisation's administrators."""
+    if user.platform_role is not None:
+        return []
+    own = _tenant_cfgs_for(db, user.email)
+    required = [p for p, c in own.items() if c.enforce]
+    if not required:
+        return []
+    tenant_id = next(iter(own.values())).tenant_id
+    is_admin = db.scalar(select(UserRole.id).join(Role, Role.id == UserRole.role_id).where(
+        UserRole.tenant_id == tenant_id, UserRole.user_id == user.id, Role.code == "tenant_admin"))
+    return [] if is_admin else required
 
 
 # ------------------------------------------------------------------ flow
@@ -149,30 +214,40 @@ def _unsign(value: str | None) -> dict:
     return data
 
 
-def _enabled(db: Session, provider: str) -> IdentityProvider:
+def _enabled(db: Session, provider: str, tenant_id: str | None = None) -> Cfg:
     _spec(provider)
+    if tenant_id:
+        tcfg = get_tenant(db, uuid.UUID(tenant_id), provider)
+        if tcfg is not None and tcfg.enabled and tcfg.client_id and tcfg.client_secret_encrypted:
+            return tcfg
+        raise Forbidden(f"{SPECS[provider].label} sign-in is not configured", code="sso_not_configured")
     cfg = get(db, provider)
     if cfg is None or not cfg.enabled or not cfg.client_id or not cfg.client_secret_encrypted:
         raise Forbidden(f"{SPECS[provider].label} sign-in is not configured", code="sso_not_configured")
     return cfg
 
 
-def _metadata(provider: str, cfg: IdentityProvider) -> dict:
+def _metadata(provider: str, cfg: Cfg) -> dict:
     r = httpx.get(discovery_url(provider, cfg), timeout=8)
     r.raise_for_status()
     return r.json()
 
 
-def start(db: Session, provider: str) -> tuple[str, str]:
-    """Returns (authorization URL, signed state cookie)."""
-    cfg = _enabled(db, provider)
+def start(db: Session, provider: str, email: str | None = None) -> tuple[str, str]:
+    """Returns (authorization URL, signed state cookie). With an e-mail of a verified organisation domain, that
+    organisation's own sign-in is used when it has one."""
+    own = _tenant_cfgs_for(db, email).get(provider)
+    tid = str(own.tenant_id) if own is not None else None
+    cfg = _enabled(db, provider, tid)
     meta = _metadata(provider, cfg)
     state, nonce, verifier = secrets.token_urlsafe(24), secrets.token_urlsafe(24), secrets.token_urlsafe(48)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
     params = {"client_id": cfg.client_id, "response_type": "code", "redirect_uri": redirect_uri(provider),
               "scope": SPECS[provider].scope, "state": state, "nonce": nonce, "code_challenge": challenge,
               "code_challenge_method": "S256", "prompt": "select_account"}
-    cookie = _sign({"p": provider, "s": state, "n": nonce, "v": verifier, "ts": int(time.time())})
+    if email and "@" in email:
+        params["login_hint"] = email
+    cookie = _sign({"p": provider, "s": state, "n": nonce, "v": verifier, "t": tid, "ts": int(time.time())})
     return f"{meta['authorization_endpoint']}?{urlencode(params)}", cookie
 
 
@@ -184,7 +259,7 @@ class ExternalIdentity:
     name: str
 
 
-def _identity(provider: str, cfg: IdentityProvider, meta: dict, code: str, flow: dict) -> ExternalIdentity:
+def _identity(provider: str, cfg: Cfg, meta: dict, code: str, flow: dict) -> ExternalIdentity:
     token = httpx.post(meta["token_endpoint"], timeout=10, data={
         "grant_type": "authorization_code", "code": code, "redirect_uri": redirect_uri(provider),
         "client_id": cfg.client_id, "client_secret": secret_box.decrypt(cfg.client_secret_encrypted or ""),
@@ -220,12 +295,12 @@ def complete(db: Session, provider: str, *, code: str, state: str, cookie: str |
     flow = _unsign(cookie)
     if flow.get("p") != provider or not hmac.compare_digest(flow.get("s", ""), state or ""):
         raise Forbidden("Sign-in session expired, please try again", code="sso_state")
-    cfg = _enabled(db, provider)
+    cfg = _enabled(db, provider, flow.get("t"))
     ext = _identity(provider, cfg, _metadata(provider, cfg), code, flow)
     return _resolve(db, provider, cfg, ext)
 
 
-def _resolve(db: Session, provider: str, cfg: IdentityProvider, ext: ExternalIdentity) -> User:
+def _resolve(db: Session, provider: str, cfg: Cfg, ext: ExternalIdentity) -> User:
     link = db.scalar(select(UserIdentity).where(UserIdentity.provider == provider, UserIdentity.subject == ext.subject))
     user = db.get(User, link.user_id) if link else None
     if user is None:
@@ -243,10 +318,12 @@ def _resolve(db: Session, provider: str, cfg: IdentityProvider, ext: ExternalIde
     return user
 
 
-def _provision(db: Session, cfg: IdentityProvider, ext: ExternalIdentity) -> User:
+def _provision(db: Session, cfg: Cfg, ext: ExternalIdentity) -> User:
     from app.services import domain_service, user_service
 
     owner = domain_service.owner_of(ext.email or "")
+    if isinstance(cfg, TenantIdentityProvider) and owner != cfg.tenant_id:
+        owner = None  # an organisation's own sign-in only creates accounts for its own domains
     if not cfg.auto_provision or owner is None:
         raise Forbidden("No account exists for this address: ask your administrator to invite you", code="sso_no_account")
     m = user_service.add_member(db, owner, email=ext.email or "", full_name=ext.name or (ext.email or "").split("@")[0],
