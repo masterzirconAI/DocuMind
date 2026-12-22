@@ -94,7 +94,11 @@ Dépôt : https://github.com/masterzirconAI/DocuMind (branches `main`, `dev`) �
 - **Connexion Google et Microsoft** (OIDC code + PKCE, migration 0037) : configurée par le Pilote (`/platform/sso`, secret chiffré), boutons sur la page de connexion, liaison par sujet, e-mail vérifié obligatoire (Microsoft : annuaire fixe ou `xms_edov`), création automatique optionnelle via domaine vérifié.
 - **SMTP configurable par le Pilote** (`/platform/email`, clé `email.smtp` chiffrée) : lu à chaque envoi (API et workers), repli sur les variables d'environnement, e-mail de test.
 - Page de connexion : arbre intelligent, nouveau logo, mention « Données hébergées en Europe, sous RGPD » (Supabase eu-west-1), tampon ZirconShield.
-- **À faire sur Supabase** : migrations 0035, 0036 et 0037 pas encore appliquées (en attente d'accord).
+- **Stockage au choix de l'administrateur** (migration 0038, `tenant_storage_profiles`) : plateforme, Cloudflare R2, Amazon S3 (ou compatible), Azure Blob, Azure Files ; test lecture/écriture obligatoire avant activation ; les documents gardent leur stockage (`storage_provider = "tp:…"`).
+- **SSO par organisation** (migration 0039, `tenant_identity_providers`) : Google / Microsoft propre au tenant, réglé par l'admin (Utilisateurs → Connexion SSO) ou le Pilote (Gérer → SSO), obligatoire en option (admins et équipe plateforme exemptés), détecté depuis l'e-mail sur la page de connexion.
+- **E-mails aux couleurs de l'organisation** : nom d'expéditeur, adresse de réponse, logo (Administration → E-mails & logo, ou Pilote → Gérer → E-mails) ; tous les e-mails en texte + HTML avec QR code Doctasens AI vers https://doctasensAI.zirconai.fr/About.
+- **Page publique `/about`** (sans connexion) : fonctionnement dans un tenant, GED intelligente, options par organisation, sécurité, offres réelles (`GET /public/offers`).
+- **À faire sur Supabase** : migrations 0035 à 0039 pas encore appliquées (en attente d'accord).
 
 ## Tests
 
