@@ -77,7 +77,7 @@ def send_invitation(db: Session, user: User, tenant_id: uuid.UUID | None, invite
 
         enqueue_email(user.email, f"Invitation à rejoindre {org} sur Doctasens AI",
                       f"Bonjour {user.full_name},\n\n{inviter or 'Un administrateur'} vous invite à rejoindre {org}.\n"
-                      f"Choisissez votre mot de passe (lien valable 7 jours) :\n{url}\n")
+                      f"Choisissez votre mot de passe (lien valable 7 jours) :\n{url}\n", tenant_id=tenant_id)
         return {"invitation_status": "sent", "invitation_link": None}
     return {"invitation_status": "not_configured", "invitation_link": url}
 

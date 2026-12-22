@@ -82,17 +82,18 @@ def enqueue_indexing(tenant_id: uuid.UUID, document_id: uuid.UUID) -> None:
 
 
 @celery_app.task(name="documind.send_email", bind=True, max_retries=5)
-def send_email_task(self, to: str, subject: str, text: str) -> None:  # type: ignore[no-untyped-def]
+def send_email_task(self, to: str, subject: str, text: str, tenant_id: str | None = None) -> None:  # type: ignore[no-untyped-def]
     from app.services.notification_service import send_email
 
     try:
-        send_email(to, subject, text)
+        send_email(to, subject, text, tenant_id=tenant_id)
     except Exception as exc:
         raise self.retry(exc=exc, countdown=30 * (self.request.retries + 1)) from exc
 
 
-def enqueue_email(to: str, subject: str, text: str) -> None:
-    send_email_task.apply_async(args=[to, subject, text], queue="documents")
+def enqueue_email(to: str, subject: str, text: str, tenant_id: object | None = None) -> None:
+    """tenant_id: sign the e-mail with that organisation's name and logo."""
+    send_email_task.apply_async(args=[to, subject, text, str(tenant_id) if tenant_id else None], queue="documents")
 
 
 @celery_app.task(name="documind.send_documents_mail", bind=True, max_retries=3)
@@ -116,7 +117,7 @@ def send_documents_mail_task(self, tenant_id: str, document_ids: list[str], to: 
                 files.append((doc.original_file_name or doc.file_name, doc.mime_type, fh.read()))
     try:
         for rcpt in to:
-            send_email(rcpt, subject, text, cc=cc, attachments=files, reply_to=reply_to)
+            send_email(rcpt, subject, text, cc=cc, attachments=files, reply_to=reply_to, tenant_id=tenant_id)
             cc = []  # copies only once
     except Exception as exc:
         raise self.retry(exc=exc, countdown=60 * (self.request.retries + 1)) from exc

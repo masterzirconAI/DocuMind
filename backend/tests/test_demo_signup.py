@@ -61,3 +61,12 @@ def test_expired_demo_is_locked_until_pilot_extends_or_converts(client: TestClie
     assert "workflows" in r.json()["modules"]
     # Tenant admins cannot touch the trial themselves.
     assert client.post(f"/api/v1/platform/tenants/{tid}/trial", headers=tok, json={"extend_days": 30}).status_code in (401, 403)
+
+
+def test_public_offers_list_real_plans_without_auth(client: TestClient) -> None:
+    r = client.get("/api/v1/public/offers")
+    assert r.status_code == 200
+    data = r.json()
+    codes = [p["code"] for p in data["plans"]]
+    assert "demo" not in codes and {"starter", "business"} <= set(codes)
+    assert data["demo"]["days"] == 3 and all(p["modules"] for p in data["plans"])

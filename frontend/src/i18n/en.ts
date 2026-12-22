@@ -730,4 +730,6 @@ export const en: Record<string, string> = {
   "Votre organisation demande de se connecter avec son compte professionnel : utilisez le bouton ci-dessous.": "Your organisation requires signing in with your work account: use the button below.",
   "Votre organisation se connecte avec {label} : le mot de passe n'est pas utilisé.": "Your organisation signs in with {label}: passwords are not used.",
   "Votre organisation propose la connexion avec {label}.": "Your organisation offers sign-in with {label}.",
+  "E-mails & logo": "E-mails & logo",
+  "Découvrir la plateforme": "Discover the platform",
 };

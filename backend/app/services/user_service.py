@@ -184,7 +184,7 @@ def change_identity(db: Session, user: User, *, email: str | None = None, full_n
                     "contactez votre administrateur.")
             for addr in (old, new):
                 try:
-                    send_email(addr, "Votre adresse de connexion Doctasens AI a changé", text)
+                    send_email(addr, "Votre adresse de connexion Doctasens AI a changé", text, tenant_id=tenant_id)
                 except Exception:  # noqa: BLE001 - mail is best effort, the change itself is audited
                     log.warning("email_change_notice_failed", extra={"to_domain": addr.split("@")[-1]})
     db.flush()

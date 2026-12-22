@@ -133,7 +133,7 @@ def _invite(db: Session, req: SignatureRequest, signer: SignatureSigner, *, remi
         body = (f"Bonjour {signer.full_name},\n\n{who} vous demande de signer électroniquement le document "
                 f"« {req.title} ».\n" + (f"\nMessage : {req.message}\n" if req.message else "")
                 + f"\nConsulter et signer (lien personnel, valable jusqu'au {req.expires_at:%d/%m/%Y}) :\n{url}\n")
-        enqueue_email(signer.email, subject, body)
+        enqueue_email(signer.email, subject, body, tenant_id=req.tenant_id)
     if signer.user_id:
         notify(db, req.tenant_id, [signer.user_id], kind="signature_requested",
                title=f"Signature demandée : {req.title}", body=f"{who} vous demande de signer ce document.",

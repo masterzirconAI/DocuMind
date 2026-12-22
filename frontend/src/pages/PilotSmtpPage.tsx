@@ -108,6 +108,11 @@ export default function PilotSmtpPage() {
           )}
         </Card>
 
+        <div className="h-fit space-y-5">
+        <Card className="space-y-2 p-5 text-[13px] text-muted-foreground">
+          <div className="text-sm font-semibold text-foreground">Personnalisation par organisation</div>
+          <p>Chaque tenant peut avoir son nom d'expéditeur, son adresse de réponse et son logo (Console Pilote → « Gérer l'organisation » → onglet « E-mails », ou l'administrateur dans « E-mails & logo »). Tous les e-mails portent le QR code Doctasens AI.</p>
+        </Card>
         <Card className="h-fit space-y-4 p-5">
           <div className="flex items-center gap-2 text-sm font-semibold"><Mail className="size-4 text-primary" /> Envoyer un e-mail de test</div>
           <p className="text-[13px] text-muted-foreground">Le test utilise les paramètres actifs (enregistrez d'abord vos modifications).</p>
@@ -121,6 +126,7 @@ export default function PilotSmtpPage() {
             <Send className="size-4" /> Envoyer le test
           </Button>
         </Card>
+        </div>
       </div>
     </>
   );

@@ -37,6 +37,8 @@ const PilotSsoPage = lazy(() => import("@/pages/PilotSsoPage"));
 const PilotSmtpPage = lazy(() => import("@/pages/PilotSmtpPage"));
 const RetentionPage = lazy(() => import("@/pages/RetentionPage"));
 const StorageSettingsPage = lazy(() => import("@/pages/StorageSettingsPage"));
+const EmailBrandingPage = lazy(() => import("@/pages/EmailBrandingPage"));
+const AboutPage = lazy(() => import("@/pages/AboutPage"));
 const BindersPage = lazy(() => import("@/pages/BindersPage"));
 const ReportsPage = lazy(() => import("@/pages/ReportsPage"));
 const VictorPage = lazy(() => import("@/pages/VictorPage"));
@@ -98,6 +100,7 @@ const s = (node: ReactNode) => <Suspense fallback={<FullScreenLoader />}>{node}<
 
 export const router = createBrowserRouter([
   { path: "/login", element: <LoginPage /> },
+  { path: "/about", element: s(<AboutPage />) },
   { path: "/s/:token", element: s(<SharedPortalPage />) },
   { path: "/sign/:token", element: s(<SignPage />) },
   { path: "/verify/:verificationId", element: s(<VerifyCertificatePage />) },
@@ -138,6 +141,7 @@ export const router = createBrowserRouter([
           { path: "/compare", element: s(<RequirePerm perm="document:read"><ComparePage /></RequirePerm>) },
           { path: "/admin/retention", element: s(<RequirePerm perm="tenant_settings:administer"><RetentionPage /></RequirePerm>) },
           { path: "/admin/storage", element: s(<RequirePerm perm="tenant_settings:administer"><StorageSettingsPage /></RequirePerm>) },
+          { path: "/admin/branding", element: s(<RequirePerm perm="tenant_settings:administer"><EmailBrandingPage /></RequirePerm>) },
           { path: "/binders", element: s(<RequirePerm perm="document:read"><BindersPage /></RequirePerm>) },
           { path: "/reports", element: s(<RequirePerm perm="report:read"><ReportsPage /></RequirePerm>) },
           { path: "/victor", element: s(<RequirePerm perm="ai_assistant:read"><VictorPage /></RequirePerm>) },

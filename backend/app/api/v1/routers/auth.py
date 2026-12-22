@@ -209,6 +209,7 @@ def demo_signup(body: DemoSignupIn, request: Request, response: Response, db: Se
     if email_configured():
         from app.workers.celery_app import enqueue_email
 
-        enqueue_email(user.email, "Votre démo gratuite Doctasens AI est prête", demo_service.welcome_text(tenant, user))
+        enqueue_email(user.email, "Votre démo gratuite Doctasens AI est prête", demo_service.welcome_text(tenant, user),
+                      tenant_id=tenant.id)
     _set_cookie(response, issued.refresh_token)
     return _session_payload(db, issued)

@@ -2,7 +2,7 @@ import { Logo } from "@/components/Logo";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useNavigate, useLocation, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useLocation, useSearchParams } from "react-router-dom";
 import { useEffect, useState } from "react";
 import {
   ArrowLeft, ArrowRight, BrainCircuit, Building2, Cable, Eye, EyeOff, FileLock2, Hourglass, KeyRound, Lock, MailCheck, Rocket,
@@ -220,7 +220,7 @@ export function LoginPage() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-xs text-sidebar-foreground/55" data-testid="made-by">
                 {t("Conçu et développé par")}{" "}
-                <a href="https://zirconai.fr" target="_blank" rel="noopener noreferrer" className="font-semibold text-white underline-offset-2 hover:underline">ZirconAI</a>
+                <a href="https://zirconai.fr" target="_blank" rel="noopener noreferrer" className="font-semibold text-white underline-offset-2 hover:underline">ZirconAI</a> · <Link to="/about" className="font-semibold text-white underline-offset-2 hover:underline">{t("Découvrir la plateforme")}</Link>
                 <span className="block">{t("expert en SaaS intelligent, acteur de la transformation technologique européenne.")}</span>
               </p>
               <WhyDocuMind variant="hero" />

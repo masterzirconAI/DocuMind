@@ -232,7 +232,7 @@ def send_mail(body: MailIn, p: Principal = Depends(require("document:read")), db
             links.append({"email": rcpt, "link": link})
             if email_configured():
                 enqueue_email(rcpt, body.subject, f"{body.body}\n\nAccès sécurisé : {link}\n"
-                                                  f"Ce lien expire le {share.expires_at:%d/%m/%Y}.")
+                                                  f"Ce lien expire le {share.expires_at:%d/%m/%Y}.", tenant_id=p.tenant_id)
     for d in docs:
         p.audit(db, "document.mailed", resource_type="document", resource_id=d.id,
                 details={"to": body.to, "cc": body.cc, "mode": body.mode, "subject": body.subject})

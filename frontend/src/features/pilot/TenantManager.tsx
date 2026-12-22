@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ban, Blocks, Bot, Cable, Coins, Globe2, HardDrive, Hourglass, KeyRound, Layers, LogOut, Package, Pencil, Play, Plus, ShieldCheck, ShieldOff, Trash2, UserPlus, Users } from "lucide-react";
+import { Ban, Blocks, Mail, Bot, Cable, Coins, Globe2, HardDrive, Hourglass, KeyRound, Layers, LogOut, Package, Pencil, Play, Plus, ShieldCheck, ShieldOff, Trash2, UserPlus, Users } from "lucide-react";
 import { trialLeft } from "@/features/demo/trial";
 import { UserProfileDialog } from "@/features/users/UserProfileDialog";
 import { SectorsPanel } from "@/features/pilot/SectorsPanel";
 import { DomainsPanel } from "@/features/domains/DomainsPanel";
 import { TenantSsoPanel } from "@/features/sso/TenantSsoPanel";
+import { EmailBrandingPanel } from "@/features/branding/EmailBrandingPanel";
 import { api } from "@/api/client";
 import { act } from "@/lib/act";
 import { formatBytes, formatDate, timeAgo } from "@/utils/format";
@@ -26,7 +27,7 @@ export function TenantManager({ tenant, canAdmin, onClose }: { tenant: { id: str
   const qc = useQueryClient();
   const [trialEnd, setTrialEnd] = useState<string | null>(tenant.trial_ends_at ?? null);
   const [convertTo, setConvertTo] = useState("business");
-  const [tab, setTab] = useState<"licences" | "modules" | "sectors" | "users" | "domains" | "sso" | "connectors">("licences");
+  const [tab, setTab] = useState<"licences" | "modules" | "sectors" | "users" | "domains" | "sso" | "emails" | "connectors">("licences");
   const { data: cat } = useQuery({ queryKey: ["pilot-modules"], queryFn: () => api<Catalogue>("/platform/modules") });
   const { data: plans = [] } = useQuery({ queryKey: ["pilot-plans"], queryFn: () => api<Plan[]>("/platform/plans") });
   const lic = useQuery({ queryKey: ["pilot-lic", tenant.id], queryFn: () => api<LicenceView>(`/platform/tenants/${tenant.id}/licenses`) });
@@ -87,11 +88,12 @@ export function TenantManager({ tenant, canAdmin, onClose }: { tenant: { id: str
       <Tabs value={tab} onChange={setTab} items={[
         { value: "licences", label: "Pack & licences", icon: Package }, { value: "modules", label: "Modules", icon: Blocks },
         { value: "sectors", label: "Secteurs & socles", icon: Layers }, { value: "users", label: "Utilisateurs", icon: Users },
-        { value: "domains", label: "Domaines", icon: Globe2 }, { value: "sso", label: "SSO", icon: KeyRound },
+        { value: "domains", label: "Domaines", icon: Globe2 }, { value: "sso", label: "SSO", icon: KeyRound }, { value: "emails", label: "E-mails", icon: Mail },
         { value: "connectors", label: "Connecteurs", icon: Cable },
       ]} />
       {tab === "domains" && <DomainsPanel mode="pilot" tenantId={tenant.id} canManage={canAdmin} />}
       {tab === "sso" && <TenantSsoPanel mode="pilot" tenantId={tenant.id} canManage={canAdmin} />}
+      {tab === "emails" && <EmailBrandingPanel mode="pilot" tenantId={tenant.id} canManage={canAdmin} />}
       {tab === "licences" && lic.data && (
         <div className="space-y-5">
           {trialEnd && (

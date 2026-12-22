@@ -103,7 +103,7 @@ def create(db: Session, *, tenant_id: uuid.UUID, user: User, recipient_email: st
                 + (f"\nMessage : {share.message}\n" if share.message else "")
                 + f"\nAccès : {share_link(token)}\nCe lien expire le {share.expires_at:%d/%m/%Y}."
                 + ("\nUn mot de passe vous sera communiqué séparément." if share.password_hash else ""))
-        enqueue_email(share.recipient_email, f"{user.full_name} a partagé des documents avec vous", body)
+        enqueue_email(share.recipient_email, f"{user.full_name} a partagé des documents avec vous", body, tenant_id=share.tenant_id)
     return share, token
 
 
