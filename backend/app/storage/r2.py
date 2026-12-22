@@ -64,13 +64,19 @@ def classify(exc: BaseException) -> tuple[str, str]:
 
 
 class CloudflareR2StorageProvider(StorageBackend):
+    """S3 API provider (Signature V4). Used as is for Cloudflare R2, and by AwsS3StorageProvider for Amazon S3."""
+
     name = "r2"
     supports_presigned_urls = True
+    hierarchical_keys = True  # tenants/{t}/services/{s}/documents/{d}/versions/v000001.ext
+    addressing_style = "path"
 
-    def __init__(self, *, endpoint_url: str, bucket: str, access_key_id: str, secret_access_key: str,
+    def __init__(self, *, endpoint_url: str | None, bucket: str, access_key_id: str, secret_access_key: str,
                  region: str = "auto", client: Any = None) -> None:
-        if not endpoint_url.startswith("https://"):
-            raise StorageError("R2 requires an HTTPS endpoint")
+        if endpoint_url is not None and not endpoint_url.startswith("https://"):
+            raise StorageError("The storage endpoint must use HTTPS")
+        if endpoint_url is None and self.name == "r2":
+            raise StorageError("R2 requires an endpoint")
         self.bucket = bucket
         if client is not None:  # tests inject a stubbed / mocked client
             self.client = client
@@ -81,10 +87,10 @@ class CloudflareR2StorageProvider(StorageBackend):
         except ImportError as exc:  # pragma: no cover
             raise StorageError("boto3 is required for the Cloudflare R2 provider") from exc
         self.client = boto3.client(
-            "s3", endpoint_url=endpoint_url, region_name=region or "auto",
+            "s3", endpoint_url=endpoint_url, region_name=region or ("auto" if self.name == "r2" else "eu-west-3"),
             aws_access_key_id=access_key_id, aws_secret_access_key=secret_access_key,
             config=Config(signature_version="s3v4", connect_timeout=5, read_timeout=30,
-                          retries={"max_attempts": 3, "mode": "standard"}, s3={"addressing_style": "path"}),
+                          retries={"max_attempts": 3, "mode": "standard"}, s3={"addressing_style": self.addressing_style}),
         )
 
     # ------------------------------------------------------------ primitives
@@ -182,3 +188,10 @@ class CloudflareR2StorageProvider(StorageBackend):
             log.warning("r2_connection_test_failed", extra={"status": status})
         result["latency_ms"] = round((time.perf_counter() - started) * 1000)
         return result
+
+
+class AwsS3StorageProvider(CloudflareR2StorageProvider):
+    """Amazon S3 (or any S3-compatible service when an endpoint is given)."""
+
+    name = "s3"
+    addressing_style = "virtual"

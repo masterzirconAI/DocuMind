@@ -36,6 +36,7 @@ const PilotInfrastructurePage = lazy(() => import("@/pages/PilotInfrastructurePa
 const PilotSsoPage = lazy(() => import("@/pages/PilotSsoPage"));
 const PilotSmtpPage = lazy(() => import("@/pages/PilotSmtpPage"));
 const RetentionPage = lazy(() => import("@/pages/RetentionPage"));
+const StorageSettingsPage = lazy(() => import("@/pages/StorageSettingsPage"));
 const BindersPage = lazy(() => import("@/pages/BindersPage"));
 const ReportsPage = lazy(() => import("@/pages/ReportsPage"));
 const VictorPage = lazy(() => import("@/pages/VictorPage"));
@@ -136,6 +137,7 @@ export const router = createBrowserRouter([
           { path: "/platform/logs", element: s(<RequirePlatform><LogsPage platform /></RequirePlatform>) },
           { path: "/compare", element: s(<RequirePerm perm="document:read"><ComparePage /></RequirePerm>) },
           { path: "/admin/retention", element: s(<RequirePerm perm="tenant_settings:administer"><RetentionPage /></RequirePerm>) },
+          { path: "/admin/storage", element: s(<RequirePerm perm="tenant_settings:administer"><StorageSettingsPage /></RequirePerm>) },
           { path: "/binders", element: s(<RequirePerm perm="document:read"><BindersPage /></RequirePerm>) },
           { path: "/reports", element: s(<RequirePerm perm="report:read"><ReportsPage /></RequirePerm>) },
           { path: "/victor", element: s(<RequirePerm perm="ai_assistant:read"><VictorPage /></RequirePerm>) },

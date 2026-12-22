@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-do
 import { useQueryClient } from "@tanstack/react-query";
 import {
   KeySquare,
+  HardDrive,
   AtSign,
   FolderKanban,
   Menu,
@@ -115,6 +116,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
       { to: "/admin/audit", label: t("Journal d'audit"), icon: ScrollText, perm: "audit:read" },
       { to: "/admin/logs", label: t("Événements & logs"), icon: Activity, perm: "audit:read" },
       { to: "/admin/retention", label: t("Conservation"), icon: Archive, perm: "tenant_settings:administer" },
+      { to: "/admin/storage", label: t("Stockage des fichiers"), icon: HardDrive, perm: "tenant_settings:administer" },
     ],
   },
 ];

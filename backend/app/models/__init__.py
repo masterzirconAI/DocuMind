@@ -47,7 +47,7 @@ from app.models.identity import (
     UserSession,
     UserTenant,
 )
-from app.models.infrastructure import StorageHealthCheck, StorageOperation, SystemStorageConfig
+from app.models.infrastructure import StorageHealthCheck, StorageOperation, SystemStorageConfig, TenantStorageProfile
 from app.models.integrations import ApiKey, Connector, ConnectorItem, WebhookDelivery, WebhookEndpoint
 from app.models.knowledge import DocumentChunk, LinaConversation, LinaMessage
 from app.models.objects import BusinessObject, DocumentObjectLink, ObjectStatus, ObjectType
@@ -115,5 +115,5 @@ __all__ = [
     "TenantStatus", "BusinessObject", "DocumentObjectLink", "ObjectStatus", "ObjectType", "DocumentView",
     "UserPreference", "ViewScope", "AIModelPrice", "AIPrompt", "AIPromptTest", "AIPromptVersion", "AIProvider",
     "AIUsageEvent", "PromptStatus", "ProviderKind",
-    "StorageHealthCheck", "StorageOperation", "SystemStorageConfig", "IdentityProvider", "UserIdentity",
+    "StorageHealthCheck", "StorageOperation", "SystemStorageConfig", "TenantStorageProfile", "IdentityProvider", "UserIdentity",
 ]

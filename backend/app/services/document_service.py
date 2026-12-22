@@ -93,7 +93,7 @@ def upload_document(
                                details={"existing_id": str(duplicate.id), "title": duplicate.title,
                                         "sha256": inspected.sha256})
         doc_id = uuid.uuid4()
-        storage = storage_for_new_document()
+        storage = storage_for_new_document(tenant_id)
         key = key_for(storage, tenant_id=tenant_id, service_id=service_id, document_id=doc_id, version=1,
                       sha256=inspected.sha256, extension=inspected.extension)
         with open(inspected.path, "rb") as fh:

@@ -15,7 +15,6 @@ redis==8.1.0
 pypdf==6.17.0
 # Optional storage providers (install for the provider you deploy):
 # boto3: see Cloudflare R2 below (also used by the S3 provider)
-# azure-storage-blob>=12.23
 cryptography==50.0.1
 httpx==0.28.1
 pgvector==0.5.1
@@ -36,3 +35,6 @@ defusedxml==0.7.1
 # Cloudflare R2 / S3-compatible object storage (Infrastructure & storage module)
 boto3==1.45.5
 dnspython==2.9.2
+# Organisation storage choices: Azure Blob Storage and Azure Files
+azure-storage-blob==12.31.1
+azure-storage-file-share==12.27.1

@@ -128,23 +128,49 @@ def _r2() -> StorageBackend:
 def get_storage(provider: str | None = None) -> StorageBackend:
     if provider == "r2":
         return _r2()
+    if provider and provider.startswith("tp:"):
+        from app.services import storage_profile_service
+
+        return storage_profile_service.resolve(provider)
     return _env_storage(provider)
 
 
-def storage_for_new_document() -> StorageBackend:
-    """Where new documents go: Cloudflare R2 once enabled by the platform, otherwise the deployment default."""
+def platform_storage() -> StorageBackend:
     from app.services import infrastructure_service
 
     return _r2() if infrastructure_service.r2_enabled() else _env_storage(None)
 
 
+def platform_storage_label() -> str:
+    from app.services import infrastructure_service
+
+    if infrastructure_service.r2_enabled():
+        return "Cloudflare R2 de la plateforme"
+    return {"local": "Disque du serveur", "s3": "Amazon S3 de la plateforme",
+            "azure_blob": "Azure Blob de la plateforme"}.get(get_settings().storage_provider, "Stockage de la plateforme")
+
+
+def storage_for_new_document(tenant_id: object | None = None) -> StorageBackend:
+    """Where new documents go: the organisation's chosen storage if its administrator picked one, else the
+    platform's (Cloudflare R2 once enabled by the Pilot, otherwise the deployment default)."""
+    if tenant_id is not None:
+        import uuid as _uuid
+
+        from app.services import storage_profile_service
+
+        chosen = storage_profile_service.active_for(tenant_id if isinstance(tenant_id, _uuid.UUID) else _uuid.UUID(str(tenant_id)))
+        if chosen is not None:
+            return chosen
+    return platform_storage()
+
+
 def key_for(storage: StorageBackend, *, tenant_id: object, service_id: object | None, document_id: object,
             version: int, sha256: str, extension: str) -> str:
-    """Object key for a new version. R2 uses the hierarchical tenant/service/document/version layout; the other
-    providers keep their historical layout so nothing changes for existing deployments."""
+    """Object key for a new version. R2 and the organisation storages (S3, Azure Blob, Azure Files) use the
+    hierarchical tenant/service/document/version layout; the deployment's own providers keep their historical layout."""
     from app.storage.base import object_key, versioned_object_key
 
-    if storage.name == "r2":
+    if storage.name == "r2" or getattr(storage, "hierarchical_keys", False):
         return versioned_object_key(tenant_id, service_id, document_id, version, extension)
     return object_key(tenant_id, document_id, version, sha256, extension)
 

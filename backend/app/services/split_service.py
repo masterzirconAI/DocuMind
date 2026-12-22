@@ -163,7 +163,7 @@ def apply_split(db: Session, doc: Document, *, user_id: uuid.UUID | None,
             data = buf.getvalue()
             sha = hashlib.sha256(data).hexdigest()
             child_id = uuid.uuid4()
-            target = storage_for_new_document()
+            target = storage_for_new_document(doc.tenant_id)
             key = key_for(target, tenant_id=doc.tenant_id, service_id=doc.service_id, document_id=child_id,
                           version=1, sha256=sha, extension="pdf")
             tracked_put(target, tenant_id=doc.tenant_id, key=key, data=io.BytesIO(data),

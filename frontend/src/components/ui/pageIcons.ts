@@ -1,7 +1,7 @@
 import { useLocation } from "react-router-dom";
 import {
   Activity, Archive, AtSign, BadgeEuro, BarChart3, Blocks, Bot, Boxes, BrainCircuit, Building2, ClipboardCheck, Cpu, Eye,
-  FileSignature, FolderArchive, FolderKanban, FolderTree, GitBranch, KeySquare, LayoutDashboard, LifeBuoy, ListChecks, Map,
+  FileSignature, FolderArchive, FolderKanban, FolderTree, GitBranch, HardDrive, KeySquare, LayoutDashboard, LifeBuoy, ListChecks, Map,
   MessageCircleQuestion, Plug, ScrollText, Server, Settings, Shapes, Share2, ShieldCheck, Sparkles, Trash2, Users, Waypoints, Zap,
   type LucideIcon,
 } from "lucide-react";
@@ -10,7 +10,7 @@ import {
 const ICONS: [string, LucideIcon][] = [
   ["/admin/ai", BrainCircuit], ["/admin/audit", ScrollText], ["/admin/automation", Zap], ["/admin/document-types", Shapes],
   ["/admin/groups", ShieldCheck], ["/admin/integrations", Plug], ["/admin/logs", Activity], ["/admin/object-types", Blocks],
-  ["/admin/retention", Archive], ["/admin/services", Building2], ["/admin/users", Users], ["/admin/workflows", GitBranch],
+  ["/admin/retention", Archive], ["/admin/services", Building2], ["/admin/storage", HardDrive], ["/admin/users", Users], ["/admin/workflows", GitBranch],
   ["/platform/commerce", BadgeEuro], ["/platform/email", AtSign], ["/platform/infrastructure", Server], ["/platform/logs", Activity],
   ["/platform/sso", KeySquare], ["/platform/staff", ShieldCheck], ["/platform/support", LifeBuoy], ["/platform/tenant-admin", Eye],
   ["/platform", Waypoints], ["/agents", Bot], ["/binders", FolderArchive], ["/documents", FolderTree], ["/licences", BadgeEuro],
