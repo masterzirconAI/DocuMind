@@ -298,9 +298,8 @@ export function LoginPage() {
                     {sso.map((p) => (
                       <button key={p.id} type="button" onClick={() => startSso(p)} data-testid={`sso-${p.id}`}
                               title={p.enabled ? undefined : t("Pas encore configurée")}
-                              className={cn("flex h-11 items-center justify-center gap-2.5 rounded-xl border bg-background text-sm font-medium shadow-sm transition hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/10",
-                                            !p.enabled && "opacity-60")}>
-                        {p.id === "google" ? <GoogleLogo /> : <MicrosoftLogo />} {p.label}
+                              className="flex h-11 items-center justify-center gap-2.5 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-800 shadow-sm transition hover:bg-slate-50 hover:shadow focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20 dark:border-slate-200">
+                        {p.id === "google" ? <GoogleLogo className="size-5" /> : <MicrosoftLogo className="size-5" />} {p.label}
                       </button>
                     ))}
                   </div>
