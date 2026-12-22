@@ -45,6 +45,14 @@ class Tenant(UUIDPk, Timestamps, Base):
     storage_provider: Mapped[str] = mapped_column(String(30), nullable=False, default="local")
     suspended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Set only for self-service demos: past this instant the organisation is read-locked (login refused).
+    trial_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    @property
+    def trial_expired(self) -> bool:
+        from datetime import UTC
+
+        return self.trial_ends_at is not None and self.trial_ends_at <= datetime.now(UTC)
 
     plan: Mapped[SubscriptionPlan | None] = relationship(lazy="joined")
 

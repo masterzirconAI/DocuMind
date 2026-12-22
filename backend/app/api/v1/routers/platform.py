@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 
 from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -78,6 +79,26 @@ def change_status(tenant_id: uuid.UUID, body: TenantStatusChange,
     tenant = tenant_service.set_status(db, tenant_id, body.status)
     principal.audit(db, f"platform.tenant_{body.status.value}", tenant_id=None, resource_type="tenant",
                     resource_id=tenant.id, details={"reason": body.reason})
+    return _detail(db, tenant)
+
+
+class TrialChange(BaseModel):
+    extend_days: int | None = Field(default=None, ge=1, le=90)
+    convert_plan: str | None = Field(default=None, max_length=50)
+
+
+@router.post("/tenants/{tenant_id}/trial", response_model=TenantDetail)
+def change_trial(tenant_id: uuid.UUID, body: TrialChange,
+                 principal: Principal = Depends(require_platform("platform:administer")),
+                 db: Session = Depends(get_db)) -> TenantDetail:
+    """Extend a free demo or convert it into a regular customer on a paid plan."""
+    from app.services import demo_service
+
+    _platform_db(db)
+    tenant = demo_service.change_trial(db, tenant_id, extend_days=body.extend_days, convert_plan=body.convert_plan)
+    principal.audit(db, "platform.tenant_trial_changed", tenant_id=None, resource_type="tenant", resource_id=tenant.id,
+                    details={"extend_days": body.extend_days, "convert_plan": body.convert_plan,
+                             "trial_ends_at": tenant.trial_ends_at.isoformat() if tenant.trial_ends_at else None})
     return _detail(db, tenant)
 
 

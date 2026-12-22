@@ -2,14 +2,16 @@ import { Logo } from "@/components/Logo";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useNavigate, useLocation } from "react-router-dom";
-import { useState } from "react";
+import { useNavigate, useLocation, useSearchParams } from "react-router-dom";
+import { useEffect, useState } from "react";
 import {
-  ArrowLeft, ArrowRight, BrainCircuit, Building2, Cable, Eye, EyeOff, FileLock2, KeyRound, Lock, MailCheck, ShieldCheck,
-  UserRound, Workflow,
+  ArrowLeft, ArrowRight, BrainCircuit, Building2, Cable, Eye, EyeOff, FileLock2, Hourglass, KeyRound, Lock, MailCheck, Rocket,
+  ShieldCheck, UserRound, Workflow,
 } from "lucide-react";
 import { TreeVisual } from "@/features/auth/TreeVisual";
 import { WhyDocuMind } from "@/features/auth/WhyDocuMind";
+import { ZirconShieldStamp } from "@/features/auth/ZirconShieldStamp";
+import { DemoSignupForm } from "@/features/demo/DemoSignupForm";
 import { api, ApiError } from "@/api/client";
 import { useSessionStore } from "@/stores/session";
 import type { Session } from "@/types/api";
@@ -33,6 +35,19 @@ const PILLARS = [
 ];
 const TRUST = ["Chiffrement", "Isolation par organisation", "Audit infalsifiable", "Conçu pour le RGPD"];
 
+/** The EU flag's ring of twelve stars, drawn small. */
+function EuStars({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+      <rect width="24" height="24" rx="6" fill="#1e3a8a" />
+      {Array.from({ length: 12 }, (_, i) => {
+        const a = (i * Math.PI) / 6;
+        return <circle key={i} cx={12 + Math.cos(a) * 6.4} cy={12 + Math.sin(a) * 6.4} r="1.15" fill="#facc15" />;
+      })}
+    </svg>
+  );
+}
+
 /** Input with a leading icon and an optional trailing control, matching the design system's focus ring. */
 function IconInput({ icon: Icon, invalid, trailing, className, ...props }: React.InputHTMLAttributes<HTMLInputElement> & {
   icon: React.ComponentType<{ className?: string }>; invalid?: boolean; trailing?: React.ReactNode;
@@ -55,7 +70,13 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [showOrg, setShowOrg] = useState(false);
   const [showPwd, setShowPwd] = useState(false);
-  const [view, setView] = useState<"login" | "forgot">("login");
+  const [params] = useSearchParams();
+  const [view, setView] = useState<"login" | "forgot" | "demo">(params.get("start") === "demo" ? "demo" : "login");
+  const [demo, setDemo] = useState<{ enabled: boolean; days: number }>({ enabled: false, days: 3 });
+  const demoExpired = params.get("demo") === "expired";
+  useEffect(() => {
+    api<{ enabled: boolean; days: number }>("/auth/demo").then(setDemo).catch(() => setDemo({ enabled: false, days: 3 }));
+  }, []);
   const [forgotEmail, setForgotEmail] = useState("");
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
@@ -70,7 +91,9 @@ export function LoginPage() {
       const from = (location.state as { from?: string } | null)?.from;
       navigate(from ?? (s.tenant ? "/" : "/platform"), { replace: true });
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : t("Connexion impossible"));
+      setError(e instanceof ApiError && e.code === "demo_expired"
+        ? t("Votre démo gratuite est terminée. Contactez-nous pour retrouver votre espace et vos documents.")
+        : e instanceof ApiError ? e.message : t("Connexion impossible"));
     }
   };
 
@@ -104,6 +127,14 @@ export function LoginPage() {
             <p className="mt-4 max-w-lg text-[15px] leading-relaxed text-sidebar-foreground/75">
               {t("Doctasens AI relie toutes vos sources à une intelligence qui lit, comprend, orchestre et agit. Vos documents deviennent des données, des processus et des décisions.")}
             </p>
+            {demo.enabled && (
+              <button type="button" onClick={() => setView("demo")} data-testid="hero-demo"
+                      className="group mt-4 inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-semibold text-indigo-700 shadow-lg shadow-indigo-950/30 transition hover:bg-blue-50">
+                <Rocket className="size-4" /> {t("Démarrer une démo gratuite")}
+                <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-semibold text-indigo-700">{demo.days} {t("jours offerts")}</span>
+                <ArrowRight className="size-4 transition group-hover:translate-x-0.5" />
+              </button>
+            )}
 
             <div className="mt-5 [@media(max-height:700px)]:hidden">
               <TreeVisual />
@@ -163,9 +194,12 @@ export function LoginPage() {
         </div>
 
         <div className="relative flex flex-1 items-center justify-center px-5 pb-10">
-          <div className="w-full max-w-[460px] py-4">
-            <div className="rounded-2xl border bg-card/90 p-7 shadow-xl shadow-slate-900/[0.06] backdrop-blur sm:p-8">
-              {view === "login" ? (
+          <div className={cn("w-full py-4 transition-[max-width]", view === "demo" ? "max-w-[520px]" : "max-w-[460px]")}>
+            <div className="relative overflow-hidden rounded-3xl border bg-card/95 p-7 shadow-2xl shadow-indigo-950/[0.08] ring-1 ring-black/[0.02] backdrop-blur sm:p-9">
+              <span className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-blue-500 via-indigo-500 to-violet-500" aria-hidden="true" />
+              {view === "demo" ? (
+                <DemoSignupForm days={demo.days} onBack={() => setView("login")} />
+              ) : view === "login" ? (
                 <>
                   <div className="mb-6 flex items-center gap-3">
                     <span className="flex size-11 items-center justify-center rounded-xl bg-primary/10 text-primary"><FileLock2 className="size-5" /></span>
@@ -175,6 +209,12 @@ export function LoginPage() {
                     </div>
                   </div>
 
+                  {demoExpired && (
+                    <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-[13px] text-amber-900" role="status" data-testid="demo-expired">
+                      <Hourglass className="mt-0.5 size-4 shrink-0" />
+                      {t("Votre démo gratuite est terminée. Vos documents sont conservés : contactez-nous pour poursuivre avec une offre.")}
+                    </div>
+                  )}
                   <form className="space-y-4" onSubmit={handleSubmit(onSubmit)} noValidate>
                     <div className="space-y-1.5">
                       <label htmlFor="email" className="text-sm font-medium">{t("E-mail ou identifiant")}</label>
@@ -219,6 +259,23 @@ export function LoginPage() {
                       {t("Se connecter")} <ArrowRight className="transition group-hover:translate-x-0.5" />
                     </Button>
                   </form>
+
+                  {demo.enabled && (
+                    <>
+                      <div className="my-6 flex items-center gap-3 text-xs text-muted-foreground">
+                        <span className="h-px flex-1 bg-border" /> {t("Nouveau sur Doctasens AI ?")} <span className="h-px flex-1 bg-border" />
+                      </div>
+                      <button type="button" onClick={() => setView("demo")} data-testid="start-demo"
+                              className="group flex w-full items-center gap-3 rounded-xl border border-indigo-200 bg-gradient-to-r from-indigo-50 to-blue-50 px-4 py-3 text-left transition hover:border-indigo-300 hover:shadow-md hover:shadow-indigo-500/10">
+                        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 text-white"><Rocket className="size-4" /></span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-sm font-semibold text-indigo-900">{t("Démarrer une démo gratuite")}</span>
+                          <span className="block text-xs text-indigo-900/60">{demo.days} {t("jours offerts · votre propre espace · sans carte bancaire")}</span>
+                        </span>
+                        <ArrowRight className="size-4 text-indigo-500 transition group-hover:translate-x-0.5" />
+                      </button>
+                    </>
+                  )}
                 </>
               ) : (
                 <div className="space-y-5">
@@ -252,6 +309,11 @@ export function LoginPage() {
           </div>
         </div>
 
+        <footer className="relative flex min-h-[72px] items-center justify-center gap-2 px-20 pb-4 sm:px-24 text-center text-xs text-muted-foreground" data-testid="eu-footer">
+          <EuStars className="size-4 shrink-0" />
+          <span>{t("Données hébergées en Europe, sous RGPD")}</span>
+        </footer>
+        <ZirconShieldStamp />
       </section>
     </div>
   );

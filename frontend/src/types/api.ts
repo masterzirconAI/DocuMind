@@ -28,6 +28,8 @@ export interface TenantBrief {
   slug: string;
   name: string;
   status: string;
+  /** Set for a self-service demo: the organisation is locked after this instant. */
+  trial_ends_at?: string | null;
 }
 
 export interface User {
@@ -261,6 +263,7 @@ export interface TenantDetail {
   storage_provider: string;
   created_at: string;
   suspended_at: string | null;
+  trial_ends_at?: string | null;
   plan: Plan | null;
   usage?: Record<string, number>;
   quotas?: Record<string, number>;

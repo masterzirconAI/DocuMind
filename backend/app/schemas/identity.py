@@ -40,6 +40,7 @@ class TenantBrief(ORM):
     slug: str
     name: str
     status: TenantStatus
+    trial_ends_at: datetime | None = None
 
 
 class UserOut(ORM):

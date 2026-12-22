@@ -88,6 +88,11 @@ export async function api<T>(path: string, opts: Options = {}, retry = true): Pr
     } catch {
       /* non-JSON error */
     }
+    if (payload.error?.code === "demo_expired" && !path.startsWith("/auth/")) {
+      // The free demo just ended: one clear explanation on the login page rather than errors on every screen.
+      useSessionStore.getState().setSession(null);
+      window.location.assign("/login?demo=expired");
+    }
     if (payload.error?.code === "service_access_denied" && serviceId) {
       // Unassigned or deactivated meanwhile: fall back to the global view instead of failing everywhere.
       useServiceStore.getState().select(null);

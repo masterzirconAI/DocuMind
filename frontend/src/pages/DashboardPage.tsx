@@ -1,6 +1,7 @@
 import { PendingForMe, PinnedReports } from "@/features/home/PendingForMe";
-import { Link, useNavigate } from "react-router-dom";
-import { useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
   AlertTriangle, CheckCircle2, ClipboardCheck, FileImage, FileSpreadsheet, FileText, FolderKanban, HardDrive, MessageSquareText, Search, Shapes, Timer, Upload, Users,
@@ -62,6 +63,14 @@ export default function DashboardPage() {
   const can = useCan();
   const hasModule = useFeatures();
   const navigate = useNavigate();
+  const location = useLocation();
+  useEffect(() => {
+    if ((location.state as { welcomeDemo?: boolean } | null)?.welcomeDemo) {
+      toast.success(t("Votre espace de démo est prêt"), {
+        description: t("Vous en êtes l'administrateur. Importez vos premiers documents pour voir l'IA les classer."), duration: 8000 });
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  }, [location.state, location.pathname, navigate]);
   const [q, setQ] = useState("");
   const { data, isLoading } = useDashboard();
   const recent = useDocuments({ page_size: 6, sort: "created_at", order: "desc" });

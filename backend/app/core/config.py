@@ -46,6 +46,10 @@ class Settings(BaseSettings):
     refresh_token_ttl_days: int = 14
     jwt_algorithm: str = "HS256"
     login_rate_limit_per_minute: int = 10
+    # Self-service demo from the login page ("Démarrer une démo gratuite").
+    demo_signup_enabled: bool = True
+    demo_trial_days: int = 3
+    demo_signup_per_hour: int = 5
     # A sign-in identifier without "@" (e.g. "pilote") means <identifier>@<this domain>.
     login_alias_domain: str = "documind.internal"
     # Explicit short identifiers: DOCUMIND_LOGIN_ALIASES=pilote=admin@zirconai.fr,support=help@example.com

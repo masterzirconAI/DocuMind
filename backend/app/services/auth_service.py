@@ -27,6 +27,7 @@ class IssuedTokens:
 
 
 def active_memberships(db: Session, user_id: uuid.UUID) -> list[tuple[UserTenant, Tenant]]:
+    """Active memberships in active organisations; a demo whose trial is over no longer counts."""
     rows = db.execute(
         select(UserTenant, Tenant)
         .join(Tenant, Tenant.id == UserTenant.tenant_id)
@@ -37,7 +38,16 @@ def active_memberships(db: Session, user_id: uuid.UUID) -> list[tuple[UserTenant
         )
         .order_by(Tenant.name)
     ).all()
-    return [(m, t) for m, t in rows]
+    return [(m, t) for m, t in rows if not t.trial_expired]
+
+
+def _expired_demo(db: Session, user_id: uuid.UUID) -> Tenant | None:
+    rows = db.execute(
+        select(Tenant).join(UserTenant, UserTenant.tenant_id == Tenant.id)
+        .where(UserTenant.user_id == user_id, UserTenant.status == MembershipStatus.active,
+               Tenant.status == TenantStatus.active, Tenant.trial_ends_at.is_not(None))
+    ).scalars().all()
+    return next((t for t in rows if t.trial_expired), None)
 
 
 def _pick_tenant(db: Session, user: User, tenant_slug: str | None) -> Tenant | None:
@@ -49,6 +59,8 @@ def _pick_tenant(db: Session, user: User, tenant_slug: str | None) -> Tenant | N
         raise Forbidden("No access to this organisation", code="tenant_access_denied")
     if memberships:
         return memberships[0][1]
+    if user.platform_role is None and _expired_demo(db, user.id) is not None:
+        raise Forbidden("Your free demo period is over", code="demo_expired")
     if user.platform_role is None:
         raise Forbidden("Your account is not attached to any active organisation", code="no_tenant")
     return None  # platform staff without tenant membership

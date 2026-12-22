@@ -39,6 +39,7 @@ class TenantOut(ORM):
     storage_provider: str
     created_at: datetime
     suspended_at: datetime | None
+    trial_ends_at: datetime | None = None
     plan: PlanOut | None
 
 

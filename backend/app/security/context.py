@@ -122,7 +122,7 @@ def _api_key_principal(request: Request, db: Session, raw: str) -> Principal:
                                                     UserTenant.user_id == key.created_by))
     if user is None or not user.is_active or membership is None or membership.status != MembershipStatus.active:
         raise Unauthorized("The owner of this API key is no longer active", code="invalid_api_key")
-    if tenant is None or tenant.status != TenantStatus.active:
+    if tenant is None or tenant.status != TenantStatus.active or tenant.trial_expired:
         raise Forbidden("Tenant is not active", code="tenant_inactive")
     from app.services.license_service import module_enabled
 
@@ -214,6 +214,8 @@ def get_principal(
             raise Forbidden("No access to this tenant", code="tenant_access_denied")
         if tenant.status != TenantStatus.active:
             raise Forbidden(f"Tenant is {tenant.status.value}", code="tenant_inactive")
+        if tenant.trial_expired and user.platform_role is None:
+            raise Forbidden("Your free demo period is over", code="demo_expired")
         permissions = load_permissions(db, tenant.id, user.id)
     from app.security import doc_access
 

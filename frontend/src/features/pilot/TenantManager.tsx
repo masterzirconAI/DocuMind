@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ban, KeyRound, LogOut, Pencil, Play, Plus, ShieldCheck, ShieldOff, Trash2, UserPlus } from "lucide-react";
+import { Ban, Hourglass, KeyRound, LogOut, Pencil, Play, Plus, ShieldCheck, ShieldOff, Trash2, UserPlus } from "lucide-react";
+import { trialLeft } from "@/features/demo/trial";
 import { UserProfileDialog } from "@/features/users/UserProfileDialog";
 import { SectorsPanel } from "@/features/pilot/SectorsPanel";
 import { api } from "@/api/client";
@@ -19,8 +20,10 @@ type TConn = { id: string; name: string; kind_label: string; last_status: string
 
 const fmtMetric = (m: string, v: number | null) => (v == null ? "—" : m.includes("storage") ? formatBytes(v) : v.toLocaleString("fr-FR"));
 
-export function TenantManager({ tenant, canAdmin, onClose }: { tenant: { id: string; name: string }; canAdmin: boolean; onClose: () => void }) {
+export function TenantManager({ tenant, canAdmin, onClose }: { tenant: { id: string; name: string; trial_ends_at?: string | null }; canAdmin: boolean; onClose: () => void }) {
   const qc = useQueryClient();
+  const [trialEnd, setTrialEnd] = useState<string | null>(tenant.trial_ends_at ?? null);
+  const [convertTo, setConvertTo] = useState("business");
   const [tab, setTab] = useState<"licences" | "modules" | "sectors" | "users" | "connectors">("licences");
   const { data: cat } = useQuery({ queryKey: ["pilot-modules"], queryFn: () => api<Catalogue>("/platform/modules") });
   const { data: plans = [] } = useQuery({ queryKey: ["pilot-plans"], queryFn: () => api<Plan[]>("/platform/plans") });
@@ -85,6 +88,27 @@ export function TenantManager({ tenant, canAdmin, onClose }: { tenant: { id: str
       </div>
       {tab === "licences" && lic.data && (
         <div className="space-y-5">
+          {trialEnd && (
+            <div className="flex flex-wrap items-center gap-3 rounded-lg border border-indigo-200 bg-indigo-50 p-3 text-sm text-indigo-950" data-testid="pilot-trial">
+              <Hourglass className="size-4 text-indigo-600" />
+              <div className="min-w-0 flex-1">
+                <div className="font-medium">{trialLeft(trialEnd).urgency === "over" ? "Démo gratuite expirée — connexion bloquée" : `Démo gratuite · il reste ${trialLeft(trialEnd).label}`}</div>
+                <div className="text-xs text-indigo-950/70">Fin : {new Date(trialEnd).toLocaleString("fr-FR")}</div>
+              </div>
+              {canAdmin && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button size="sm" variant="outline" onClick={() => act(() => api<{ trial_ends_at: string | null }>(`/platform/tenants/${tenant.id}/trial`, { method: "POST", body: { extend_days: 3 } }), { qc, keys, ok: "Démo prolongée de 3 jours" })
+                    .then((r) => r && setTrialEnd(r.trial_ends_at))}>Prolonger de 3 jours</Button>
+                  <Select value={convertTo} onChange={(e) => setConvertTo(e.target.value)} aria-label="Pack de conversion" className="h-8 w-36">
+                    {plans.filter((p) => p.code !== "demo").map((p) => <option key={p.id} value={p.code}>{p.name}</option>)}
+                  </Select>
+                  <Button size="sm" onClick={() => window.confirm(`Convertir « ${tenant.name} » en client sur ce pack ? La date de fin de démo sera supprimée.`) &&
+                    act(() => api<{ trial_ends_at: string | null }>(`/platform/tenants/${tenant.id}/trial`, { method: "POST", body: { convert_plan: convertTo } }), { qc, keys, ok: "Démo convertie en client" })
+                      .then((r) => r && setTrialEnd(r.trial_ends_at))}>Convertir en client</Button>
+                </div>
+              )}
+            </div>
+          )}
           <div className="flex items-end gap-3">
             <Field label="Pack de licences"><Select value={lic.data.plan?.code ?? ""} disabled={!canAdmin} onChange={(e) => setPlan(e.target.value)}>
               {plans.map((p) => <option key={p.id} value={p.code}>{p.name}</option>)}</Select></Field>

@@ -44,6 +44,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { exitSupervision } from "@/lib/supervision";
+import { TrialBanner } from "@/features/demo/TrialBanner";
 import { api } from "@/api/client";
 import { useCan, useSessionStore, useUiStore } from "@/stores/session";
 import type { Session } from "@/types/api";
@@ -266,6 +267,7 @@ export function AppShell() {
 
       <div className="flex min-w-0 flex-1 flex-col">
         {session.supervision && <SupervisionBanner name={session.supervision.tenant_name} expiresAt={session.supervision.expires_at} />}
+        {!session.supervision && session.tenant?.trial_ends_at && <TrialBanner endsAt={session.tenant.trial_ends_at} />}
         <header className="flex h-14 shrink-0 items-center gap-2 border-b bg-card px-2 sm:gap-4 sm:px-4 md:px-6">
           <button className="rounded-md p-2 text-muted-foreground hover:bg-muted md:hidden" aria-label={t("Ouvrir le menu")}
                   data-testid="mobile-menu" onClick={() => setMenuOpen(true)}>

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Building2, HardDrive, Pause, Play, Plus, Settings2, Users } from "lucide-react";
 import { TenantManager } from "@/features/pilot/TenantManager";
+import { trialLeft } from "@/features/demo/trial";
 import { toast } from "sonner";
 import { api } from "@/api/client";
 import { useSessionStore } from "@/stores/session";
@@ -87,7 +88,8 @@ export default function PlatformPage() {
                 <tr key={t.id} className={`cursor-pointer hover:bg-muted/40 ${selected === t.id ? "bg-accent/40" : ""}`} onClick={() => setSelected(t.id)}>
                   <td className="px-5 py-3"><div className="font-medium">{t.name}</div><div className="font-mono text-xs text-muted-foreground">{t.slug}</div></td>
                   <td className="px-4 py-3">{t.plan?.name ?? "—"}</td>
-                  <td className="px-4 py-3"><Badge tone={t.status === "active" ? "green" : t.status === "suspended" ? "amber" : "neutral"}>{t.status}</Badge></td>
+                  <td className="px-4 py-3"><div className="flex flex-wrap gap-1"><Badge tone={t.status === "active" ? "green" : t.status === "suspended" ? "amber" : "neutral"}>{t.status}</Badge>
+                    {t.trial_ends_at && <Badge tone={new Date(t.trial_ends_at) < new Date() ? "red" : "blue"}>{new Date(t.trial_ends_at) < new Date() ? "Démo expirée" : `Démo · ${trialLeft(t.trial_ends_at).label}`}</Badge>}</div></td>
                   <td className="hidden px-4 py-3 text-muted-foreground md:table-cell">{formatDate(t.created_at)}</td>
                 </tr>
               ))}

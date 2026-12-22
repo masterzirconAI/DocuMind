@@ -51,6 +51,9 @@ DEFAULT_PLANS = [
     {"code": "enterprise", "name": "Enterprise", "max_users": 5_000, "max_storage_bytes": 10 * 1024**4,
      "monthly_ai_credits": 250_000,
      "modules": ["ged", "ocr", "ai", "search", "workflows", "connectors", "sharing", "support", "projects", "reporting", "sso"]},
+    {"code": "demo", "name": "Démo gratuite", "description": "Essai gratuit de 3 jours, créé depuis la page d'accueil",
+     "max_users": 3, "max_storage_bytes": 1024**3, "monthly_ai_credits": 200,
+     "modules": ["ged", "ocr", "ai", "search", "workflows", "sharing", "reporting"]},
 ]
 
 DEFAULT_SYSTEM_SETTINGS = {

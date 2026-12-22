@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Cookie, Depends, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -171,3 +171,44 @@ def forgot_password(body: ForgotIn, request: Request, db: Session = Depends(get_
     token_service.send_reset(db, body.email)
     db.commit()
     return Message(message="If an account exists for this address, an e-mail has been sent")
+
+
+class DemoSignupIn(BaseModel):
+    full_name: str = Field(min_length=2, max_length=200)
+    email: EmailStr
+    organisation: str = Field(min_length=2, max_length=200)
+    password: str = Field(min_length=8, max_length=200)
+    accept_terms: bool
+
+
+@router.get("/demo")
+def demo_info() -> dict[str, object]:
+    """Public: whether the login page may offer a free demo, and for how long."""
+    s = get_settings()
+    return {"enabled": s.demo_signup_enabled, "days": s.demo_trial_days}
+
+
+@router.post("/demo-signup", response_model=SessionOut, status_code=201)
+def demo_signup(body: DemoSignupIn, request: Request, response: Response, db: Session = Depends(get_db)) -> SessionOut:
+    """Public: create a demo organisation with the visitor as its administrator, then sign them in."""
+    from app.services import demo_service
+    from app.services.notification_service import email_configured
+
+    if not body.accept_terms:
+        raise ValidationFailed("You must accept the terms to start a demo", code="terms_required")
+    set_session_tenant(db, None, bypass_rls=True)
+    ip, ua = _client(request)
+    tenant, user = demo_service.signup(db, full_name=body.full_name, email=str(body.email),
+                                       organisation=body.organisation, password=body.password, ip=ip)
+    audit_service.record(db, action="auth.demo_signup", tenant_id=tenant.id, actor_user_id=user.id,
+                         actor_email=user.email, ip_address=ip, user_agent=ua,
+                         details={"slug": tenant.slug, "trial_ends_at": tenant.trial_ends_at.isoformat()
+                                  if tenant.trial_ends_at else None})
+    issued = auth_service.login(db, email=user.email, password=body.password, tenant_slug=tenant.slug,
+                                ip=ip, user_agent=ua)
+    if email_configured():
+        from app.workers.celery_app import enqueue_email
+
+        enqueue_email(user.email, "Votre démo gratuite Doctasens AI est prête", demo_service.welcome_text(tenant, user))
+    _set_cookie(response, issued.refresh_token)
+    return _session_payload(db, issued)
