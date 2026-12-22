@@ -88,6 +88,14 @@ Dépôt : https://github.com/masterzirconAI/DocuMind (branches `main`, `dev`) �
 | **Édition des utilisateurs** (admin et Pilote) : nom, e-mail de connexion (sessions fermées, deux adresses prévenues), service, fonction, langue | ✅ | ✅ | ✅ |
 | **Page de connexion** « pont technologique » (schéma animé) + aide « Pourquoi DocuMind ? » | — | ✅ | ✅ |
 
+### Décembre 2026 — démo, domaines, SSO, SMTP
+- **Démo gratuite 3 jours** depuis la page de connexion : organisation + administrateur + licence « Démo » créés d'un coup, bandeau compte à rebours, accès bloqué (`demo_expired`) à l'échéance ; le Pilote prolonge ou convertit (`POST /platform/tenants/{id}/trial`). Migration 0035.
+- **Domaines autorisés** (`tenant_domains`, migration 0036) : ajout par le Pilote (vérifié d'office) ou par l'admin (preuve DNS TXT `doctasens-verification=…`, ou approbation Pilote). Domaines publics refusés. Les personnes du domaine ne peuvent être ajoutées que par l'organisation propriétaire ; son admin peut les rattacher, modifier, réinitialiser ; pas de démo avec une adresse du domaine.
+- **Connexion Google et Microsoft** (OIDC code + PKCE, migration 0037) : configurée par le Pilote (`/platform/sso`, secret chiffré), boutons sur la page de connexion, liaison par sujet, e-mail vérifié obligatoire (Microsoft : annuaire fixe ou `xms_edov`), création automatique optionnelle via domaine vérifié.
+- **SMTP configurable par le Pilote** (`/platform/email`, clé `email.smtp` chiffrée) : lu à chaque envoi (API et workers), repli sur les variables d'environnement, e-mail de test.
+- Page de connexion : arbre intelligent, nouveau logo, mention « Données hébergées en Europe, sous RGPD » (Supabase eu-west-1), tampon ZirconShield.
+- **À faire sur Supabase** : migrations 0035, 0036 et 0037 pas encore appliquées (en attente d'accord).
+
 ## Tests
 
 - Correctifs trouvés par les tests de bout en bout : dépendance `packaging` manquante (le dépôt de documents aurait échoué dans l'image Docker) ; déconnexion de toutes les sessions lors de deux rafraîchissements simultanés.
