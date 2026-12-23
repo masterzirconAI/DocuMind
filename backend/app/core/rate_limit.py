@@ -64,3 +64,18 @@ def hit(key: str, limit: int, window_seconds: int = 60) -> None:
 def reset_local() -> None:
     with _lock:
         _local.clear()
+
+
+def clear(key: str, window_seconds: int = 60) -> None:
+    """Forget the current and previous window of a key (used when an administrator unlocks an account)."""
+    now = int(time.time() // window_seconds)
+    buckets = [f"rl:{key}:{w}" for w in (now, now - 1)]
+    client = _get_redis()
+    if client is not None:
+        try:
+            client.delete(*buckets)
+        except Exception:  # noqa: BLE001 - Redis hiccup: the window simply expires on its own
+            log.warning("rate_limit_clear_failed")
+    with _lock:
+        for b in buckets:
+            _local.pop(b, None)

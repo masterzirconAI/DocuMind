@@ -76,11 +76,26 @@ def login(
     hit(f"login:email:{email}", settings.login_rate_limit_per_minute)
 
     user = db.scalar(select(User).where(User.email == email))
-    if not verify_password(password, user.password_hash if user else None) or user is None or not user.is_active:
+    now = datetime.now(UTC)
+    if user is not None and user.locked_until is not None and user.locked_until > now:
         audit_service.record(db, action="auth.login", tenant_id=None, actor_email=email, outcome="failure",
-                             ip_address=ip, user_agent=user_agent, details={"reason": "invalid_credentials"})
+                             ip_address=ip, user_agent=user_agent, details={"reason": "account_locked"})
+        db.commit()
+        raise Forbidden("Account temporarily locked after too many attempts", code="account_locked",
+                        details={"locked_until": user.locked_until.isoformat()})
+    if not verify_password(password, user.password_hash if user else None) or user is None or not user.is_active:
+        details: dict[str, object] = {"reason": "invalid_credentials"}
+        if user is not None and user.is_active and user.password_hash:
+            user.failed_login_count = (user.failed_login_count or 0) + 1
+            if user.failed_login_count >= settings.login_lockout_threshold:
+                user.locked_until = now + timedelta(minutes=settings.login_lockout_minutes)
+                user.failed_login_count = 0
+                details["locked_until"] = user.locked_until.isoformat()
+        audit_service.record(db, action="auth.login", tenant_id=None, actor_email=email, outcome="failure",
+                             ip_address=ip, user_agent=user_agent, details=details)
         db.commit()  # keep the failed-attempt trail even though the request fails
         raise Unauthorized("Invalid email or password", code="invalid_credentials")
+    user.failed_login_count, user.locked_until = 0, None
     from app.services import sso_service
 
     required = sso_service.enforced_for(db, user)

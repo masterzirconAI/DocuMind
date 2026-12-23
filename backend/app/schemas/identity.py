@@ -80,6 +80,9 @@ class MemberOut(BaseModel):
     joined_at: datetime
     invitation_status: str | None = None  # sent | not_configured (link returned to the admin)
     invitation_link: str | None = None
+    locked_until: datetime | None = None
+    active_sessions: int = 0
+    licences: list[str] = []
 
 
 class MemberCreate(BaseModel):

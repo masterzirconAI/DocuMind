@@ -15,7 +15,7 @@ from app.models.audit import AuditLog, Notification
 from app.models.automation import EventRule, EventRuleRun
 from app.models.catalog import InstallationStatus, SocleInstallation, SocleInstallationItem
 from app.models.certification import DocumentCertification
-from app.models.commerce import BillingEntry, Invoice, LicenceRequest, ModulePrice
+from app.models.commerce import BillingEntry, Invoice, LicenceRequest, ModulePrice, UserImportJob, UserModuleLicence
 from app.models.ged import (
     Document,
     DocumentComment,
@@ -115,5 +115,5 @@ __all__ = [
     "TenantStatus", "BusinessObject", "DocumentObjectLink", "ObjectStatus", "ObjectType", "DocumentView",
     "UserPreference", "ViewScope", "AIModelPrice", "AIPrompt", "AIPromptTest", "AIPromptVersion", "AIProvider",
     "AIUsageEvent", "PromptStatus", "ProviderKind",
-    "StorageHealthCheck", "StorageOperation", "SystemStorageConfig", "TenantStorageProfile", "IdentityProvider", "TenantIdentityProvider", "UserIdentity",
+    "StorageHealthCheck", "StorageOperation", "SystemStorageConfig", "TenantStorageProfile", "IdentityProvider", "TenantIdentityProvider", "UserIdentity", "UserImportJob", "UserModuleLicence",
 ]

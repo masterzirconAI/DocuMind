@@ -104,3 +104,38 @@ class Invoice(UUIDPk, TenantScoped, Base):
     buyer: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     paid_on: Mapped[date | None] = mapped_column(Date)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class UserModuleLicence(UUIDPk, Timestamps, TenantScoped, Base):
+    """A per-user licence of a module sold "per user": the administrator assigns the seats the organisation bought."""
+
+    __tablename__ = "user_module_licences"
+    __table_args__ = (UniqueConstraint("tenant_id", "user_id", "module"),
+                      Index("ix_user_module_licences_user_id", "user_id"),
+                      Index("ix_user_module_licences_assigned_by_fk", "assigned_by"))
+
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    module: Mapped[str] = mapped_column(String(60), nullable=False)
+    assigned_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
+
+
+class UserImportJob(UUIDPk, Timestamps, TenantScoped, Base):
+    """Background import of users from an Excel / CSV list, with live progress for the administrator."""
+
+    __tablename__ = "user_import_jobs"
+    __table_args__ = (Index("ix_user_import_jobs_created_by_fk", "created_by"),)
+
+    file_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending_review")  # pending_review | queued | running | done | failed | cancelled
+    send_invitations: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    total: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    processed: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    skipped_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    failed_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    rows: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)  # parsed input
+    results: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)  # one entry per processed row
+    error: Mapped[str | None] = mapped_column(String(500))
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))

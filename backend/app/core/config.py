@@ -46,6 +46,9 @@ class Settings(BaseSettings):
     refresh_token_ttl_days: int = 14
     jwt_algorithm: str = "HS256"
     login_rate_limit_per_minute: int = 10
+    # Account lock-out: after this many consecutive wrong passwords, the account is locked for N minutes.
+    login_lockout_threshold: int = 5
+    login_lockout_minutes: int = 15
     # Self-service demo from the login page ("Démarrer une démo gratuite").
     demo_signup_enabled: bool = True
     demo_trial_days: int = 3

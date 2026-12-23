@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Response, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -41,7 +41,16 @@ def _member_out(m, roles, **extra) -> MemberOut:  # type: ignore[no-untyped-def]
 
 @router.get("/users", response_model=list[MemberOut])
 def list_users(p: Principal = Depends(require("user:read")), db: Session = Depends(get_db)) -> list[MemberOut]:
-    return [_member_out(m, roles) for m, roles in user_service.list_members(db, p.tenant_id)]
+    from datetime import UTC, datetime
+
+    from app.services import user_admin_service
+
+    counts = user_admin_service.active_session_counts(db, p.tenant_id)
+    lic = user_admin_service.licences_by_user(db, p.tenant_id)
+    now = datetime.now(UTC)
+    return [_member_out(m, roles, active_sessions=counts.get(m.user_id, 0), licences=sorted(lic.get(m.user_id, [])),
+                        locked_until=m.user.locked_until if m.user.locked_until and m.user.locked_until > now else None)
+            for m, roles in user_service.list_members(db, p.tenant_id)]
 
 
 @router.post("/users", response_model=MemberOut, status_code=201)
@@ -203,3 +212,166 @@ def delete_role(role_id: uuid.UUID, p: Principal = Depends(require("role:delete"
     user_service.delete_role(db, p.tenant_id, role_id)
     p.audit(db, "role.deleted", resource_type="role", resource_id=role_id)
     return Message(message="Role deleted")
+
+
+
+# ------------------------------------------------------------------ sessions, unlock, per-user licences
+class LicencesIn(BaseModel):
+    modules: list[str] = Field(default_factory=list, max_length=50)
+
+
+@router.get("/users/{user_id}/sessions")
+def user_sessions(user_id: uuid.UUID, p: Principal = Depends(require("user:update")), db: Session = Depends(get_db)) -> list[dict]:
+    from app.services import user_admin_service
+
+    return user_admin_service.sessions(db, p.tenant_id, user_id)
+
+
+@router.delete("/users/{user_id}/sessions")
+def close_all_sessions(user_id: uuid.UUID, p: Principal = Depends(require("user:update")), db: Session = Depends(get_db)) -> dict:
+    from app.services import user_admin_service
+
+    n = user_admin_service.revoke(db, p.tenant_id, user_id, None)
+    p.audit(db, "user.sessions_revoked", resource_type="user", resource_id=user_id, details={"count": n})
+    return {"revoked": n}
+
+
+@router.delete("/users/{user_id}/sessions/{session_id}")
+def close_session(user_id: uuid.UUID, session_id: uuid.UUID, p: Principal = Depends(require("user:update")),
+                  db: Session = Depends(get_db)) -> dict:
+    from app.services import user_admin_service
+
+    n = user_admin_service.revoke(db, p.tenant_id, user_id, session_id)
+    p.audit(db, "user.session_revoked", resource_type="user", resource_id=user_id, details={"session_id": str(session_id)})
+    return {"revoked": n}
+
+
+@router.post("/users/{user_id}/unlock")
+def unlock_user(user_id: uuid.UUID, p: Principal = Depends(require("user:update")), db: Session = Depends(get_db)) -> dict:
+    from app.services import user_admin_service
+
+    user = user_admin_service.unlock(db, p.tenant_id, user_id)
+    p.audit(db, "user.unlocked", resource_type="user", resource_id=user_id, details={"email": user.email})
+    return {"unlocked": True}
+
+
+@router.get("/licences/seats")
+def licence_seats(p: Principal = Depends(require("user:read")), db: Session = Depends(get_db)) -> list[dict]:
+    from app.services import user_admin_service
+
+    return user_admin_service.seats(db, p.tenant_id)
+
+
+@router.put("/users/{user_id}/licences")
+def put_user_licences(user_id: uuid.UUID, body: LicencesIn, p: Principal = Depends(require("user:update")),
+                      db: Session = Depends(get_db)) -> dict:
+    from app.services import user_admin_service
+
+    mods = user_admin_service.set_licences(db, p.tenant_id, user_id, body.modules, p.user.id)
+    p.audit(db, "user.licences_changed", resource_type="user", resource_id=user_id, details={"modules": mods})
+    return {"licences": mods}
+
+
+# ------------------------------------------------------------------ Excel import (background, live progress)
+def _grantable(db: Session, p: Principal) -> tuple[list, set[str]]:
+    from sqlalchemy import select
+
+    from app.models import Role
+
+    roles = list(db.scalars(select(Role).where(Role.tenant_id == p.tenant_id).order_by(Role.name)))
+    ok = {r.code for r in roles if not ({rp.permission_code for rp in r.permissions} - p.permissions)}
+    return roles, ok
+
+
+@router.get("/users/import/template")
+def import_template(p: Principal = Depends(require("user:create")), db: Session = Depends(get_db)) -> Response:
+    from app.services import user_import_service
+
+    roles, ok = _grantable(db, p)
+    data = user_import_service.template_xlsx([r for r in roles if r.code in ok])
+    return Response(data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": 'attachment; filename="modele-import-utilisateurs.xlsx"'})
+
+
+@router.post("/users/import", status_code=202)
+async def import_users(background: BackgroundTasks, file: UploadFile = File(...), send_invitations: bool = Form(True),
+                       p: Principal = Depends(require("user:create")), db: Session = Depends(get_db)) -> dict:
+    from app.models import UserImportJob
+    from app.services import user_import_service
+
+    data = await file.read(5 * 1024 * 1024 + 1)
+    if len(data) > 5 * 1024 * 1024:
+        from app.core.errors import ValidationFailed
+
+        raise ValidationFailed("The file must be 5 MB or less", code="file_too_large")
+    roles, ok = _grantable(db, p)
+    rows = user_import_service.parse(file.filename or "import.xlsx", data, roles, ok)
+    user_import_service.plan(db, p.tenant_id, rows, {r.code: r.name for r in roles}, p.user.id)
+    job = UserImportJob(tenant_id=p.tenant_id, file_name=(file.filename or "import.xlsx")[:255], status="pending_review",
+                        send_invitations=send_invitations, total=len(rows), rows=rows, results=[], created_by=p.user.id)
+    db.add(job)
+    db.flush()
+    p.audit(db, "user.import_analysed", resource_type="user_import", resource_id=job.id,
+            details={"file": job.file_name, "rows": len(rows)})
+    return user_import_service.view(job, with_rows=True)
+
+
+def _job(db: Session, p: Principal, job_id: uuid.UUID):  # type: ignore[no-untyped-def]
+    from app.core.errors import NotFound
+    from app.models import UserImportJob
+
+    job = db.get(UserImportJob, job_id)
+    if job is None or job.tenant_id != p.tenant_id:
+        raise NotFound("Import not found")
+    return job
+
+
+@router.post("/users/import/jobs/{job_id}/confirm", status_code=202)
+def confirm_import(job_id: uuid.UUID, background: BackgroundTasks, p: Principal = Depends(require("user:create")),
+                   db: Session = Depends(get_db)) -> dict:
+    """The administrator reviewed the planned actions: run them in the background."""
+    from app.core.errors import Conflict
+    from app.services import user_import_service
+
+    job = _job(db, p, job_id)
+    if job.status != "pending_review":
+        raise Conflict("This import is no longer waiting for confirmation", code="import_not_pending")
+    job.status = "queued"
+    p.audit(db, "user.import_started", resource_type="user_import", resource_id=job.id,
+            details={"file": job.file_name, "rows": job.total})
+    db.commit()  # the background task reads the job from its own session
+    background.add_task(user_import_service.run, job.id, p.tenant_id, p.user.full_name)
+    return user_import_service.view(job)
+
+
+@router.post("/users/import/jobs/{job_id}/cancel")
+def cancel_import(job_id: uuid.UUID, p: Principal = Depends(require("user:create")), db: Session = Depends(get_db)) -> dict:
+    from app.core.errors import Conflict
+    from app.services import user_import_service
+
+    job = _job(db, p, job_id)
+    if job.status != "pending_review":
+        raise Conflict("Only an import waiting for confirmation can be cancelled", code="import_not_pending")
+    job.status = "cancelled"
+    p.audit(db, "user.import_cancelled", resource_type="user_import", resource_id=job.id)
+    return user_import_service.view(job, with_rows=True)
+
+
+@router.get("/users/import/jobs")
+def import_jobs(p: Principal = Depends(require("user:create")), db: Session = Depends(get_db)) -> list[dict]:
+    from sqlalchemy import select
+
+    from app.models import UserImportJob
+    from app.services import user_import_service
+
+    jobs = db.scalars(select(UserImportJob).where(UserImportJob.tenant_id == p.tenant_id)
+                      .order_by(UserImportJob.created_at.desc()).limit(10)).all()
+    return [user_import_service.view(j, with_results=False) for j in jobs]
+
+
+@router.get("/users/import/jobs/{job_id}")
+def import_job(job_id: uuid.UUID, p: Principal = Depends(require("user:create")), db: Session = Depends(get_db)) -> dict:
+    from app.services import user_import_service
+
+    job = _job(db, p, job_id)
+    return user_import_service.view(job, with_rows=job.status in ("pending_review", "cancelled"))

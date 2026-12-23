@@ -82,6 +82,12 @@ def require_module(module: str) -> Callable[..., None]:
 
     def _dep(p: Principal = Depends(get_principal), db: Session = Depends(get_db)) -> None:
         check_module(db, p.tenant_id, module)
+        from app.services import user_admin_service
+
+        if p.user.platform_role is None and not user_admin_service.holds_licence(db, p.tenant_id, p.user.id, module):
+            label = MODULES.get(module, {}).get("label", module)
+            raise Forbidden(f"Vous n'avez pas de licence « {label} ». Demandez-la à votre administrateur.",
+                            code="module_licence_required", details={"module": module})
 
     return _dep
 

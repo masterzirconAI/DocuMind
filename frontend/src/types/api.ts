@@ -230,6 +230,9 @@ export interface Member {
   job_title: string | null;
   roles: { id: UUID; code: string; name: string }[];
   joined_at: string;
+  locked_until?: string | null;
+  active_sessions?: number;
+  licences?: string[];
 }
 
 export interface AuditEntry {

@@ -1,10 +1,12 @@
 import { TypeScopePicker } from "@/pages/GroupsPage";
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Globe2, KeyRound, KeySquare, Users, Mail, MoreHorizontal, Pencil, Plus, ShieldCheck, UserMinus, UserX, UserCheck } from "lucide-react";
+import { BadgeCheck, FileSpreadsheet, Globe2, KeyRound, KeySquare, Lock, LockOpen, MonitorSmartphone, Users, Mail, MoreHorizontal, Pencil, Plus, ShieldCheck, UserMinus, UserX, UserCheck } from "lucide-react";
 import { UserProfileDialog } from "@/features/users/UserProfileDialog";
 import { DomainsPanel } from "@/features/domains/DomainsPanel";
 import { TenantSsoPanel } from "@/features/sso/TenantSsoPanel";
+import { ImportUsersDialog } from "@/features/users/ImportUsersDialog";
+import { LicencesDialog, SessionsDialog } from "@/features/users/MemberAccessDialogs";
 import { toast } from "sonner";
 import { api } from "@/api/client";
 import { useMembers, useRoles } from "@/hooks/queries";
@@ -40,6 +42,11 @@ function Members() {
   const [pwdFor, setPwdFor] = useState<Member | null>(null);
   const [profileFor, setProfileFor] = useState<Member | null>(null);
   const [removing, setRemoving] = useState<Member | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
+  const [sessionsFor, setSessionsFor] = useState<Member | null>(null);
+  const [licencesFor, setLicencesFor] = useState<Member | null>(null);
+  const [q, setQ] = useState("");
+  const shown = members.filter((m) => !q || `${m.user.full_name} ${m.user.email} ${m.job_title ?? ""}`.toLowerCase().includes(q.toLowerCase()));
   const [form, setForm] = useState({ email: "", full_name: "", password: "", department: "", job_title: "", roles: ["standard_user"] });
   const [inviteLink, setInviteLink] = useState<string | null>(null);
   const [pwd, setPwd] = useState("");
@@ -66,11 +73,17 @@ function Members() {
   return (
     <Card>
       <div className="flex items-center justify-between border-b px-5 py-3">
-        <span className="text-sm text-muted-foreground">{members.length} membre(s)</span>
+        <div className="flex items-center gap-3">
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher un membre…" className="h-9 w-56" aria-label="Rechercher un membre" />
+          <span className="hidden text-sm text-muted-foreground sm:inline">{members.length} membre(s)</span>
+        </div>
         {can("user:create") && (
-          <Button size="sm" onClick={() => { setForm({ email: "", full_name: "", password: "", department: "", job_title: "", roles: ["standard_user"] }); setInviteOpen(true); }}>
-            <Plus /> Ajouter un utilisateur
-          </Button>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => setImportOpen(true)} data-testid="import-users"><FileSpreadsheet /> Importer depuis Excel</Button>
+            <Button size="sm" onClick={() => { setForm({ email: "", full_name: "", password: "", department: "", job_title: "", roles: ["standard_user"] }); setInviteOpen(true); }}>
+              <Plus /> Ajouter un utilisateur
+            </Button>
+          </div>
         )}
       </div>
       <div className="overflow-x-auto">
@@ -86,7 +99,7 @@ function Members() {
             </tr>
           </thead>
           <tbody className="divide-y">
-            {members.map((m) => (
+            {shown.map((m) => (
               <tr key={m.user.id}>
                 <td className="px-5 py-3">
                   <div className="flex items-center gap-3">
@@ -100,9 +113,14 @@ function Members() {
                 <td className="px-4 py-3"><div className="flex flex-wrap gap-1">{m.roles.map((r) => <Badge key={r.id} tone="blue">{r.name}</Badge>)}</div></td>
                 <td className="hidden px-4 py-3 text-muted-foreground md:table-cell">{m.department ?? "—"}</td>
                 <td className="px-4 py-3">
-                  <Badge tone={m.status === "active" ? "green" : m.status === "invited" ? "amber" : "neutral"}>
-                    {m.status === "active" ? "Actif" : m.status === "invited" ? "Invité" : "Désactivé"}
-                  </Badge>
+                  <div className="flex flex-wrap items-center gap-1">
+                    <Badge tone={m.status === "active" ? "green" : m.status === "invited" ? "amber" : "neutral"}>
+                      {m.status === "active" ? "Actif" : m.status === "invited" ? "Invité" : "Désactivé"}
+                    </Badge>
+                    {m.locked_until && <Badge tone="red" ><Lock className="size-3" /> Bloqué</Badge>}
+                    {!!m.active_sessions && <Badge tone="outline" title="Sessions ouvertes">{m.active_sessions} session(s)</Badge>}
+                    {(m.licences ?? []).length > 0 && <Badge tone="blue" title={(m.licences ?? []).join(", ")}>{(m.licences ?? []).length} licence(s)</Badge>}
+                  </div>
                 </td>
                 <td className="hidden px-4 py-3 text-muted-foreground lg:table-cell">{formatDateTime(m.user.last_login_at)}</td>
                 <td className="px-2 py-3">
@@ -118,6 +136,11 @@ function Members() {
                           <DropdownItem onSelect={() => { setEditing(m); setForm({ ...form, roles: m.roles.map((r) => r.code) }); }}>
                             <ShieldCheck /> Modifier les rôles
                           </DropdownItem>
+                        )}
+                        {can("user:update") && <DropdownItem onSelect={() => setLicencesFor(m)}><BadgeCheck /> Licences</DropdownItem>}
+                        {can("user:update") && <DropdownItem onSelect={() => setSessionsFor(m)}><MonitorSmartphone /> Sessions ({m.active_sessions ?? 0})</DropdownItem>}
+                        {can("user:update") && m.locked_until && (
+                          <DropdownItem onSelect={() => run(() => api(`/users/${m.user.id}/unlock`, { method: "POST" }), "Compte débloqué")}><LockOpen /> Débloquer le compte</DropdownItem>
                         )}
                         {can("user:administer") && (
                           <DropdownItem onSelect={() => { setPwd(""); setPwdFor(m); }}><KeyRound /> Définir le mot de passe</DropdownItem>
@@ -147,6 +170,9 @@ function Members() {
         </table>
       </div>
 
+      <ImportUsersDialog open={importOpen} onOpenChange={setImportOpen} />
+      {sessionsFor && <SessionsDialog member={sessionsFor} onClose={() => setSessionsFor(null)} />}
+      {licencesFor && <LicencesDialog member={licencesFor} onClose={() => setLicencesFor(null)} />}
       <Dialog open={inviteOpen} onOpenChange={setInviteOpen} title="Ajouter un utilisateur"
               description="Laissez le mot de passe vide pour envoyer une invitation : la personne choisit elle-même son mot de passe via un lien (par e-mail si configuré, sinon un lien à lui transmettre)."
               footer={<><Button variant="outline" onClick={() => setInviteOpen(false)}>Annuler</Button>
