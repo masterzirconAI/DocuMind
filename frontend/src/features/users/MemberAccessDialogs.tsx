@@ -7,6 +7,7 @@ import { Badge, Button } from "@/components/ui/primitives";
 import { Dialog } from "@/components/ui/overlay";
 import type { Member } from "@/types/api";
 import { cn, formatDateTime } from "@/utils/format";
+import { ModuleIcon } from "@/components/ui/moduleIcons";
 
 type SessionRow = { id: string; created_at: string; expires_at: string; ip_address: string | null; user_agent: string | null };
 type Seat = { module: string; label: string; purchased: number; assigned: number };
@@ -95,6 +96,7 @@ export function LicencesDialog({ member, onClose }: { member: Member; onClose: (
                 <label className={cn("flex cursor-pointer items-center gap-3 rounded-xl border p-3 transition", on ? "border-primary/40 bg-primary/[0.04]" : "hover:bg-muted/40", disabled && "cursor-not-allowed opacity-60")}>
                   <input type="checkbox" checked={on} disabled={disabled} className="size-4 accent-[hsl(var(--primary))]"
                          onChange={() => setChosen(on ? chosen.filter((m) => m !== s.module) : [...chosen, s.module])} />
+                  <ModuleIcon code={s.module} />
                   <span className="min-w-0 flex-1 text-sm font-medium">{s.label}</span>
                   <Badge tone={free > 0 ? "green" : "amber"}>{Math.max(free, 0)} / {s.purchased} disponible(s)</Badge>
                 </label>

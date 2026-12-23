@@ -22,6 +22,9 @@ function StatusBadge({ status }: { status: string }) {
   return <Badge tone={s.tone}><span className="size-1.5 rounded-full bg-current" />{s.label}</Badge>;
 }
 import { Dialog } from "@/components/ui/overlay";
+import { ModuleChip } from "@/components/ui/moduleIcons";
+
+const MODULE_NAMES: Record<string, string> = { ged: "GED", ocr: "OCR", search: "Recherche", sharing: "Partage", workflows: "Workflows", signature: "Signature", ai: "IA", lina: "Lina", victor: "Victor", connectors: "Connecteurs", api: "API", webhooks: "Webhooks", projects: "Projets", reporting: "Reporting", sso: "SSO", support: "Support" };
 
 export default function PlatformPage() {
   const caps = useSessionStore((s) => s.session?.platform_capabilities ?? []);
@@ -156,7 +159,7 @@ export default function PlatformPage() {
                 </div>
                 <div>
                   <div className="mb-2 text-[13px] font-medium">Modules activés</div>
-                  <div className="flex flex-wrap gap-1.5">{detail.data.modules?.map((x) => <Badge key={x} tone="blue">{x}</Badge>)}</div>
+                  <div className="flex flex-wrap gap-1.5">{detail.data.modules?.map((x) => <ModuleChip key={x} code={x} label={MODULE_NAMES[x] ?? x} />)}</div>
                 </div>
                 <div className="grid gap-2 pt-1">
                   <Button onClick={() => setManaging(true)}><Settings2 /> Gérer l'organisation</Button>

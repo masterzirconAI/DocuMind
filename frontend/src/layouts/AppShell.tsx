@@ -49,6 +49,7 @@ import {
 import { toast } from "sonner";
 import { exitSupervision } from "@/lib/supervision";
 import { TrialBanner } from "@/features/demo/TrialBanner";
+import { VictorDock } from "@/features/victor/VictorDock";
 import { api } from "@/api/client";
 import { useCan, useSessionStore, useUiStore } from "@/stores/session";
 import type { Session } from "@/types/api";
@@ -334,6 +335,7 @@ export function AppShell() {
             <Outlet />
           </div>
         </main>
+        {session.tenant && !session.supervision && can("ai_assistant:read") && hasModule("victor") && <VictorDock />}
         {session.user.must_change_password && <ForcePasswordDialog />}
       </div>
     </div>

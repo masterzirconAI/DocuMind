@@ -13,6 +13,7 @@ import { act } from "@/lib/act";
 import { formatBytes, formatDate, timeAgo } from "@/utils/format";
 import { Badge, Button, Input, Select, Switch, Tabs } from "@/components/ui/primitives";
 import { Dialog } from "@/components/ui/overlay";
+import { ModuleIcon } from "@/components/ui/moduleIcons";
 
 type Catalogue = { modules: Record<string, { label: string; group?: string; parent?: string }>; metrics: Record<string, string> };
 type LicenceView = { plan: { code: string; name: string } | null; metrics: { metric: string; label: string; included: number; limit: number; extra: number; used: number | null }[];
@@ -164,8 +165,9 @@ export function TenantManager({ tenant, canAdmin, onClose }: { tenant: { id: str
       {tab === "modules" && mods.data && cat && (
         <div className="grid gap-2 sm:grid-cols-2">
           {Object.entries(cat.modules).map(([code, m]) => (
-            <label key={code} className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm">
-              <span><span className="font-medium">{m.label}</span>{m.group && <span className="ml-1.5 text-xs text-muted-foreground">{m.group}</span>}
+            <label key={code} className="flex items-center gap-3 rounded-xl border bg-card px-3 py-2.5 text-sm transition hover:border-primary/30">
+              <ModuleIcon code={code} />
+              <span className="min-w-0 flex-1"><span className="font-medium">{m.label}</span>{m.group && <span className="ml-1.5 text-xs text-muted-foreground">{m.group}</span>}
                 {m.parent && <span className="block text-[11px] text-muted-foreground">nécessite {cat.modules[m.parent]?.label}</span>}</span>
               <Switch checked={!!mods.data[code]} disabled={!canAdmin} onChange={(v) => toggleModule(code, v)} label={m.label} />
             </label>))}

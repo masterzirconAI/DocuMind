@@ -9,6 +9,7 @@ import { Badge, Button, Card, CardHeader, Field, Input, PageHeader, Select, Swit
 import { InvoiceList, type InvoiceT } from "@/features/billing/InvoiceList";
 import { Dialog } from "@/components/ui/overlay";
 import { BillingTable, REQ_STATUS, type BillingT, type LicenceRequestT } from "@/pages/LicencesPage";
+import { ModuleIcon } from "@/components/ui/moduleIcons";
 
 type Price = { module: string; label: string; billing_mode: "per_user" | "per_tenant"; unit_price_cents: number; currency: string; is_active: boolean; configured: boolean; description: string | null };
 type Tenant = { id: string; name: string };
@@ -52,6 +53,7 @@ export default function PilotCommercePage() {
       {tab === "requests" && (
         <Card><ul className="divide-y">{requests.map((r) => (
           <li key={r.id} className="flex flex-wrap items-center gap-3 px-5 py-3 text-sm">
+            <ModuleIcon code={r.module} />
             <div className="min-w-0 flex-1"><div className="font-medium">{r.tenant} — {r.module_label}{r.billing_mode === "per_user" ? ` × ${r.quantity}` : ""}</div>
               <div className="text-xs text-muted-foreground">{r.requested_by_name} · validé par {r.admin_decided_by_name ?? "—"} · {timeAgo(r.created_at)} · {euros(r.annual_amount_cents, r.currency)} / an</div></div>
             <Badge tone={REQ_STATUS[r.status]?.tone}>{REQ_STATUS[r.status]?.label ?? r.status}</Badge>

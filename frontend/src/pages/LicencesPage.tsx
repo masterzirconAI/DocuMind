@@ -8,6 +8,7 @@ import { formatDate, timeAgo } from "@/utils/format";
 import { Badge, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader, Select, Textarea } from "@/components/ui/primitives";
 import { Dialog } from "@/components/ui/overlay";
 import { InvoiceList, type InvoiceT } from "@/features/billing/InvoiceList";
+import { ModuleIcon } from "@/components/ui/moduleIcons";
 
 export interface LicenceRequestT {
   id: string; tenant: string | null; tenant_id: string; module: string; module_label: string; quantity: number; billing_mode: string;
@@ -88,6 +89,7 @@ export default function LicencesPage() {
         {requests.length === 0 ? <EmptyState icon={BadgeEuro} title="Aucune demande" /> : (
           <ul className="divide-y">{requests.map((r) => (
             <li key={r.id} className="flex flex-wrap items-center gap-3 px-5 py-3 text-sm">
+              <ModuleIcon code={r.module} />
               <div className="min-w-0 flex-1">
                 <div className="font-medium">{r.module_label} {r.billing_mode === "per_user" && `× ${r.quantity}`}</div>
                 <div className="text-xs text-muted-foreground">{r.requested_by_name} · {timeAgo(r.created_at)} · {euros(r.annual_amount_cents, r.currency)} / an

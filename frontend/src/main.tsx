@@ -27,7 +27,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
-      <Toaster richColors position="bottom-right" closeButton />
+      <Toaster richColors position="top-right" offset={72} closeButton />
     </QueryClientProvider>
   </React.StrictMode>,
 );

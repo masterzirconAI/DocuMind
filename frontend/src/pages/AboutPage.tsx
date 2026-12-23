@@ -9,6 +9,7 @@ import { Logo } from "@/components/Logo";
 import { TreeVisual } from "@/features/auth/TreeVisual";
 import { ZirconShieldStamp } from "@/features/auth/ZirconShieldStamp";
 import { formatBytes } from "@/utils/format";
+import { ModuleIcon } from "@/components/ui/moduleIcons";
 
 type Offers = {
   plans: { code: string; name: string; description: string | null; max_users: number; max_storage_bytes: number; monthly_ai_credits: number;
@@ -205,7 +206,7 @@ export default function AboutPage() {
                 })}
               </dl>
               <ul className="mt-5 flex-1 space-y-1.5 text-sm text-slate-700">
-                {p.modules.slice(0, 8).map((m) => <li key={m.code} className="flex gap-2"><Check className="mt-0.5 size-4 shrink-0 text-indigo-600" />{m.label}</li>)}
+                {p.modules.slice(0, 8).map((m) => <li key={m.code} className="flex items-start gap-2"><ModuleIcon code={m.code} size="sm" className="mt-px" />{m.label}</li>)}
                 {p.modules.length > 8 && <li className="pl-6 text-slate-500">+ {p.modules.length - 8} autres modules</li>}
               </ul>
               <Link to="/login?start=demo" className={`mt-6 inline-flex items-center justify-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold ${i === 1 ? "bg-indigo-600 text-white hover:bg-indigo-700" : "border border-slate-300 hover:bg-slate-50"}`}>
