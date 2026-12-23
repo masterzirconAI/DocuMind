@@ -98,7 +98,8 @@ Dépôt : https://github.com/masterzirconAI/DocuMind (branches `main`, `dev`) �
 - **SSO par organisation** (migration 0039, `tenant_identity_providers`) : Google / Microsoft propre au tenant, réglé par l'admin (Utilisateurs → Connexion SSO) ou le Pilote (Gérer → SSO), obligatoire en option (admins et équipe plateforme exemptés), détecté depuis l'e-mail sur la page de connexion.
 - **E-mails aux couleurs de l'organisation** : nom d'expéditeur, adresse de réponse, logo (Administration → E-mails & logo, ou Pilote → Gérer → E-mails) ; tous les e-mails en texte + HTML avec QR code Doctasens AI vers https://doctasensAI.zirconai.fr/About.
 - **Page publique `/about`** (sans connexion) : fonctionnement dans un tenant, GED intelligente, options par organisation, sécurité, offres réelles (`GET /public/offers`).
-- **À faire sur Supabase** : migrations 0035 à 0039 pas encore appliquées (en attente d'accord).
+- **Gestion des utilisateurs par l'admin** (migration 0040) : import Excel en deux temps (modèle avec liste des rôles, analyse : à créer / à mettre à jour / inchangé / erreurs, alertes, validation, puis exécution en arrière-plan avec progression en direct et liens d'invitation) ; sessions ouvertes (fermer une ou toutes) ; verrouillage après 5 mots de passe erronés (15 min) et déblocage par l'admin ; licences de modules par utilisateur dans la limite des places achetées.
+- **À faire sur Supabase** : migrations 0035 à 0040 pas encore appliquées (en attente d'accord).
 
 ## Tests
 
