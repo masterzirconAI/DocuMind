@@ -1,7 +1,7 @@
 import { TypeScopePicker } from "@/pages/GroupsPage";
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BadgeCheck, FileSpreadsheet, Globe2, KeyRound, KeySquare, Lock, LockOpen, MonitorSmartphone, Users, Mail, MoreHorizontal, Pencil, Plus, ShieldCheck, UserMinus, UserX, UserCheck } from "lucide-react";
+import { BadgeCheck, Briefcase, Building2, FileSpreadsheet, Search, UserRound, Globe2, KeyRound, KeySquare, Lock, LockOpen, MonitorSmartphone, Users, Mail, MoreHorizontal, Pencil, Plus, ShieldCheck, UserMinus, UserX, UserCheck } from "lucide-react";
 import { UserProfileDialog } from "@/features/users/UserProfileDialog";
 import { DomainsPanel } from "@/features/domains/DomainsPanel";
 import { TenantSsoPanel } from "@/features/sso/TenantSsoPanel";
@@ -12,8 +12,8 @@ import { api } from "@/api/client";
 import { useMembers, useRoles } from "@/hooks/queries";
 import { useCan, useSessionStore } from "@/stores/session";
 import type { Member, Role } from "@/types/api";
-import { cn, formatDateTime, initials } from "@/utils/format";
-import { Badge, Button, Card, Field, Input, PageHeader, Switch, SwitchField, Tabs } from "@/components/ui/primitives";
+import { formatDateTime } from "@/utils/format";
+import { Avatar, Badge, Button, Card, ChoiceCard, Field, FormSection, Input, PageHeader, Switch, SwitchField, Tabs } from "@/components/ui/primitives";
 import { ConfirmDialog, Dialog, DropdownContent, DropdownItem, DropdownMenu, DropdownSeparator, DropdownTrigger } from "@/components/ui/overlay";
 
 export default function UsersPage() {
@@ -103,7 +103,7 @@ function Members() {
               <tr key={m.user.id}>
                 <td className="px-5 py-3">
                   <div className="flex items-center gap-3">
-                    <div className="flex size-8 items-center justify-center rounded-full bg-accent text-xs font-semibold text-accent-foreground">{initials(m.user.full_name)}</div>
+                    <Avatar name={m.user.full_name} />
                     <div>
                       <div className="font-medium">{m.user.full_name} {m.user.id === me && <span className="text-xs text-muted-foreground">(vous)</span>}</div>
                       <div className="text-xs text-muted-foreground">{m.user.email}</div>
@@ -173,22 +173,32 @@ function Members() {
       <ImportUsersDialog open={importOpen} onOpenChange={setImportOpen} />
       {sessionsFor && <SessionsDialog member={sessionsFor} onClose={() => setSessionsFor(null)} />}
       {licencesFor && <LicencesDialog member={licencesFor} onClose={() => setLicencesFor(null)} />}
-      <Dialog open={inviteOpen} onOpenChange={setInviteOpen} title="Ajouter un utilisateur"
-              description="Laissez le mot de passe vide pour envoyer une invitation : la personne choisit elle-même son mot de passe via un lien (par e-mail si configuré, sinon un lien à lui transmettre)."
+      <Dialog open={inviteOpen} onOpenChange={setInviteOpen} title="Ajouter un utilisateur" size="lg"
+              description="Sans mot de passe, la personne reçoit un lien pour choisir le sien (par e-mail si configuré, sinon un lien à lui transmettre)."
               footer={<><Button variant="outline" onClick={() => setInviteOpen(false)}>Annuler</Button>
                 <Button loading={busy} onClick={() => run(async () => {
                   const r = await api<{ invitation_status?: string; invitation_link?: string | null }>("/users", { method: "POST", body: { email: form.email, full_name: form.full_name, password: form.password || null, department: form.department || null, job_title: form.job_title || null, role_codes: form.roles } });
                   if (r.invitation_link) setInviteLink(r.invitation_link);
                   else if (r.invitation_status === "sent") toast.success("Invitation envoyée par e-mail");
                 }, "Utilisateur ajouté", () => setInviteOpen(false))}>Ajouter</Button></>}>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Nom complet"><Input value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} /></Field>
-          <Field label="E-mail"><Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
-          <Field label="Service"><Input value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })} /></Field>
-          <Field label="Fonction"><Input value={form.job_title} onChange={(e) => setForm({ ...form, job_title: e.target.value })} /></Field>
-          <div className="sm:col-span-2"><Field label="Mot de passe initial" hint="10 caractères min., majuscule, minuscule et chiffre"><Input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} autoComplete="new-password" /></Field></div>
+        <div className="space-y-6">
+          <FormSection title="Identité" description="Comment cette personne apparaîtra dans l'application." icon={UserRound}>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Nom complet" required><Input icon={UserRound} placeholder="Camille Dupont" value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} /></Field>
+              <Field label="E-mail professionnel" required><Input icon={Mail} type="email" placeholder="camille.dupont@entreprise.fr" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
+            </div>
+          </FormSection>
+          <FormSection title="Organisation" icon={Building2}>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Service" optional><Input icon={Building2} placeholder="Comptabilité" value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })} /></Field>
+              <Field label="Fonction" optional><Input icon={Briefcase} placeholder="Responsable achats" value={form.job_title} onChange={(e) => setForm({ ...form, job_title: e.target.value })} /></Field>
+            </div>
+          </FormSection>
+          <FormSection title="Accès" description="Laissez le mot de passe vide pour envoyer une invitation." icon={ShieldCheck}>
+            <Field label="Mot de passe initial" optional hint="10 caractères min., majuscule, minuscule et chiffre"><Input icon={KeyRound} type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} autoComplete="new-password" /></Field>
+            <RolePicker roles={roles} selected={form.roles} onToggle={toggleRole} />
+          </FormSection>
         </div>
-        <RolePicker roles={roles} selected={form.roles} onToggle={toggleRole} />
       </Dialog>
 
       <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)} title={`Rôles de ${editing?.user.full_name}`} size="sm"
@@ -223,19 +233,21 @@ function Members() {
 }
 
 function RolePicker({ roles, selected, onToggle }: { roles: Role[]; selected: string[]; onToggle: (c: string) => void }) {
+  const [q, setQ] = useState("");
+  const shown = roles.filter((r) => !q || `${r.name} ${r.code}`.toLowerCase().includes(q.toLowerCase()));
   return (
-    <div className="mt-5">
-      <div className="mb-2 text-sm font-medium">Rôles</div>
-      <div className="grid gap-2 sm:grid-cols-2">
-        {roles.map((r) => (
-          <label key={r.id} className={cn("flex cursor-pointer items-start gap-3 rounded-md border p-3 text-sm", selected.includes(r.code) && "border-primary bg-accent/50")}>
-            <input type="checkbox" className="mt-0.5 accent-[hsl(var(--primary))]" checked={selected.includes(r.code)} onChange={() => onToggle(r.code)} />
-            <span>
-              <span className="block font-medium">{r.name}</span>
-              <span className="text-xs text-muted-foreground">{r.description ?? `${r.permissions.length} permissions`}</span>
-            </span>
-          </label>
+    <div className="space-y-2.5">
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-sm font-medium">Rôles <span className="font-normal text-muted-foreground">· {selected.length} sélectionné{selected.length > 1 ? "s" : ""}</span></span>
+        {roles.length > 6 && <Input icon={Search} placeholder="Filtrer les rôles" value={q} onChange={(e) => setQ(e.target.value)} className="w-52" />}
+      </div>
+      <div className="grid max-h-72 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
+        {shown.map((r) => (
+          <ChoiceCard key={r.id} checked={selected.includes(r.code)} onChange={() => onToggle(r.code)} icon={ShieldCheck}
+                      title={r.name}
+                      description={r.description || (r.permissions.length ? `${r.permissions.length} permission${r.permissions.length > 1 ? "s" : ""}` : r.is_system ? "Rôle standard" : "Rôle personnalisé")} />
         ))}
+        {!shown.length && <p className="col-span-full py-4 text-center text-sm text-muted-foreground">Aucun rôle ne correspond.</p>}
       </div>
     </div>
   );

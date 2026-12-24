@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Plus, ShieldCheck, Trash2 } from "lucide-react";
+import { Pencil, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { api } from "@/api/client";
 import { act } from "@/lib/act";
 import { useDocumentTypes, useGroups, useMembers, type SecurityGroup } from "@/hooks/queries";
 import { useCan } from "@/stores/session";
-import { Badge, Button, Card, EmptyState, Field, Input, PageHeader, SwitchField, Textarea } from "@/components/ui/primitives";
+import { Avatar, Badge, Button, Card, EmptyState, Field, Input, PageHeader, SwitchField, Textarea } from "@/components/ui/primitives";
 import { Dialog } from "@/components/ui/overlay";
 
 /** Document-type access picker shared by roles and security groups (null = all types). */
@@ -55,16 +55,24 @@ export default function GroupsPage() {
       {groups.length === 0 ? <Card><EmptyState icon={ShieldCheck} title="Aucun groupe" /></Card> : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {groups.map((g) => (
-            <Card key={g.id} className="flex flex-col p-4">
-              <div className="flex items-start justify-between gap-2"><div><div className="font-semibold">{g.name}</div>
-                {g.description && <p className="text-xs text-muted-foreground">{g.description}</p>}</div>
-                {can("group:delete") && <Button size="icon" variant="ghost" onClick={() => remove(g)} aria-label="Supprimer"><Trash2 /></Button>}</div>
-              <div className="mt-3 text-xs text-muted-foreground">{g.members.length} membre(s)</div>
-              <div className="mt-1 flex flex-wrap gap-1">
+            <Card key={g.id} className="group flex flex-col p-5 transition hover:-translate-y-0.5 hover:shadow-lift">
+              <div className="flex items-start gap-3">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary/15 to-violet-500/15 text-primary"><ShieldCheck className="size-5" /></span>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-semibold">{prettyName(g.name)}</div>
+                  {g.description && <p className="line-clamp-2 text-xs text-muted-foreground">{g.description}</p>}
+                </div>
+                {can("group:delete") && <Button size="icon" variant="ghost" className="opacity-60 group-hover:opacity-100" onClick={() => remove(g)} aria-label="Supprimer"><Trash2 /></Button>}
+              </div>
+              <div className="mt-4 flex items-center gap-2">
+                <div className="flex -space-x-2">{g.members.slice(0, 4).map((m) => <Avatar key={m.id} name={m.full_name || m.email} className="size-7 text-[10px]" />)}</div>
+                <span className="text-xs text-muted-foreground">{g.members.length ? `${g.members.length} membre${g.members.length > 1 ? "s" : ""}` : "Aucun membre"}</span>
+              </div>
+              <div className="mt-3 flex flex-wrap gap-1">
                 {g.document_type_scope === null ? <Badge tone="outline">Aucun droit supplémentaire</Badge>
                   : g.document_type_scope.map((id) => <Badge key={id} tone="blue">{id === "unclassified" ? "Non classés" : types.find((t) => t.id === id)?.name ?? "…"}</Badge>)}
               </div>
-              {can("group:update") && <Button className="mt-auto self-start" size="sm" variant="outline" onClick={() => open(g)}>Modifier</Button>}
+              {can("group:update") && <Button className="mt-4 self-start" size="sm" variant="outline" onClick={() => open(g)}><Pencil /> Modifier</Button>}
             </Card>))}
         </div>)}
       <Dialog open={!!edit} onOpenChange={(o) => !o && setEdit(null)} title={edit?.id ? `Groupe « ${edit.name} »` : "Nouveau groupe"} size="lg"
@@ -90,4 +98,11 @@ export default function GroupsPage() {
       </Dialog>
     </div>
   );
+}
+
+/** Seeded groups use technical codes ("hr_confidential"); show them as readable names. */
+function prettyName(n: string) {
+  if (!/^[a-z0-9_]+$/.test(n)) return n;
+  const t = n.replace(/_/g, " ");
+  return t.charAt(0).toUpperCase() + t.slice(1);
 }
