@@ -58,3 +58,8 @@ python -m app.cli create-tenant --name "Mon entreprise" --slug mon-entreprise \
 - Migrations 0001 → 0007 appliquées (43 tables), rôle `smartged_app` créé (login à activer par vous).
 - Isolation vérifiée en tant que `smartged_app` : le tenant A voit sa ligne, B ne voit rien de A, sans tenant aucune ligne, écriture inter-tenant bloquée, audit immuable.
 - Advisors sécurité : aucun problème. Advisors performance : seuls des avis « index pas encore utilisé » (base vide).
+
+## Mise à jour du 24/12/2026
+
+- Révisions 0035 → 0041 appliquées (`migrations/20261224000100_smartged_demo_sso_users_announcements.sql`) : démo 3 jours, domaines autorisés, SSO Google/Microsoft (plateforme et par organisation), stockage par organisation, gestion des utilisateurs (verrouillage, licences, imports), annonces.
+- 96 tables dans `smartged`, RLS forcée sur les tables d'organisation, droits accordés à `smartged_app`, advisors sécurité : aucun problème.
