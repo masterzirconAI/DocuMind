@@ -1,13 +1,28 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Monitor, Moon, Sun } from "lucide-react";
+import { CheckCircle2, CircleAlert, Globe, KeyRound, Lock, Monitor, Moon, Palette, Server, ShieldCheck, Sun } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/api/client";
 import { useSessionStore, useUiStore } from "@/stores/session";
 import { cn } from "@/utils/format";
-import { Badge, Button, Card, CardHeader, Field, Input, PageHeader } from "@/components/ui/primitives";
+import { Avatar, Badge, Button, Card, CardHeader, Field, Input, PageHeader } from "@/components/ui/primitives";
 import { t } from "@/i18n";
 import { LanguageSwitch } from "@/features/LanguageSwitch";
+
+const CAPABILITY_LABELS: Record<string, string> = {
+  ocr: "OCR", antivirus: "Antivirus", storage: "Stockage", ai: "Intelligence artificielle", email: "E-mail (SMTP)",
+  embeddings: "Recherche sémantique", redis: "File de traitement (Redis)", environnement: "Environnement", certification: "Certification",
+};
+
+/** Simple, explainable strength estimate matching the server rules (10+ chars, upper, lower, digit). */
+function strength(p: string): { score: number; label: string; color: string } {
+  const rules = [p.length >= 10, /[A-Z]/.test(p), /[a-z]/.test(p), /\d/.test(p), p.length >= 14 || /[^A-Za-z0-9]/.test(p)];
+  const score = rules.filter(Boolean).length;
+  if (!p) return { score: 0, label: "", color: "bg-muted" };
+  if (score <= 2) return { score, label: "Faible", color: "bg-rose-500" };
+  if (score <= 4) return { score, label: rules.slice(0, 4).every(Boolean) ? "Correct" : "Insuffisant", color: rules.slice(0, 4).every(Boolean) ? "bg-amber-500" : "bg-rose-500" };
+  return { score, label: "Solide", color: "bg-emerald-500" };
+}
 
 export default function SettingsPage() {
   const session = useSessionStore((s) => s.session)!;
@@ -15,6 +30,7 @@ export default function SettingsPage() {
   const [pwd, setPwd] = useState({ current_password: "", new_password: "" });
   const [busy, setBusy] = useState(false);
   const health = useQuery({ queryKey: ["health"], queryFn: () => api<{ capabilities: Record<string, string>; redis: string; environment: string }>("/health/ready") });
+  const s = strength(pwd.new_password);
 
   const changePassword = async () => {
     setBusy(true);
@@ -29,43 +45,85 @@ export default function SettingsPage() {
     }
   };
 
+  const caps = health.data ? Object.entries({ ...health.data.capabilities, redis: health.data.redis, environnement: health.data.environment }) : [];
+
   return (
     <>
-      <PageHeader title={t("Paramètres")} />
-      <div className="grid max-w-4xl gap-6">
+      <PageHeader title={t("Paramètres")} description={t("Votre compte, l'apparence de l'application et l'état des services.")} />
+      <div className="grid max-w-5xl gap-6 lg:grid-cols-[1fr_1fr]">
+        <Card className="overflow-hidden lg:col-span-2">
+          <div className="relative flex flex-wrap items-center gap-4 bg-gradient-to-r from-primary/10 via-violet-500/10 to-transparent p-6">
+            <Avatar name={session.user.full_name} className="size-16 text-lg ring-4" />
+            <div className="min-w-0 flex-1">
+              <div className="text-lg font-semibold">{session.user.full_name}</div>
+              <div className="truncate text-sm text-muted-foreground">{session.user.email}</div>
+            </div>
+            {session.tenant && <Badge tone="blue">{session.tenant.name}</Badge>}
+          </div>
+        </Card>
+
         <Card>
-          <CardHeader title={t("Apparence")} />
-          <div className="flex gap-3 p-5">
+          <CardHeader icon={Palette} title={t("Apparence")} description={t("Choisissez le thème qui vous convient.")} />
+          <div className="grid grid-cols-3 gap-3 px-5 pb-5">
             {([["light", Sun, t("Clair")], ["dark", Moon, t("Sombre")], ["system", Monitor, t("Système")]] as const).map(([v, Icon, label]) => (
-              <button key={v} onClick={() => setTheme(v)}
-                      className={cn("flex w-28 flex-col items-center gap-2 rounded-lg border p-4 text-sm", theme === v ? "border-primary bg-accent" : "hover:bg-muted")}>
-                <Icon className="size-5" /> {label}
+              <button key={v} type="button" onClick={() => setTheme(v)} aria-pressed={theme === v}
+                      className={cn("group overflow-hidden rounded-xl border text-sm font-medium transition",
+                                    theme === v ? "border-primary ring-4 ring-primary/10" : "border-border hover:border-primary/40")}>
+                <div className={cn("flex h-16 items-end gap-1 p-2", v === "dark" ? "bg-slate-900" : v === "light" ? "bg-slate-50" : "bg-gradient-to-r from-slate-50 to-slate-900")} aria-hidden="true">
+                  <span className={cn("h-full w-1/4 rounded", v === "dark" ? "bg-slate-700" : "bg-white shadow-sm")} />
+                  <span className="flex h-full flex-1 flex-col gap-1">
+                    <span className="h-2 w-3/4 rounded bg-primary/70" />
+                    <span className={cn("flex-1 rounded", v === "dark" ? "bg-slate-800" : "bg-white shadow-sm")} />
+                  </span>
+                </div>
+                <div className={cn("flex items-center justify-center gap-1.5 py-2", theme === v && "text-primary")}><Icon className="size-4" /> {label}</div>
               </button>
             ))}
           </div>
-          <div className="flex items-center gap-3 border-t px-5 py-4 text-sm">
-            <span>{t("Langue de l'interface")}</span>
+          <div className="flex items-center justify-between gap-3 border-t border-border/70 px-5 py-4 text-sm">
+            <span className="inline-flex items-center gap-2 font-medium"><Globe className="size-4 text-muted-foreground" /> {t("Langue de l'interface")}</span>
             <LanguageSwitch />
           </div>
         </Card>
+
         <Card>
-          <CardHeader title={t("Mon compte")} description={`${session.user.full_name} · ${session.user.email}`} />
-          <div className="grid gap-4 p-5 sm:grid-cols-2">
-            <Field label={t("Mot de passe actuel")}><Input type="password" autoComplete="current-password" value={pwd.current_password} onChange={(e) => setPwd({ ...pwd, current_password: e.target.value })} /></Field>
-            <Field label={t("Nouveau mot de passe")} hint={t("10 caractères min., majuscule, minuscule et chiffre")}><Input type="password" autoComplete="new-password" value={pwd.new_password} onChange={(e) => setPwd({ ...pwd, new_password: e.target.value })} /></Field>
-            <div><Button onClick={changePassword} loading={busy} disabled={!pwd.current_password || !pwd.new_password}>{t("Changer le mot de passe")}</Button></div>
-          </div>
-        </Card>
-        <Card>
-          <CardHeader title={t("État des services")} description={t("Capacités réellement configurées sur cet environnement")} />
-          <dl className="grid gap-3 p-5 text-sm sm:grid-cols-2">
-            {health.data && Object.entries({ ...health.data.capabilities, redis: health.data.redis, environnement: health.data.environment }).map(([k, v]) => (
-              <div key={k} className="flex items-center justify-between rounded-md border px-3 py-2">
-                <dt className="capitalize text-muted-foreground">{k}</dt>
-                <dd><Badge tone={v === "not_configured" || v === "unavailable" ? "amber" : "green"}>{v === "not_configured" ? "non configuré" : v}</Badge></dd>
+          <CardHeader icon={ShieldCheck} title={t("Mot de passe")} description={t("10 caractères min., majuscule, minuscule et chiffre")} />
+          <form className="space-y-4 px-5 pb-5" onSubmit={(e) => { e.preventDefault(); void changePassword(); }}>
+            <Field label={t("Mot de passe actuel")} required><Input icon={Lock} type="password" autoComplete="current-password" value={pwd.current_password} onChange={(e) => setPwd({ ...pwd, current_password: e.target.value })} /></Field>
+            <Field label={t("Nouveau mot de passe")} required>
+              <Input icon={KeyRound} type="password" autoComplete="new-password" value={pwd.new_password} onChange={(e) => setPwd({ ...pwd, new_password: e.target.value })} />
+            </Field>
+            {pwd.new_password && (
+              <div className="space-y-1" aria-live="polite">
+                <div className="flex gap-1">{[0, 1, 2, 3, 4].map((i) => <span key={i} className={cn("h-1.5 flex-1 rounded-full transition", i < s.score ? s.color : "bg-muted")} />)}</div>
+                <div className="text-xs text-muted-foreground">Robustesse : <span className="font-medium text-foreground">{s.label}</span></div>
               </div>
-            ))}
-          </dl>
+            )}
+            <Button type="submit" loading={busy} disabled={!pwd.current_password || !pwd.new_password}>{t("Changer le mot de passe")}</Button>
+          </form>
+        </Card>
+
+        <Card className="lg:col-span-2">
+          <CardHeader icon={Server} title={t("État des services")} description={t("Capacités réellement configurées sur cet environnement")} />
+          <div className="grid gap-3 px-5 pb-5 sm:grid-cols-2 lg:grid-cols-3">
+            {health.isLoading && <div className="text-sm text-muted-foreground">Chargement…</div>}
+            {caps.map(([k, v]) => {
+              const off = v === "not_configured" || v === "unavailable";
+              const info = k === "environnement";
+              return (
+                <div key={k} className="flex items-center gap-3 rounded-xl border border-border/80 bg-card px-3.5 py-3">
+                  <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg",
+                                      info ? "bg-blue-500/10 text-blue-600" : off ? "bg-amber-500/12 text-amber-600" : "bg-emerald-500/12 text-emerald-600")}>
+                    {info ? <Server className="size-4" /> : off ? <CircleAlert className="size-4" /> : <CheckCircle2 className="size-4" />}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-medium">{CAPABILITY_LABELS[k] ?? k.charAt(0).toUpperCase() + k.slice(1).replace(/_/g, " ")}</div>
+                    <div className="truncate text-xs text-muted-foreground">{v === "not_configured" ? "Non configuré" : v === "unavailable" ? "Indisponible" : v}</div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </Card>
       </div>
     </>
