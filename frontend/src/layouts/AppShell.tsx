@@ -5,6 +5,7 @@ import {
   KeySquare,
   Megaphone,
   Radar,
+  ScanText,
   Mail,
   HardDrive,
   AtSign,
@@ -259,6 +260,7 @@ export function AppShell() {
                 <NavEntry item={{ to: "/platform/infrastructure", label: t("Infrastructure & stockage"), icon: Server }} />}
               <NavEntry item={{ to: "/platform/sso", label: t("SSO Google & Microsoft"), icon: KeySquare }} />
               <NavEntry item={{ to: "/platform/email", label: t("Envoi des e-mails"), icon: AtSign }} />
+              <NavEntry item={{ to: "/platform/ocr", label: t("OCR des documents"), icon: ScanText }} />
             </div>
           )}
         </nav>

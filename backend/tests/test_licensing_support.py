@@ -97,6 +97,13 @@ def test_ocr_rights_per_tenant_and_document_type(client: TestClient, root_token:
     dtype = client.post("/api/v1/document-types", headers=auth(admin), json={
         "code": "photo", "name": "Photo", "ocr_enabled": False, "fields": []}).json()
     assert dtype["ocr_enabled"] is False
+    # default Pilot setting: every incoming document is OCR'd, whatever the type or module says
+    forced = client.post("/api/v1/documents", headers=auth(admin), data={"document_type_id": dtype["id"]},
+                         files={"file": ("f.png", png, "image/png")}).json()
+    assert client.get(f"/api/v1/documents/{forced['id']}", headers=auth(admin)).json()["ocr_status"] == "completed"
+    # the Pilot switches automatic OCR off for this tenant: per-type and per-module rights apply again
+    r = client.put(f"/api/v1/platform/ocr/tenants/{tid}", headers=root, json={"provider": "tesseract", "auto_all": False})
+    assert r.status_code == 200, r.text
     off = client.post("/api/v1/documents", headers=auth(admin), data={"document_type_id": dtype["id"]},
                       files={"file": ("p.png", png, "image/png")}).json()
     assert client.get(f"/api/v1/documents/{off['id']}", headers=auth(admin)).json()["ocr_status"] == "not_configured"

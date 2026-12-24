@@ -106,20 +106,30 @@ def step_antivirus(db: Session, doc: Document, path: Path) -> dict:
 def step_text_extraction(db: Session, doc: Document, path: Path) -> dict:
     doc.ocr_status = StepStatus.running
     db.flush()
+    from app.services import ocr_config_service
     from app.services.ai_service import get_setting
     from app.services.license_service import module_enabled
 
-    if not module_enabled(db, doc.tenant_id, "ocr"):
+    provider, ocr_cfg = ocr_config_service.provider_for(db, doc.tenant_id)
+    if ocr_cfg.get("auto_all", True):
+        allow_ocr = True  # Pilot setting: every incoming document is OCR'd automatically
+    elif not module_enabled(db, doc.tenant_id, "ocr"):
         allow_ocr = False  # the Pilot has not enabled OCR for this organisation
     elif doc.document_type is not None:
         allow_ocr = doc.document_type.ocr_enabled  # chosen by the tenant administrator per document type
     else:
         allow_ocr = bool(get_setting(db, doc.tenant_id, "ocr.untyped_documents", True))
     try:
-        extraction = extract_text(path, doc.mime_type, allow_ocr=allow_ocr)
+        extraction = extract_text(path, doc.mime_type, allow_ocr=allow_ocr, provider=provider)
     except OcrNotConfigured as exc:
         doc.ocr_status = StepStatus.not_configured
         raise StepSkip(StepStatus.not_configured, str(exc)) from exc
+    ocr_pages: dict[str, int] = {}
+    for page in extraction.pages:
+        if page.method not in ("text_layer", "text_layer_partial", "plain_text", "office_xml"):
+            ocr_pages[page.method] = ocr_pages.get(page.method, 0) + 1
+    for method, n in ocr_pages.items():
+        ocr_config_service.record_usage(db, doc.tenant_id, method, n)
     db.execute(delete(OcrPage).where(OcrPage.document_id == doc.id, OcrPage.version_number == doc.current_version))
     for page in extraction.pages:
         db.add(OcrPage(tenant_id=doc.tenant_id, document_id=doc.id, version_number=doc.current_version,

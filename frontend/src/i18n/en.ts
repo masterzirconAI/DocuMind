@@ -743,4 +743,5 @@ export const en: Record<string, string> = {
   "Accès": "Access",
   "Risques": "Risks",
   "Gestion des risques": "Risk management",
+  "OCR des documents": "Document OCR",
 };

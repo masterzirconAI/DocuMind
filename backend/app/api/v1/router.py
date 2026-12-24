@@ -22,6 +22,7 @@ from app.api.v1.routers import (
     licensing,
     lina,
     objects,
+    ocr_settings,
     pilot,
     platform,
     projects,
@@ -44,5 +45,5 @@ from app.api.v1.routers import (
 )
 
 api_router = APIRouter()
-for module in (health, auth, sso, smtp, tenant_storage, branding, public, platform, pilot, domains, users, folders, document_types, splitting, document_actions, documents, insights, views, objects, ai, lina, workflows, sharing, integrations, licensing, support, announcements, risks, victor, automation, groups, collaboration, reports, retention, signatures, services, certification, projects, agents, infrastructure):
+for module in (health, auth, sso, smtp, tenant_storage, branding, public, platform, pilot, domains, users, folders, document_types, splitting, document_actions, documents, insights, views, objects, ocr_settings, ai, lina, workflows, sharing, integrations, licensing, support, announcements, risks, victor, automation, groups, collaboration, reports, retention, signatures, services, certification, projects, agents, infrastructure):
     api_router.include_router(module.router)

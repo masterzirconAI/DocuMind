@@ -142,10 +142,10 @@ def _office_text(path: Path) -> list[PageText]:
     return [PageText(i + 1, t.strip(), "office_xml") for i, t in enumerate(texts) if t.strip()]
 
 
-def extract_text(path: Path, mime_type: str, *, allow_ocr: bool = True) -> ExtractionResult:
-    """``allow_ocr=False``: text layers only (the tenant or the document type is not entitled to OCR)."""
+def extract_text(path: Path, mime_type: str, *, allow_ocr: bool = True, provider: OcrProvider | None = None) -> ExtractionResult:
+    """``allow_ocr=False``: text layers only. ``provider``: the tenant's engine chosen by the Pilot (default: platform setting)."""
     settings = get_settings()
-    provider = get_ocr_provider() if allow_ocr else None
+    provider = (provider or get_ocr_provider()) if allow_ocr else None
     result = ExtractionResult(provider=provider.name if provider else "none")
 
     if mime_type.startswith("text/") or mime_type == "message/rfc822":

@@ -35,6 +35,7 @@ const PilotTenantAdminPage = lazy(() => import("@/pages/PilotTenantAdminPage"));
 const PilotInfrastructurePage = lazy(() => import("@/pages/PilotInfrastructurePage"));
 const PilotSsoPage = lazy(() => import("@/pages/PilotSsoPage"));
 const PilotSmtpPage = lazy(() => import("@/pages/PilotSmtpPage"));
+const PilotOcrPage = lazy(() => import("@/pages/PilotOcrPage"));
 const RetentionPage = lazy(() => import("@/pages/RetentionPage"));
 const StorageSettingsPage = lazy(() => import("@/pages/StorageSettingsPage"));
 const EmailBrandingPage = lazy(() => import("@/pages/EmailBrandingPage"));
@@ -140,6 +141,7 @@ export const router = createBrowserRouter([
           { path: "/platform/infrastructure", element: s(<RequirePlatform><PilotInfrastructurePage /></RequirePlatform>) },
           { path: "/platform/sso", element: s(<RequirePlatform><PilotSsoPage /></RequirePlatform>) },
           { path: "/platform/email", element: s(<RequirePlatform><PilotSmtpPage /></RequirePlatform>) },
+          { path: "/platform/ocr", element: s(<RequirePlatform><PilotOcrPage /></RequirePlatform>) },
           { path: "/platform/logs", element: s(<RequirePlatform><LogsPage platform /></RequirePlatform>) },
           { path: "/compare", element: s(<RequirePerm perm="document:read"><ComparePage /></RequirePerm>) },
           { path: "/admin/retention", element: s(<RequirePerm perm="tenant_settings:administer"><RetentionPage /></RequirePerm>) },
