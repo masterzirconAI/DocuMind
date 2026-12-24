@@ -261,6 +261,7 @@ export function AppShell() {
               <NavEntry item={{ to: "/platform/sso", label: t("SSO Google & Microsoft"), icon: KeySquare }} />
               <NavEntry item={{ to: "/platform/email", label: t("Envoi des e-mails"), icon: AtSign }} />
               <NavEntry item={{ to: "/platform/ocr", label: t("OCR des documents"), icon: ScanText }} />
+              <NavEntry item={{ to: "/platform/rag", label: t("Moteur RAG"), icon: BrainCircuit }} />
             </div>
           )}
         </nav>

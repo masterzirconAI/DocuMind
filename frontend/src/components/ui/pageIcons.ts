@@ -17,7 +17,7 @@ const ICONS: [string, LucideIcon][] = [
   ["/lina", Bot], ["/objects", Boxes], ["/processing", Cpu], ["/projects", FolderKanban], ["/reports", BarChart3],
   ["/requests", MessageCircleQuestion], ["/settings", Settings], ["/shares", Share2], ["/signatures", FileSignature],
   ["/support", LifeBuoy], ["/tasks", ListChecks], ["/trash", Trash2], ["/validation", ClipboardCheck], ["/victor", Sparkles],
-  ["/roadmap", Map], ["/announcements", Megaphone], ["/risks", Radar], ["/platform/ocr", ScanText], ["/admin/risks", Radar], ["/compare", LayoutDashboard],
+  ["/roadmap", Map], ["/announcements", Megaphone], ["/risks", Radar], ["/platform/ocr", ScanText], ["/platform/rag", BrainCircuit], ["/admin/risks", Radar], ["/compare", LayoutDashboard],
 ];
 
 export function usePageIcon(): LucideIcon | undefined {

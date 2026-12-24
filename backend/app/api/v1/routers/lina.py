@@ -78,8 +78,12 @@ def hybrid_search(q: str = Query(min_length=2, max_length=300), limit: int = Que
 
 @router.get("/lina/status", response_model=LinaStatus)
 def lina_status(p: Principal = Depends(require("ai_assistant:read")), db: Session = Depends(get_db)) -> LinaStatus:
+    from app.rag.config import effective as rag_effective
+
     s = knowledge_service.stats(db, p.tenant_id)
-    return LinaStatus(chat_configured=ai_service.active_provider(db, p.tenant_id) is not None,
+    rag = rag_effective(db, p.tenant_id)
+    chat = bool(rag.llm) if rag is not None else ai_service.active_provider(db, p.tenant_id) is not None
+    return LinaStatus(chat_configured=chat,
                       semantic_configured=s["embedding_model"] is not None, **s)
 
 
@@ -109,7 +113,12 @@ def delete_conversation(conversation_id: uuid.UUID, p: Principal = Depends(requi
 
 
 def _conversation(db: Session, p: Principal, body: Any) -> LinaConversation:
-    if ai_service.active_provider(db, p.tenant_id) is None:
+    from app.rag.config import effective as rag_effective
+
+    rag = rag_effective(db, p.tenant_id)
+    if rag is not None and not rag.llm:
+        raise Conflict("Le moteur RAG est activé mais aucun fournisseur de génération n'est disponible", code="ai_not_configured")
+    if rag is None and ai_service.active_provider(db, p.tenant_id) is None:
         raise Conflict("Lina needs an AI provider: configure one in Administration → Intelligence IA",
                        code="ai_not_configured")
     if body.conversation_id:
@@ -144,15 +153,25 @@ def ask_stream(body: AskIn, p: Principal = Depends(require("ai_assistant:read", 
 
     conv = _conversation(db, p, body)
     ctx = lina_service.prepare(db, p.tenant_id, p.user.id, conv, body.question)
-    prepared = None
-    if ctx["sources"]:
+    prepared: Any = None
+    if ctx["sources"] and ctx.get("rag") is not None:
+        from app.rag.orchestrator import RagStream
+
+        if not ctx["rag"].llm:
+            raise Conflict("Le moteur RAG n'a pas de fournisseur de génération disponible", code="ai_not_configured")
+        version = ai_service.resolve_prompt(db, p.tenant_id, "lina_answer_stream")
+        prepared = RagStream(ctx["rag"], ai_service.render(version.system_prompt, ctx["variables"]),
+                             ai_service.render(version.user_template, ctx["variables"]))
+        if not ctx["rag"].retrieval.get("citations", True):
+            ctx["meta"]["citations_off"] = True
+    elif ctx["sources"]:
         try:
             prepared = ai_service.prepare_stream(db, p.tenant_id, prompt_code="lina_answer_stream", variables=ctx["variables"])
         except AINotConfigured as exc:
             raise Conflict(str(exc), code="ai_not_configured") from exc
     db.commit()
     tenant_id, user_id, conv_id = p.tenant_id, p.user.id, conv.id
-    public_sources = list(ctx["sources"].values())
+    public_sources = [] if ctx["meta"].get("citations_off") else list(ctx["sources"].values())
 
     def events():  # type: ignore[no-untyped-def]
         yield sse("meta", {"conversation_id": str(conv_id), "sources": public_sources})

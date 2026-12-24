@@ -107,14 +107,31 @@ def index_document(db: Session, doc: Document, *, key: str) -> dict[str, Any]:
         OcrPage.document_id == doc.id, OcrPage.version_number == doc.current_version).order_by(OcrPage.page_number))]
     if not pages and doc.content_text:
         pages = [(1, doc.content_text)]
+    from app.rag.config import effective as rag_effective
+
+    rag = rag_effective(db, doc.tenant_id)  # None = RAG engine off → historical behaviour
+    size, overlap = (int(rag.retrieval["chunk_size"]), int(rag.retrieval["chunk_overlap"])) if rag else (CHUNK_TARGET, CHUNK_OVERLAP)
     rows = [DocumentChunk(tenant_id=doc.tenant_id, document_id=doc.id, version_number=doc.current_version,
                           chunk_index=i, page_from=a, page_to=b, text=text, char_count=len(text))
-            for i, (text, a, b) in enumerate(chunk_pages(pages))]
+            for i, (text, a, b) in enumerate(chunk_pages(pages, size, overlap))]
     db.add_all(rows)
     db.flush()
     out: dict[str, Any] = {"full_text": True, "chunks": len(rows)}
     if not rows:
         out["embeddings"] = "no_text"
+        return out
+    if rag is not None and rag.embedding is not None:
+        from app.rag.orchestrator import embed_texts
+
+        try:
+            vectors = embed_texts(db, rag, [r.text for r in rows], tenant_id=doc.tenant_id)
+            for row, vec in zip(rows, vectors, strict=True):
+                row.embedding, row.embedding_model = vec, rag.embedding_key
+            db.flush()
+            out.update(embeddings="completed", model=rag.embedding_key, dimensions=len(vectors[0]) if vectors else 0, engine="rag")
+        except AIProviderError as exc:
+            log.warning("rag_embedding_failed", extra={"document_id": str(doc.id), "error": str(exc)[:200]})
+            out.update(embeddings="failed", reason=str(exc)[:500], engine="rag")
         return out
     provider = embedding_provider(db, doc.tenant_id)
     if provider is None:
@@ -194,9 +211,14 @@ class Retrieval:
 
 
 def retrieve(db: Session, tenant_id: uuid.UUID, query: str, *, limit: int = 8, scope: dict[str, Any] | None = None,
-             user_id: uuid.UUID | None = None, key: str, candidates: int = 40) -> Retrieval:
+             user_id: uuid.UUID | None = None, key: str, candidates: int = 40, answer: bool = False) -> Retrieval:
+    from app.rag.config import effective as rag_effective
+
     visible = visible_documents(db, tenant_id, scope)
     ranked: dict[uuid.UUID, Hit] = {}
+    rag = rag_effective(db, tenant_id)  # None = RAG engine off → historical behaviour
+    if rag is not None:
+        return _retrieve_rag(db, tenant_id, query, rag, visible, limit=limit, user_id=user_id, candidates=candidates, answer=answer)
 
     tsq = keyword_query(query)
     if tsq:
@@ -248,6 +270,58 @@ def retrieve(db: Session, tenant_id: uuid.UUID, query: str, *, limit: int = 8, s
     return Retrieval(hits=hits, semantic=semantic, detail=detail)
 
 
+def _retrieve_rag(db: Session, tenant_id: uuid.UUID, query: str, rag: Any, visible: ColumnElement[bool], *, limit: int,
+                  user_id: uuid.UUID | None, candidates: int, answer: bool = False) -> Retrieval:
+    """Retrieval with the Pilot's RAG settings: hybrid or vector-only, similarity floor, optional reranking."""
+    from app.rag.orchestrator import embed_texts, rerank
+
+    r = rag.retrieval
+    ranked: dict[uuid.UUID, Hit] = {}
+    semantic, detail = "not_configured", None
+    vector_ok = False
+    if rag.embedding is not None:
+        has_vectors = db.scalar(select(func.count()).select_from(DocumentChunk).where(
+            DocumentChunk.tenant_id == tenant_id, DocumentChunk.embedding_model == rag.embedding_key))
+        if not has_vectors:
+            semantic = "no_vectors"
+        else:
+            try:
+                qv = embed_texts(db, rag, [query[:4000]], tenant_id=tenant_id, user_id=user_id)[0]
+                distance = DocumentChunk.embedding.cosine_distance(qv)
+                rows = db.execute(
+                    select(DocumentChunk, Document, distance.label("distance")).join(Document, Document.id == DocumentChunk.document_id)
+                    .where(DocumentChunk.tenant_id == tenant_id, DocumentChunk.embedding_model == rag.embedding_key,
+                           DocumentChunk.version_number == Document.current_version, func.vector_dims(DocumentChunk.embedding) == len(qv), visible)
+                    .order_by(literal_column("distance")).limit(candidates)).all()
+                rows = [x for x in rows if 1 - float(x[2]) >= float(r["min_similarity"])]
+                for i, (chunk, doc, dist) in enumerate(rows, start=1):
+                    hit = ranked.setdefault(chunk.id, Hit(chunk=chunk, document=doc))
+                    hit.semantic_rank, hit.similarity = i, round(1 - float(dist), 4)
+                    hit.score += 1 / (RRF_K + i)
+                    hit.sources.append("semantic")
+                semantic, vector_ok = "completed", True
+            except AIProviderError as exc:
+                semantic, detail = "failed", str(exc)
+    tsq = keyword_query(query)
+    if tsq and (r["hybrid"] or not vector_ok):  # vector-only mode still falls back to keywords when vectors are unavailable
+        q = func.to_tsquery("simple", tsq)
+        rank = func.ts_rank_cd(DocumentChunk.search_vector, q)
+        rows2 = db.execute(
+            select(DocumentChunk, Document, rank.label("rank")).join(Document, Document.id == DocumentChunk.document_id)
+            .where(DocumentChunk.tenant_id == tenant_id, DocumentChunk.version_number == Document.current_version,
+                   DocumentChunk.search_vector.op("@@")(q), visible)
+            .order_by(literal_column("rank").desc(), DocumentChunk.chunk_index).limit(candidates)).all()
+        for i, (chunk, doc, _r) in enumerate(rows2, start=1):
+            hit = ranked.setdefault(chunk.id, Hit(chunk=chunk, document=doc))
+            hit.keyword_rank = i
+            hit.score += 1 / (RRF_K + i)
+            hit.sources.append("keyword")
+    hits = sorted(ranked.values(), key=lambda h: h.score, reverse=True)
+    if r.get("rerank"):
+        hits = rerank(query, hits)
+    return Retrieval(hits=hits[: int(r["top_k"]) if answer else limit], semantic=semantic, detail=detail)
+
+
 def search_documents(db: Session, tenant_id: uuid.UUID, query: str, *, limit: int = 20,
                      user_id: uuid.UUID | None = None, key: str) -> tuple[list[dict[str, Any]], Retrieval]:
     """Hybrid document search: chunks fused by RRF, grouped by document (best passage kept)."""
@@ -282,6 +356,17 @@ def search_documents(db: Session, tenant_id: uuid.UUID, query: str, *, limit: in
 
 
 def stats(db: Session, tenant_id: uuid.UUID) -> dict[str, Any]:
+    from app.rag.config import effective as rag_effective
+
+    rag = rag_effective(db, tenant_id)
+    if rag is not None:
+        total = db.scalar(select(func.count()).select_from(DocumentChunk).where(DocumentChunk.tenant_id == tenant_id)) or 0
+        embedded = db.scalar(select(func.count()).select_from(DocumentChunk).where(
+            DocumentChunk.tenant_id == tenant_id, DocumentChunk.embedding_model == rag.embedding_key)) or 0 if rag.embedding else 0
+        docs = db.scalar(select(func.count(func.distinct(DocumentChunk.document_id))).where(DocumentChunk.tenant_id == tenant_id)) or 0
+        return {"chunks": total, "embedded_chunks": embedded, "indexed_documents": docs,
+                "embedding_provider": rag.embedding.provider_name if rag.embedding else None,
+                "embedding_model": rag.embedding.model if rag.embedding else None}
     provider = embedding_provider(db, tenant_id)
     total = db.scalar(select(func.count()).select_from(DocumentChunk).where(DocumentChunk.tenant_id == tenant_id)) or 0
     cond = [DocumentChunk.tenant_id == tenant_id, DocumentChunk.embedding.is_not(None)]

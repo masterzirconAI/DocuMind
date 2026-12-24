@@ -64,6 +64,7 @@ from app.models.projects import (
     ProjectTaskDependency,
     ResourceAssignment,
 )
+from app.models.rag import RagUsageLog
 from app.models.reporting import Report  # noqa: E402
 from app.models.risk import Risk, RiskReview, RiskSnapshot
 from app.models.sharing import ExternalShare, ExternalShareAccess
@@ -102,7 +103,7 @@ __all__ = [
     "Report",
     "DocumentComment",
     "EventRule", "EventRuleRun",
-    "BillingEntry", "LicenceRequest", "ModulePrice", "SupportMessage", "SupportTicket", "Announcement", "AnnouncementRecipient", "Risk", "RiskReview", "RiskSnapshot",
+    "BillingEntry", "LicenceRequest", "ModulePrice", "SupportMessage", "SupportTicket", "Announcement", "AnnouncementRecipient", "Risk", "RiskReview", "RiskSnapshot", "RagUsageLog",
     "LicenseGrant",
     "ApiKey", "Connector", "ConnectorItem", "WebhookDelivery", "WebhookEndpoint",
     "ExternalShare", "ExternalShareAccess",
