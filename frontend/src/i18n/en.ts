@@ -732,4 +732,13 @@ export const en: Record<string, string> = {
   "Votre organisation propose la connexion avec {label}.": "Your organisation offers sign-in with {label}.",
   "E-mails & logo": "E-mails & logo",
   "Découvrir la plateforme": "Discover the platform",
+  "Annonces": "Announcements",
+  "Nouvelle annonce": "New announcement",
+  "Reçues": "Received",
+  "Plus tard": "Later",
+  "J'ai compris": "Got it",
+  "Envoyer ma réponse": "Send my answer",
+  "Envoyer l'annonce": "Send announcement",
+  "Identité": "Identity",
+  "Accès": "Access",
 };

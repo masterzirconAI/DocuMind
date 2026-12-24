@@ -252,9 +252,9 @@ export function FormSection({ title, description, icon: Icon, children, classNam
 }
 
 /** Selectable card (checkbox or radio semantics) for choosing roles, options, plans… */
-export function ChoiceCard({ checked, onChange, title, description, icon: Icon, type = "checkbox", disabled, name, className }: {
+export function ChoiceCard({ checked, onChange, title, description, icon: Icon, type = "checkbox", disabled, name, className, indicator = true }: {
   checked: boolean; onChange: (checked: boolean) => void; title: React.ReactNode; description?: React.ReactNode;
-  icon?: IconType; type?: "checkbox" | "radio"; disabled?: boolean; name?: string; className?: string;
+  icon?: IconType; type?: "checkbox" | "radio"; disabled?: boolean; name?: string; className?: string; indicator?: boolean;
 }) {
   return (
     <label className={cn("group relative flex cursor-pointer items-start gap-3 rounded-xl border bg-card p-3 transition",
@@ -266,7 +266,7 @@ export function ChoiceCard({ checked, onChange, title, description, icon: Icon, 
         <span className="block text-sm font-medium leading-snug">{title}</span>
         {description && <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">{description}</span>}
       </span>
-      <span className={cn("mt-0.5 flex size-[18px] shrink-0 items-center justify-center border transition peer-focus-visible:ring-4 peer-focus-visible:ring-primary/20",
+      <span className={cn("mt-0.5 flex size-[18px] shrink-0 items-center justify-center border transition peer-focus-visible:ring-4 peer-focus-visible:ring-primary/20", !indicator && "hidden",
                           type === "radio" ? "rounded-full" : "rounded-md",
                           checked ? "border-primary bg-primary text-primary-foreground" : "border-input bg-card")} aria-hidden="true">
         {checked && (type === "radio" ? <span className="size-2 rounded-full bg-white" /> : <Check className="size-3" strokeWidth={3} />)}

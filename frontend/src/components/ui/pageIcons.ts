@@ -1,7 +1,7 @@
 import { useLocation } from "react-router-dom";
 import {
   Activity, Archive, AtSign, BadgeEuro, BarChart3, Blocks, Bot, Boxes, BrainCircuit, Building2, ClipboardCheck, Cpu, Eye,
-  FileSignature, FolderArchive, FolderKanban, FolderTree, GitBranch, HardDrive, KeySquare, LayoutDashboard, LifeBuoy, Mail, ListChecks, Map,
+  FileSignature, FolderArchive, FolderKanban, FolderTree, GitBranch, HardDrive, KeySquare, LayoutDashboard, LifeBuoy, Mail, Megaphone, ListChecks, Map,
   MessageCircleQuestion, Plug, ScrollText, Server, Settings, Shapes, Share2, ShieldCheck, Sparkles, Trash2, Users, Waypoints, Zap,
   type LucideIcon,
 } from "lucide-react";
@@ -17,7 +17,7 @@ const ICONS: [string, LucideIcon][] = [
   ["/lina", Bot], ["/objects", Boxes], ["/processing", Cpu], ["/projects", FolderKanban], ["/reports", BarChart3],
   ["/requests", MessageCircleQuestion], ["/settings", Settings], ["/shares", Share2], ["/signatures", FileSignature],
   ["/support", LifeBuoy], ["/tasks", ListChecks], ["/trash", Trash2], ["/validation", ClipboardCheck], ["/victor", Sparkles],
-  ["/roadmap", Map], ["/compare", LayoutDashboard],
+  ["/roadmap", Map], ["/announcements", Megaphone], ["/compare", LayoutDashboard],
 ];
 
 export function usePageIcon(): LucideIcon | undefined {

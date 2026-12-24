@@ -33,6 +33,8 @@ RESOURCES: dict[str, list[str]] = {
     "service": ["create", "read", "update", "delete", "manage_members"],
     # Projects: read = the projects one is a member of; administer = every project of the organisation.
     "project": ["create", "read", "update", "delete", "administer"],
+    # Announcements: every member may notify people, groups or services; administer = whole organisation + all announcements.
+    "announcement": ["administer"],
 }
 
 ALL_PERMISSIONS: list[str] = [f"{r}:{a}" for r, actions in RESOURCES.items() for a in actions]
@@ -52,7 +54,7 @@ SYSTEM_ROLES: dict[str, dict[str, object]] = {
             set(_READ)
             | {"user:read", "user:create", "user:update", "group:read", "group:update", "role:read"}
             | {"document_view:administer", "business_object:create", "business_object:update", "service:read", "service:manage_members"}
-            | {"report:create", "report:share", "report:administer", "project:create", "project:update", "project:administer"}
+            | {"report:create", "report:share", "report:administer", "project:create", "project:update", "project:administer", "announcement:administer"}
             | {f"document:{a}" for a in RESOURCES["document"]}
             | {f"folder:{a}" for a in RESOURCES["folder"]}
             | {"metadata:update", "metadata:validate"}

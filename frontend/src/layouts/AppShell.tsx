@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-do
 import { useQueryClient } from "@tanstack/react-query";
 import {
   KeySquare,
+  Megaphone,
   Mail,
   HardDrive,
   AtSign,
@@ -50,6 +51,7 @@ import { toast } from "sonner";
 import { exitSupervision } from "@/lib/supervision";
 import { TrialBanner } from "@/features/demo/TrialBanner";
 import { VictorDock } from "@/features/victor/VictorDock";
+import { AnnouncementPopup } from "@/features/announcements/AnnouncementPopup";
 import { api } from "@/api/client";
 import { useCan, useSessionStore, useUiStore } from "@/stores/session";
 import type { Session } from "@/types/api";
@@ -86,6 +88,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
       { to: "/shares", label: t("Partages externes"), icon: Share2, perm: "document:share", module: "sharing" },
       { to: "/binders", label: t("Classeurs"), icon: FolderArchive, perm: "document:read" },
       { to: "/requests", label: t("Demandes d'info"), icon: MessageCircleQuestion, perm: "document:read" },
+      { to: "/announcements", label: t("Annonces"), icon: Megaphone },
       { to: "/signatures", label: t("Signatures"), icon: FileSignature, perm: "document:read", module: "signature" },
       { to: "/trash", label: t("Corbeille"), icon: Trash2, perm: "document:delete" },
     ],
@@ -336,6 +339,7 @@ export function AppShell() {
           </div>
         </main>
         {session.tenant && !session.supervision && can("ai_assistant:read") && hasModule("victor") && <VictorDock />}
+        {session.tenant && !session.supervision && <AnnouncementPopup />}
         {session.user.must_change_password && <ForcePasswordDialog />}
       </div>
     </div>

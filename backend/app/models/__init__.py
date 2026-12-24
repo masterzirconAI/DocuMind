@@ -11,6 +11,7 @@ from app.models.ai import (
     PromptStatus,
     ProviderKind,
 )
+from app.models.announcement import Announcement, AnnouncementRecipient
 from app.models.audit import AuditLog, Notification
 from app.models.automation import EventRule, EventRuleRun
 from app.models.catalog import InstallationStatus, SocleInstallation, SocleInstallationItem
@@ -100,7 +101,7 @@ __all__ = [
     "Report",
     "DocumentComment",
     "EventRule", "EventRuleRun",
-    "BillingEntry", "LicenceRequest", "ModulePrice", "SupportMessage", "SupportTicket",
+    "BillingEntry", "LicenceRequest", "ModulePrice", "SupportMessage", "SupportTicket", "Announcement", "AnnouncementRecipient",
     "LicenseGrant",
     "ApiKey", "Connector", "ConnectorItem", "WebhookDelivery", "WebhookEndpoint",
     "ExternalShare", "ExternalShareAccess",
