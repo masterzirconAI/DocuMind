@@ -741,4 +741,6 @@ export const en: Record<string, string> = {
   "Envoyer l'annonce": "Send announcement",
   "Identité": "Identity",
   "Accès": "Access",
+  "Risques": "Risks",
+  "Gestion des risques": "Risk management",
 };

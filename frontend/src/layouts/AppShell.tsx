@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   KeySquare,
   Megaphone,
+  Radar,
   Mail,
   HardDrive,
   AtSign,
@@ -74,7 +75,7 @@ import { ForcePasswordDialog } from "@/features/ForcePasswordDialog";
 import { useFeatures } from "@/hooks/features";
 import { t } from "@/i18n";
 
-type NavItem = { to: string; label: string; icon: typeof LayoutDashboard; perm?: string; soon?: boolean; module?: string };
+type NavItem = { to: string; label: string; icon: typeof LayoutDashboard; perm?: string; soon?: boolean; module?: string; flag?: "risks" };
 
 const NAV: { section: string; items: NavItem[] }[] = [
   {
@@ -102,6 +103,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
       { to: "/lina", label: t("Assistant Lina"), icon: Bot, perm: "ai_assistant:read", module: "ai" },
       { to: "/tasks", label: t("Mes tâches"), icon: ListChecks, perm: "workflow:read", module: "workflows" },
       { to: "/reports", label: t("Reporting"), icon: BarChart3, perm: "report:read", module: "reporting" },
+      { to: "/risks", label: t("Risques"), icon: Radar, perm: "risk:read", flag: "risks" },
       { to: "/support", label: t("Support"), icon: LifeBuoy, module: "support" },
       { to: "/licences", label: t("Licences"), icon: BadgeEuro },
     ],
@@ -121,6 +123,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
       { to: "/admin/audit", label: t("Journal d'audit"), icon: ScrollText, perm: "audit:read" },
       { to: "/admin/logs", label: t("Événements & logs"), icon: Activity, perm: "audit:read" },
       { to: "/admin/retention", label: t("Conservation"), icon: Archive, perm: "tenant_settings:administer" },
+      { to: "/admin/risks", label: t("Gestion des risques"), icon: Radar, perm: "risk:administer" },
       { to: "/admin/storage", label: t("Stockage des fichiers"), icon: HardDrive, perm: "tenant_settings:administer" },
       { to: "/admin/branding", label: t("E-mails & logo"), icon: Mail, perm: "tenant_settings:administer" },
     ],
@@ -162,6 +165,9 @@ export function AppShell() {
   const can = useCan();
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const riskCfg = useQuery({ queryKey: ["risks", "config"], queryFn: () => api<{ enabled: boolean }>("/risks/config"),
+                             enabled: !!session?.tenant, staleTime: 60_000 });
+  const flags = { risks: !!riskCfg.data?.enabled };
   const isPlatform = session.platform_capabilities.includes("platform:read");
   const hasModule = useFeatures();
 
@@ -222,7 +228,7 @@ export function AppShell() {
         <nav className="scrollbar-thin flex-1 space-y-5 overflow-y-auto px-3 pb-4">
           {session.tenant &&
             NAV.map((group) => {
-              const items = group.items.filter((i) => (!i.perm || can(i.perm)) && hasModule(i.module));
+              const items = group.items.filter((i) => (!i.perm || can(i.perm)) && hasModule(i.module) && (!i.flag || flags[i.flag]));
               if (!items.length) return null;
               return (
                 <div key={group.section}>

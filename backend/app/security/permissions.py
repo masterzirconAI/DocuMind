@@ -35,6 +35,8 @@ RESOURCES: dict[str, list[str]] = {
     "project": ["create", "read", "update", "delete", "administer"],
     # Announcements: every member may notify people, groups or services; administer = whole organisation + all announcements.
     "announcement": ["administer"],
+    # Risk management: read the register, manage risks, administer = activate the module and tune business templates.
+    "risk": ["read", "manage", "administer"],
 }
 
 ALL_PERMISSIONS: list[str] = [f"{r}:{a}" for r, actions in RESOURCES.items() for a in actions]
@@ -54,7 +56,7 @@ SYSTEM_ROLES: dict[str, dict[str, object]] = {
             set(_READ)
             | {"user:read", "user:create", "user:update", "group:read", "group:update", "role:read"}
             | {"document_view:administer", "business_object:create", "business_object:update", "service:read", "service:manage_members"}
-            | {"report:create", "report:share", "report:administer", "project:create", "project:update", "project:administer", "announcement:administer"}
+            | {"report:create", "report:share", "report:administer", "project:create", "project:update", "project:administer", "announcement:administer", "risk:manage"}
             | {f"document:{a}" for a in RESOURCES["document"]}
             | {f"folder:{a}" for a in RESOURCES["folder"]}
             | {"metadata:update", "metadata:validate"}
@@ -71,7 +73,7 @@ SYSTEM_ROLES: dict[str, dict[str, object]] = {
             | {f"object_type:{a}" for a in RESOURCES["object_type"]}
             | {f"business_object:{a}" for a in RESOURCES["business_object"]}
             | {"metadata:update", "metadata:validate", "processing:administer", "document_view:administer"}
-            | {"report:create", "report:share"}
+            | {"report:create", "report:share", "risk:manage"}
         ),
     },
     "workflow_manager": {

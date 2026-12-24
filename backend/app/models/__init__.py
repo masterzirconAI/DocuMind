@@ -65,6 +65,7 @@ from app.models.projects import (
     ResourceAssignment,
 )
 from app.models.reporting import Report  # noqa: E402
+from app.models.risk import Risk, RiskReview, RiskSnapshot
 from app.models.sharing import ExternalShare, ExternalShareAccess
 from app.models.signature import SignatureRequest, SignatureSigner
 from app.models.splitting import DocumentSplitProposal, SplitStatus
@@ -101,7 +102,7 @@ __all__ = [
     "Report",
     "DocumentComment",
     "EventRule", "EventRuleRun",
-    "BillingEntry", "LicenceRequest", "ModulePrice", "SupportMessage", "SupportTicket", "Announcement", "AnnouncementRecipient",
+    "BillingEntry", "LicenceRequest", "ModulePrice", "SupportMessage", "SupportTicket", "Announcement", "AnnouncementRecipient", "Risk", "RiskReview", "RiskSnapshot",
     "LicenseGrant",
     "ApiKey", "Connector", "ConnectorItem", "WebhookDelivery", "WebhookEndpoint",
     "ExternalShare", "ExternalShareAccess",

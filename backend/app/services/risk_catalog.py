@@ -1,0 +1,216 @@
+"""Business risk catalogue.
+
+Each *métier* (business template) brings its own categories, its own reading of impact, and a set of scenarios.
+A scenario binds a generic detector (``rule``) to business parameters: which document types and metadata fields it
+looks at, the default impact for this business, how money exposure is estimated, why it matters and what to do.
+
+Unit amounts are deliberately parameters (editable by the tenant administrator), never presented as legal advice.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+IMPACT_SCALE = ["Négligeable", "Mineur", "Significatif", "Majeur", "Critique"]
+PROBABILITY_SCALE = ["Rare", "Peu probable", "Possible", "Probable", "Quasi certain"]
+DEFAULT_THRESHOLDS = {"moderate": 5, "high": 10, "critical": 15}  # score = probability × impact (1–25)
+
+# Metadata name fragments (matched case-insensitively against technical names).
+AMOUNT_FIELDS = ["montant_ttc", "total_ttc", "montant", "amount", "total"]
+SALARY_FIELDS = ["salaire_brut", "salaire", "remuneration"]
+
+TEMPLATES: dict[str, dict[str, Any]] = {
+    "ged": {
+        "name": "GED générique",
+        "description": "Gouvernance documentaire commune à toutes les organisations : délais, qualité, conformité, fuite de données.",
+        "categories": {"operations": "Opérationnel", "quality": "Qualité des données", "compliance": "Conformité & RGPD",
+                       "security": "Sécurité de l'information"},
+        "impact_labels": ["Gêne ponctuelle", "Retard interne", "Retard visible client", "Non-conformité", "Sanction / fuite de données"],
+        "scenarios": [
+            {"code": "ged.workflow_overdue", "rule": "workflow_overdue", "category": "operations", "impact": 3,
+             "title": "Circuits de validation bloqués",
+             "why": "Des tâches d'approbation ont dépassé leur échéance : décisions retardées, documents non exploitables.",
+             "action": "Relancer ou réaffecter les tâches en retard ; ajuster les délais des circuits trop courts.",
+             "params": {"days": 0}},
+            {"code": "ged.validation_backlog", "rule": "validation_backlog", "category": "quality", "impact": 2,
+             "title": "Validation des métadonnées en retard",
+             "why": "Des documents attendent une validation humaine depuis trop longtemps : recherche et reporting faussés.",
+             "action": "Répartir la file du centre de validation, ou relever le seuil de confiance IA pour les types fiables.",
+             "params": {"days": 7, "types": []}},
+            {"code": "ged.unclassified", "rule": "unclassified_ratio", "category": "quality", "impact": 2,
+             "title": "Documents non classés",
+             "why": "Une part importante des documents n'a pas de type : ils échappent aux règles de conservation et d'accès.",
+             "action": "Créer les types manquants ou activer la classification automatique.",
+             "params": {"threshold_pct": 15}},
+            {"code": "ged.retention_due", "rule": "retention_due", "category": "compliance", "impact": 4,
+             "title": "Durées de conservation échues sans décision",
+             "why": "Conserver des données personnelles au-delà de la durée prévue contrevient au principe de limitation du RGPD.",
+             "action": "Traiter la file « Conservation » : détruire, archiver ou prolonger avec motif.",
+             "params": {}},
+            {"code": "ged.external_downloads", "rule": "external_shares", "category": "security", "impact": 4,
+             "title": "Partages externes longs avec téléchargement",
+             "why": "Des liens externes actifs longtemps et autorisant le téléchargement augmentent le risque de fuite.",
+             "action": "Passer en lecture seule, raccourcir l'expiration ou révoquer les liens inutiles.",
+             "params": {"min_days": 30}},
+            {"code": "ged.processing_failures", "rule": "processing_failures", "category": "operations", "impact": 2,
+             "title": "Échecs de traitement des documents",
+             "why": "OCR ou antivirus en échec : contenu non indexé, documents potentiellement non contrôlés.",
+             "action": "Relancer les traitements depuis le centre de traitement et vérifier la configuration.",
+             "params": {"days": 30}},
+            {"code": "ged.requests_overdue", "rule": "info_requests_overdue", "category": "operations", "impact": 2,
+             "title": "Demandes d'information sans réponse",
+             "why": "Des demandes de complément ont dépassé leur échéance : dossiers incomplets.",
+             "action": "Relancer les destinataires ou réaffecter les demandes.",
+             "params": {}},
+        ],
+    },
+    "finance": {
+        "name": "Administration & Finance PME",
+        "description": "Trésorerie, délais de paiement, doubles paiements, engagements contractuels.",
+        "categories": {"cash": "Trésorerie", "payment": "Délais de paiement", "fraud": "Fraude & erreurs", "contracts": "Engagements contractuels"},
+        "impact_labels": ["< 500 €", "500 – 5 000 €", "5 000 – 25 000 €", "25 000 – 100 000 €", "> 100 000 € ou continuité menacée"],
+        "scenarios": [
+            {"code": "fin.invoices_overdue", "rule": "date_fields", "category": "payment", "impact": 3,
+             "title": "Factures fournisseurs échues non soldées",
+             "why": "Un retard de paiement déclenche pénalités et indemnité forfaitaire de recouvrement, et dégrade la relation fournisseur.",
+             "action": "Prioriser le règlement des factures échues ; mettre en place une alerte J-7 avant échéance.",
+             "params": {"fields": ["date_echeance", "echeance", "due_date"], "types": ["factur", "invoice"], "window_days": 0,
+                        "past_only": True, "exclude_archived": True, "amount_fields": AMOUNT_FIELDS, "unit_amount": 40, "amount_pct": 0}},
+            {"code": "fin.invoices_validation", "rule": "validation_backlog", "category": "payment", "impact": 3,
+             "title": "Factures bloquées en validation",
+             "why": "Une facture non validée ne peut pas être payée dans les délais légaux.",
+             "action": "Désigner un valideur de secours et raccourcir le délai de validation des factures.",
+             "params": {"days": 5, "types": ["factur", "invoice"]}},
+            {"code": "fin.duplicate_invoices", "rule": "duplicates", "category": "fraud", "impact": 4,
+             "title": "Factures en double",
+             "why": "Une facture reçue deux fois (e-mail + courrier, relance…) peut être payée deux fois.",
+             "action": "Vérifier chaque doublon avant paiement ; passer l'unicité des factures en mode « refuser ».",
+             "params": {"types": ["factur", "invoice"], "amount_fields": AMOUNT_FIELDS}},
+            {"code": "fin.contracts_renewal", "rule": "date_fields", "category": "contracts", "impact": 3,
+             "title": "Contrats arrivant à échéance",
+             "why": "Sans décision avant le préavis, un contrat peut être reconduit tacitement ou s'interrompre.",
+             "action": "Décider pour chaque contrat : renouveler, renégocier ou résilier avant la date de préavis.",
+             "params": {"fields": ["date_fin", "date_echeance_contrat", "fin_contrat", "end_date", "date_expiration"],
+                        "types": ["contrat", "contract", "bail"], "window_days": 60, "past_only": False,
+                        "amount_fields": AMOUNT_FIELDS, "unit_amount": 0, "amount_pct": 0}},
+        ],
+    },
+    "accounting": {
+        "name": "Cabinet comptable",
+        "description": "Échéances fiscales et sociales des clients, production, secret professionnel.",
+        "categories": {"deadlines": "Échéances clients", "production": "Production", "liability": "Responsabilité professionnelle",
+                       "confidentiality": "Secret professionnel"},
+        "impact_labels": ["Gêne interne", "Retard de production", "Pénalité client", "Mise en cause du cabinet", "Sinistre RC pro / perte de mandat"],
+        "scenarios": [
+            {"code": "acc.tax_deadlines", "rule": "date_fields", "category": "deadlines", "impact": 4,
+             "title": "Échéances déclaratives clients imminentes",
+             "why": "Une déclaration déposée en retard expose le client à des majorations, souvent refacturées au cabinet.",
+             "action": "Planifier la production des dossiers concernés et prévenir les clients dont les pièces manquent.",
+             "params": {"fields": ["date_declaration", "echeance_fiscale", "date_limite", "echeance_sociale", "date_depot"],
+                        "types": [], "window_days": 15, "past_only": False, "amount_fields": AMOUNT_FIELDS,
+                        "unit_amount": 0, "amount_pct": 10}},
+            {"code": "acc.pieces_backlog", "rule": "validation_backlog", "category": "production", "impact": 3,
+             "title": "Pièces clients non traitées",
+             "why": "Des pièces reçues attendent leur traitement : la production prend du retard sur les échéances.",
+             "action": "Rééquilibrer les portefeuilles entre collaborateurs.",
+             "params": {"days": 10, "types": []}},
+            {"code": "acc.engagement_letters", "rule": "date_fields", "category": "liability", "impact": 4,
+             "title": "Lettres de mission expirées ou à renouveler",
+             "why": "Intervenir sans lettre de mission valide fragilise la position du cabinet en cas de litige.",
+             "action": "Renouveler les lettres de mission avant leur échéance.",
+             "params": {"fields": ["date_fin", "date_expiration", "fin_mission"], "types": ["mission"], "window_days": 30,
+                        "past_only": False, "amount_fields": [], "unit_amount": 0, "amount_pct": 0}},
+            {"code": "acc.client_shares", "rule": "external_shares", "category": "confidentiality", "impact": 5,
+             "title": "Documents clients partagés en téléchargement",
+             "why": "Les pièces comptables et fiscales relèvent du secret professionnel.",
+             "action": "Limiter les partages à la lecture seule et à une courte durée.",
+             "params": {"min_days": 14}},
+        ],
+    },
+    "hr": {
+        "name": "RH, Paie & Formation",
+        "description": "Contrats, autorisations de travail, suivi médical et habilitations des salariés.",
+        "categories": {"contracts": "Contrats de travail", "legal": "Obligations légales", "health": "Santé & sécurité",
+                       "skills": "Compétences & habilitations", "privacy": "Données personnelles"},
+        "impact_labels": ["Gêne administrative", "Régularisation simple", "Contentieux possible", "Contentieux / sanction", "Sanction pénale / accident"],
+        "scenarios": [
+            {"code": "hr.contract_end", "rule": "date_fields", "category": "contracts", "impact": 4,
+             "title": "Fins de CDD et de périodes d'essai proches",
+             "why": "Un CDD qui se poursuit au-delà de son terme, ou une période d'essai non suivie, peut être requalifié.",
+             "action": "Décider avant l'échéance : renouvellement, embauche ou fin de contrat notifiée dans les formes.",
+             "params": {"fields": ["date_fin_contrat", "fin_periode_essai", "date_fin_essai", "date_fin"], "types": ["contrat", "avenant"],
+                        "window_days": 30, "past_only": False, "amount_fields": SALARY_FIELDS, "unit_amount": 0, "amount_pct": 100}},
+            {"code": "hr.work_permits", "rule": "date_fields", "category": "legal", "impact": 5,
+             "title": "Titres de séjour et autorisations de travail expirant",
+             "why": "Employer un salarié sans autorisation de travail valide expose l'employeur à des sanctions lourdes.",
+             "action": "Demander le renouvellement au moins deux mois avant l'expiration et conserver le récépissé.",
+             "params": {"fields": ["titre_sejour", "date_expiration_titre", "autorisation_travail", "date_validite_titre"],
+                        "types": [], "window_days": 60, "past_only": False, "amount_fields": [], "unit_amount": 0, "amount_pct": 0}},
+            {"code": "hr.medical", "rule": "date_fields", "category": "health", "impact": 3,
+             "title": "Visites médicales échues",
+             "why": "Le suivi de l'état de santé des salariés est une obligation de l'employeur.",
+             "action": "Programmer les visites en retard avec le service de santé au travail.",
+             "params": {"fields": ["visite_medicale", "date_visite_medicale", "prochaine_visite"], "types": [], "window_days": 0,
+                        "past_only": True, "amount_fields": [], "unit_amount": 0, "amount_pct": 0}},
+            {"code": "hr.certifications", "rule": "date_fields", "category": "skills", "impact": 4,
+             "title": "Habilitations et formations obligatoires expirées",
+             "why": "Un salarié non habilité sur un poste à risque engage la responsabilité de l'employeur en cas d'accident.",
+             "action": "Planifier les recyclages et retirer temporairement les habilitations échues.",
+             "params": {"fields": ["date_validite", "habilitation", "date_recyclage", "certificat"], "types": ["habilitation", "formation", "certificat"],
+                        "window_days": 30, "past_only": False, "amount_fields": [], "unit_amount": 0, "amount_pct": 0}},
+            {"code": "hr.data_shares", "rule": "external_shares", "category": "privacy", "impact": 5,
+             "title": "Données RH partagées à l'extérieur",
+             "why": "Bulletins, contrats et dossiers médicaux sont des données personnelles sensibles.",
+             "action": "Révoquer les liens non indispensables et imposer un mot de passe.",
+             "params": {"min_days": 7}},
+        ],
+    },
+    "transport": {
+        "name": "Transit & Transport",
+        "description": "Conformité des véhicules et conducteurs, autorisations, dédouanement, litiges.",
+        "categories": {"fleet": "Flotte & conducteurs", "licences": "Autorisations", "customs": "Douane", "claims": "Litiges & réserves",
+                       "cash": "Trésorerie"},
+        "impact_labels": ["Retard mineur", "Retard de livraison", "Immobilisation d'un véhicule", "Amende / surestaries", "Arrêt d'activité / perte de licence"],
+        "scenarios": [
+            {"code": "tr.fleet_documents", "rule": "date_fields", "category": "fleet", "impact": 5,
+             "title": "Documents véhicules et conducteurs expirés ou proches",
+             "why": "Assurance, contrôle technique, permis ou carte conducteur périmé : véhicule immobilisé et responsabilité engagée.",
+             "action": "Renouveler en priorité les documents échus ; bloquer l'affectation des véhicules et conducteurs concernés.",
+             "params": {"fields": ["assurance", "controle_technique", "date_validite", "permis", "carte_conducteur", "fco", "date_expiration"],
+                        "types": [], "window_days": 30, "past_only": False, "amount_fields": [], "unit_amount": 0, "amount_pct": 0}},
+            {"code": "tr.licences", "rule": "date_fields", "category": "licences", "impact": 5,
+             "title": "Licences et agréments arrivant à échéance",
+             "why": "Licence communautaire, capacité de transport ou statut douanier expiré : activité interrompue.",
+             "action": "Lancer les renouvellements trois mois avant l'échéance.",
+             "params": {"fields": ["licence", "agrement", "date_fin_validite", "date_expiration"], "types": ["licence", "agrement", "autorisation"],
+                        "window_days": 90, "past_only": False, "amount_fields": [], "unit_amount": 0, "amount_pct": 0}},
+            {"code": "tr.customs_backlog", "rule": "validation_backlog", "category": "customs", "impact": 4,
+             "title": "Dossiers de dédouanement en attente",
+             "why": "Une marchandise bloquée faute de document génère surestaries et frais de magasinage chaque jour.",
+             "action": "Compléter les dossiers incomplets et relancer les clients pour les pièces manquantes.",
+             "params": {"days": 2, "types": ["douan", "dae", "dau", "customs"]}},
+            {"code": "tr.claims", "rule": "stale_on_hold", "category": "claims", "impact": 3,
+             "title": "Litiges et réserves non traités",
+             "why": "Une réserve non confirmée dans les délais fait perdre le recours contre le transporteur ou l'assureur.",
+             "action": "Traiter les documents en attente ou refusés et confirmer les réserves.",
+             "params": {"days": 3}},
+            {"code": "tr.receivables", "rule": "date_fields", "category": "cash", "impact": 3,
+             "title": "Factures clients échues",
+             "why": "Les créances en retard pèsent sur la trésorerie, déjà tendue par le carburant et les péages.",
+             "action": "Relancer les clients concernés ; suspendre les nouvelles prestations au-delà du seuil.",
+             "params": {"fields": ["date_echeance", "echeance", "due_date"], "types": ["factur"], "window_days": 0, "past_only": True,
+                        "exclude_archived": True, "amount_fields": AMOUNT_FIELDS, "unit_amount": 0, "amount_pct": 100}},
+        ],
+    },
+}
+
+
+def scenario_index() -> dict[str, tuple[str, dict[str, Any]]]:
+    return {s["code"]: (tcode, s) for tcode, t in TEMPLATES.items() for s in t["scenarios"]}
+
+
+def public_catalog() -> list[dict[str, Any]]:
+    return [{"code": c, "name": t["name"], "description": t["description"], "categories": t["categories"],
+             "impact_labels": t["impact_labels"],
+             "scenarios": [{k: s[k] for k in ("code", "rule", "category", "impact", "title", "why", "action", "params")} for s in t["scenarios"]]}
+            for c, t in TEMPLATES.items()]

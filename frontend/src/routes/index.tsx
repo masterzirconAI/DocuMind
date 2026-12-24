@@ -47,6 +47,8 @@ const LicencesPage = lazy(() => import("@/pages/LicencesPage"));
 const LogsPage = lazy(() => import("@/pages/LogsPage"));
 const RequestsPage = lazy(() => import("@/pages/RequestsPage"));
 const AnnouncementsPage = lazy(() => import("@/pages/AnnouncementsPage"));
+const RisksPage = lazy(() => import("@/pages/RisksPage"));
+const RiskSettingsPage = lazy(() => import("@/pages/RiskSettingsPage"));
 const SignaturesPage = lazy(() => import("@/pages/SignaturesPage"));
 const SignPage = lazy(() => import("@/pages/SignPage"));
 const ServicesPage = lazy(() => import("@/pages/ServicesPage"));
@@ -150,6 +152,8 @@ export const router = createBrowserRouter([
           { path: "/licences", element: s(<LicencesPage />) },
           { path: "/requests", element: s(<RequirePerm perm="document:read"><RequestsPage /></RequirePerm>) },
           { path: "/announcements", element: s(<AnnouncementsPage />) },
+          { path: "/risks", element: s(<RequirePerm perm="risk:read"><RisksPage /></RequirePerm>) },
+          { path: "/admin/risks", element: s(<RequirePerm perm="risk:administer"><RiskSettingsPage /></RequirePerm>) },
           { path: "/signatures", element: s(<RequirePerm perm="document:read"><SignaturesPage /></RequirePerm>) },
           { path: "/projects", element: s(<RequirePerm perm="project:read"><ProjectsPage /></RequirePerm>) },
           { path: "/projects/:id", element: s(<RequirePerm perm="project:read"><ProjectPage /></RequirePerm>) },
