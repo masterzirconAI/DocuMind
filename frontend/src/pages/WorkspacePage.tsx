@@ -6,9 +6,11 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { confirm } from "@/components/ui/confirm";
 import {
-  AlertTriangle, ChevronDown, ChevronLeft, ChevronRight, ClipboardCheck, Eye, FileText, Filter, GitBranch, History,
+  AlertTriangle, ChevronDown, Clock, Wand2, ChevronLeft, ChevronRight, ClipboardCheck, Eye, FileText, Filter, GitBranch, History,
   Inbox, KeyRound, Layers, ListChecks, Lock, LockKeyhole, PanelRightClose, RefreshCw, Search, Share2, ShieldCheck,
   Star, Tag, User, Users, X,
 } from "lucide-react";
@@ -18,13 +20,13 @@ import { useCan } from "@/stores/session";
 import { useDocument, useDocumentTypes, useViews } from "@/hooks/queries";
 import type { DocumentFilters, DocumentStatus, DocumentSummary, Page } from "@/types/api";
 import { cn, formatDate, formatDateTime, timeAgo } from "@/utils/format";
-import { Badge, Button, EmptyState, Input, Select, Skeleton, Spinner, Tabs } from "@/components/ui/primitives";
+import { Badge, Button, EmptyState, Input, Select, Skeleton, Spinner, Switch, Tabs } from "@/components/ui/primitives";
 import { DocumentStatusBadge } from "@/components/StatusBadge";
 import { MetadataPanel } from "@/features/viewer/MetadataPanel";
 import { WorkflowPanel } from "@/features/viewer/WorkflowPanel";
 import { HistoryPanel } from "@/features/viewer/CollabPanels";
 
-type BasketKey = "all" | "my_tasks" | "to_validate" | "attention" | "mine" | "checked_out";
+type BasketKey = "all" | "pending_processing" | "my_tasks" | "to_validate" | "attention" | "mine" | "checked_out";
 type Source =
   | { kind: "basket"; key: BasketKey }
   | { kind: "view"; id: string; name: string; filters: DocumentFilters }
@@ -33,9 +35,10 @@ type Source =
 interface QueueState { state: string; label: string; color: string | null; count: number; mine: number }
 interface QueueGroup { workflow_key: string; workflow: string; kind: string; count: number; states: QueueState[] }
 interface Queues {
-  baskets: { my_tasks: number; to_validate: number | null; attention: number; mine: number; checked_out: number };
+  baskets: { pending_processing: number | null; my_tasks: number; to_validate: number | null; attention: number; mine: number; checked_out: number };
   workflows: QueueGroup[];
 }
+interface AutoStatus { enabled: boolean; hold_incoming: boolean; allow_user_toggle: boolean; my_auto: boolean; pending: number; pending_mine: number }
 interface WfState { workflow: string; status: string; state: string; label: string; color: string | null; assignees: string[]; mine: boolean; due_at: string | null; overdue: boolean }
 interface Access {
   document_type: string | null; service_restricted: boolean; owner: string | null; checked_out_by: string | null;
@@ -74,6 +77,31 @@ export default function WorkspacePage() {
   const [showCard, setShowCard] = useState(true);
   useEffect(() => { setPage(1); }, [source, q, typeId, status]);
 
+  const qc = useQueryClient();
+  const auto = useQuery({ queryKey: ["auto-processing", "status"], queryFn: () => api<AutoStatus>("/auto-processing/status"), refetchInterval: 30_000 });
+  const [busy, setBusy] = useState(false);
+  const refreshAll = () => { qc.invalidateQueries({ queryKey: ["workspace"] }); qc.invalidateQueries({ queryKey: ["auto-processing"] }); };
+  const processDocs = async (body: { ids?: string[]; all_pending?: boolean }) => {
+    setBusy(true);
+    try {
+      const r = await api<{ released: number }>("/auto-processing/process", { method: "POST", body });
+      toast.success(r.released ? `${r.released} ${t("document(s) envoyé(s) en traitement automatique")}` : t("Aucun document à traiter"));
+      setChecked(new Set());
+      refreshAll();
+      setTimeout(refreshAll, 4000);
+    } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
+  };
+  const toggleMyAuto = async (enabled: boolean) => {
+    const pendingMine = auto.data?.pending_mine ?? 0;
+    const processPending = enabled && pendingMine > 0
+      && await confirm(`${t("Traiter aussi vos")} ${pendingMine} ${t("document(s) déjà en attente ?")}`);
+    try {
+      const r = await api<{ released: number }>("/auto-processing/me", { method: "PUT", body: { enabled, process_pending: processPending } });
+      toast.success(enabled ? t("Autotraitement activé : vos nouveaux documents seront traités dès leur arrivée") : t("Autotraitement désactivé"));
+      if (r.released) setTimeout(refreshAll, 4000);
+      refreshAll();
+    } catch (e) { toast.error((e as Error).message); }
+  };
   const queues = useQuery({ queryKey: ["workspace", "queues"], queryFn: () => api<Queues>("/workspace/queues"), refetchInterval: 30_000 });
   const views = useViews();
   const types = useDocumentTypes();
@@ -87,7 +115,7 @@ export default function WorkspacePage() {
         return api<Page<DocumentSummary>>("/workspace/queues/documents", {
           query: { workflow: source.workflow, state: source.state, mine: source.mine || undefined, ...paging },
         });
-      if (source.kind === "basket" && (source.key === "my_tasks" || source.key === "checked_out"))
+      if (source.kind === "basket" && (source.key === "my_tasks" || source.key === "checked_out" || source.key === "pending_processing"))
         return api<Page<DocumentSummary>>(`/workspace/baskets/${source.key}/documents`, { query: paging });
       const f: DocumentFilters = source.kind === "view" ? source.filters : {};
       const meta = Object.entries(f.meta ?? {}).map(([k, v]) => `${k}:${v}`);
@@ -107,7 +135,10 @@ export default function WorkspacePage() {
   });
 
   // queues and baskets come pre-filtered server-side; refine them locally with the search / type / status filters
-  const serverFiltered = !(source.kind === "queue" || (source.kind === "basket" && ["my_tasks", "checked_out"].includes(source.key)));
+  const serverFiltered = !(source.kind === "queue" || (source.kind === "basket" && ["my_tasks", "checked_out", "pending_processing"].includes(source.key)));
+  const pendingMode = source.kind === "basket" && source.key === "pending_processing";
+  const [checked, setChecked] = useState<Set<string>>(new Set());
+  useEffect(() => { setChecked(new Set()); }, [source]);
   const rows = useMemo(() => {
     const items = list.data?.items ?? [];
     if (serverFiltered) return items;
@@ -176,6 +207,28 @@ export default function WorkspacePage() {
           </div>
         </div>
 
+        {pendingMode && auto.data?.enabled && (
+          <div className="flex flex-wrap items-center gap-3 border-b border-border/70 bg-primary/[0.04] px-4 py-2.5" data-testid="auto-bar">
+            <Wand2 className="size-4 shrink-0 text-primary" />
+            <p className="hidden min-w-0 flex-1 truncate text-xs text-muted-foreground 2xl:block" title={t("Traitement automatique : classement dans le bon type, OCR et extraction des métadonnées.")}>
+              {t("Traitement automatique : classement dans le bon type, OCR et extraction des métadonnées.")}
+            </p>
+            <span className="flex-1 2xl:hidden" />
+            {auto.data.allow_user_toggle && (
+              <span className="inline-flex items-center gap-2 text-xs font-medium">
+                <Switch checked={auto.data.my_auto} onChange={toggleMyAuto} label={t("Mon autotraitement")} />
+                <span>{t("Mon autotraitement")}</span>
+              </span>
+            )}
+            <Button size="sm" variant="outline" disabled={!checked.size || busy} onClick={() => processDocs({ ids: [...checked] })} data-testid="auto-process-selected">
+              <Wand2 className="size-3.5" /> {t("Traiter la sélection")}{checked.size ? ` (${checked.size})` : ""}
+            </Button>
+            <Button size="sm" disabled={!total || busy} loading={busy} onClick={() => processDocs({ all_pending: true })} data-testid="auto-process-all">
+              {t("Tout traiter")}
+            </Button>
+          </div>
+        )}
+
         <div className="scrollbar-thin min-h-0 flex-1 overflow-auto">
           {list.isLoading ? (
             <div className="space-y-2 p-4">{Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="h-11" />)}</div>
@@ -186,6 +239,13 @@ export default function WorkspacePage() {
             <table className="w-full table-fixed text-sm">
               <thead className="sticky top-0 z-[1] bg-muted/80 text-left text-xs font-medium text-muted-foreground backdrop-blur">
                 <tr>
+                  {pendingMode && (
+                    <th className="w-10 pl-4">
+                      <input type="checkbox" aria-label={t("Tout sélectionner")} className="size-4 accent-[hsl(var(--primary))]"
+                             checked={rows.length > 0 && checked.size === rows.length}
+                             onChange={(e) => setChecked(e.target.checked ? new Set(rows.map((r) => r.id)) : new Set())} />
+                    </th>
+                  )}
                   <th className="px-4 py-2">{t("Document")}</th>
                   <th className="w-48 px-3 py-2">{t("État du workflow")}</th>
                   <th className="hidden w-28 px-3 py-2 min-[1800px]:table-cell">{t("Statut")}</th>
@@ -202,6 +262,13 @@ export default function WorkspacePage() {
                         className={cn("cursor-pointer border-b border-border/50 transition-colors",
                                       active ? "bg-primary/[0.07] shadow-[inset_3px_0_0] shadow-primary" : "hover:bg-muted/50")}
                         data-testid="ws-row">
+                      {pendingMode && (
+                        <td className="w-10 pl-4" onClick={(e) => e.stopPropagation()}>
+                          <input type="checkbox" aria-label={t("Sélectionner")} className="size-4 accent-[hsl(var(--primary))]"
+                                 checked={checked.has(d.id)}
+                                 onChange={(e) => { const n = new Set(checked); if (e.target.checked) n.add(d.id); else n.delete(d.id); setChecked(n); }} />
+                        </td>
+                      )}
                       <td className="px-4 py-2.5">
                         <div className="flex items-center gap-2.5">
                           <FileText className="size-4 shrink-0 text-muted-foreground" />
@@ -218,7 +285,13 @@ export default function WorkspacePage() {
                           </div>
                         </div>
                       </td>
-                      <td className="px-3 py-2.5"><StatePill st={st} /></td>
+                      <td className="px-3 py-2.5">
+                        {pendingMode ? (
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300">
+                            <Clock className="size-3" /> {t("En attente de traitement")}
+                          </span>
+                        ) : <StatePill st={st} />}
+                      </td>
                       <td className="hidden px-3 py-2.5 min-[1800px]:table-cell"><DocumentStatusBadge status={d.status} /></td>
                       <td className="hidden truncate px-3 py-2.5 text-xs text-muted-foreground xl:table-cell">{timeAgo(d.updated_at)}</td>
                     </tr>
@@ -242,7 +315,8 @@ export default function WorkspacePage() {
 
       {showCard && (
         <aside className="hidden w-[400px] shrink-0 flex-col bg-card md:flex xl:w-[440px]">
-          {selected ? <DocumentCard id={selected} wf={states.data?.[selected]} onClose={() => setShowCard(false)} />
+          {selected ? <DocumentCard id={selected} wf={states.data?.[selected]} onClose={() => setShowCard(false)}
+                                     held={pendingMode} onProcess={() => processDocs({ ids: [selected] })} busy={busy} />
             : <EmptyState icon={Eye} title={t("Aucun document sélectionné")} description={t("Cliquez sur une ligne pour voir sa fiche.")} />}
         </aside>
       )}
@@ -259,6 +333,7 @@ function Navigator({ source, onSelect, queues, loading, views, canWorkflow, onRe
   const key = sourceKey(source);
   const b = queues?.baskets;
   const baskets: { key: BasketKey; label: string; icon: typeof Inbox; count?: number | null; show: boolean; alert?: boolean }[] = [
+    { key: "pending_processing", label: t("En attente de traitement"), icon: Clock, count: b?.pending_processing, show: b?.pending_processing != null, alert: true },
     { key: "my_tasks", label: t("Mes tâches"), icon: ListChecks, count: b?.my_tasks, show: canWorkflow },
     { key: "to_validate", label: t("À valider"), icon: ClipboardCheck, count: b?.to_validate, show: b?.to_validate !== null },
     { key: "attention", label: t("À traiter (rejets, en attente)"), icon: AlertTriangle, count: b?.attention, show: true, alert: true },
@@ -365,7 +440,7 @@ function NavRow({ active, icon: Icon, label, count, alert, onClick }: {
 
 function SourceTitle({ source }: { source: Source }) {
   const LABEL: Record<BasketKey, string> = {
-    all: "Tous les documents", my_tasks: "Mes tâches", to_validate: "À valider",
+    all: "Tous les documents", pending_processing: "En attente de traitement", my_tasks: "Mes tâches", to_validate: "À valider",
     attention: "À traiter", mine: "Mes documents", checked_out: "Extraits par moi",
   };
   if (source.kind === "basket") return <h1 className="text-base font-semibold">{t(LABEL[source.key])}</h1>;
@@ -412,7 +487,9 @@ function StatePill({ st }: { st?: WfState }) {
 
 type CardTab = "props" | "workflow" | "access" | "history";
 
-function DocumentCard({ id, wf, onClose }: { id: string; wf?: WfState; onClose: () => void }) {
+function DocumentCard({ id, wf, onClose, held, onProcess, busy }: {
+  id: string; wf?: WfState; onClose: () => void; held?: boolean; onProcess?: () => void; busy?: boolean;
+}) {
   const [tab, setTab] = useState<CardTab>("props");
   const doc = useDocument(id);
   const types = useDocumentTypes();
@@ -445,6 +522,15 @@ function DocumentCard({ id, wf, onClose }: { id: string; wf?: WfState; onClose: 
             <ChevronRight className="size-3 text-muted-foreground" />
             <span className="font-semibold" style={{ color: wf.color || undefined }}>{wf.label}</span>
             {wf.overdue && <Badge tone="red" className="ml-auto">{t("En retard")}</Badge>}
+          </div>
+        )}
+        {held && (
+          <div className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-100">
+            <div className="flex items-center gap-1.5 font-semibold"><Clock className="size-3.5" /> {t("En attente de traitement")}</div>
+            <p className="mt-1">{t("Choisissez le type et complétez les propriétés vous-même, ou laissez le traitement automatique classer le document, l'océriser et extraire ses métadonnées.")}</p>
+            <Button size="sm" className="mt-2 w-full" onClick={onProcess} loading={busy} data-testid="auto-process-one">
+              <Wand2 className="size-3.5" /> {t("Traiter automatiquement")}
+            </Button>
           </div>
         )}
         <div className="mt-3 flex gap-2">

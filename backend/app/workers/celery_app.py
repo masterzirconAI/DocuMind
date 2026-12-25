@@ -37,6 +37,7 @@ celery_app.conf.update(
         "signature-sweep": {"task": "documind.signature_sweep", "schedule": 3600.0},
         "storage-reconcile": {"task": "documind.storage_reconcile", "schedule": 86400.0},
         "risk-sweep": {"task": "documind.risk_sweep", "schedule": 86400.0},
+        "auto-processing-sweep": {"task": "documind.auto_processing_sweep", "schedule": 3600.0},
     },
 )
 
@@ -127,6 +128,13 @@ def send_documents_mail_task(self, tenant_id: str, document_ids: list[str], to: 
 @celery_app.task(name="documind.retention_sweep")
 def retention_sweep_task() -> dict:
     from app.services.retention_service import sweep
+
+    return sweep()
+
+
+@celery_app.task(name="documind.auto_processing_sweep")
+def auto_processing_sweep_task() -> dict:
+    from app.services.auto_processing import sweep
 
     return sweep()
 

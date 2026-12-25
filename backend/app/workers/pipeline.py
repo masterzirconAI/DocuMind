@@ -38,7 +38,7 @@ from app.storage.providers import get_storage
 log = get_logger(__name__)
 _current_attempt: contextvars.ContextVar[int] = contextvars.ContextVar("pipeline_attempt", default=1)
 
-STEPS = ["antivirus", "text_extraction", "language", "splitting", "classification", "metadata_extraction", "indexing", "publication"]
+STEPS = ["antivirus", "text_extraction", "language", "intake", "splitting", "classification", "metadata_extraction", "indexing", "publication"]
 
 
 class StepSkip(Exception):
@@ -59,6 +59,10 @@ class PipelinePause(Exception):
         super().__init__(reason)
         self.result = result
         self.reason = reason
+
+
+class PipelineHold(Exception):
+    """Auto-processing is on and nobody asked for this document yet: it waits « en attente de traitement »."""
 
 
 def _bind_document_service(db: Session, doc: Document) -> None:
@@ -104,6 +108,10 @@ def step_antivirus(db: Session, doc: Document, path: Path) -> dict:
 
 
 def step_text_extraction(db: Session, doc: Document, path: Path) -> dict:
+    from app.services import auto_processing
+
+    if not auto_processing.config(db, doc.tenant_id)["ocr_at_intake"] and auto_processing.should_hold(db, doc):
+        raise PipelineHold("ocr_on_processing")
     doc.ocr_status = StepStatus.running
     db.flush()
     from app.services import ocr_config_service
@@ -149,6 +157,16 @@ def step_language(db: Session, doc: Document, path: Path) -> dict:
         raise StepSkip(StepStatus.skipped, "No text available")
     doc.language = detect_language(doc.content_text)
     return {"language": doc.language}
+
+
+def step_intake(db: Session, doc: Document, path: Path) -> dict:
+    from app.services import auto_processing
+
+    if auto_processing.should_hold(db, doc):
+        raise PipelineHold("awaiting_processing")
+    job = _job(db, doc, "intake")
+    prev = job.result or {}
+    return prev if prev.get("released") else {"released": False, "reason": "not_held"}
 
 
 def step_splitting(db: Session, doc: Document, path: Path) -> dict:
@@ -305,6 +323,7 @@ STEP_FUNCS: dict[str, Callable[[Session, Document, Path], dict]] = {
     "antivirus": step_antivirus,
     "text_extraction": step_text_extraction,
     "language": step_language,
+    "intake": step_intake,
     "splitting": step_splitting,
     "classification": step_classification,
     "metadata_extraction": step_metadata_extraction,
@@ -378,6 +397,19 @@ def _run_pipeline(tenant_id: uuid.UUID, document_id: uuid.UUID, *, force: bool =
 
                         for child in children:
                             enqueue_processing(tenant_id, uuid.UUID(child))
+                    return summary
+                except PipelineHold as hold:
+                    from app.services import auto_processing
+
+                    job.status = StepStatus.pending
+                    job.attempts = max(0, job.attempts - 1)
+                    job.started_at = None
+                    if step != "intake":
+                        job.result = {"reason": str(hold)}
+                    auto_processing.mark_held(db, doc)
+                    if step == "text_extraction":
+                        doc.ocr_status = StepStatus.pending
+                    summary[step] = "held"
                     return summary
                 except PipelineHalt as halt:
                     job.status = StepStatus.failed

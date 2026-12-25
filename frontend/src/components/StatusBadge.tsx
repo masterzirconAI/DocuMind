@@ -47,6 +47,8 @@ export const STEP_LABELS: Record<string, string> = {
   antivirus: t("Contrôle antivirus"),
   text_extraction: t("OCR & extraction du texte"),
   language: t("Détection de la langue"),
+  intake: t("Réception (attente de traitement)"),
+  splitting: t("Découpage"),
   classification: t("Classification IA"),
   metadata_extraction: t("Extraction des métadonnées"),
   indexing: t("Indexation"),

@@ -78,8 +78,14 @@ def queues(p: Principal = Depends(require("document:read")), db: Session = Depen
             st["mine"] += 1
     base = select(func.count(Document.id)).where(Document.tenant_id == p.tenant_id, Document.deleted_at.is_(None),
                                                  _service_scope(db), doc_access.condition(db))
+    from app.services import auto_processing
+
+    pending = None
+    if auto_processing.config(db, p.tenant_id)["enabled"]:
+        pending = db.scalar(base.where(Document.id.in_(auto_processing.held_query(p.tenant_id).with_only_columns(Document.id))))
     return {
         "baskets": {
+            "pending_processing": pending,
             "my_tasks": len(my_tasks),
             "to_validate": db.scalar(base.where(Document.status == DocumentStatus.pending_validation)) or 0 if p.can("document:validate") else None,
             "attention": db.scalar(base.where(or_(Document.status == DocumentStatus.rejected, Document.on_hold.is_(True)))) or 0,
@@ -113,6 +119,10 @@ def basket_documents(basket: str, page: int = Query(1, ge=1), page_size: int = Q
                                                           WorkflowTask.status == TaskStatus.pending)
         doc_ids = select(WorkflowInstance.document_id).where(WorkflowInstance.id.in_(inst_ids))
         q = q.where(Document.id.in_(doc_ids))
+    elif basket == "pending_processing":
+        from app.services.auto_processing import held_query
+
+        q = q.where(Document.id.in_(held_query(p.tenant_id).with_only_columns(Document.id)))
     elif basket == "checked_out":
         q = q.where(Document.checked_out_by == p.user.id)
     else:
