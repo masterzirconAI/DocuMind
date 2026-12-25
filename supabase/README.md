@@ -63,3 +63,8 @@ python -m app.cli create-tenant --name "Mon entreprise" --slug mon-entreprise \
 
 - Révisions 0035 → 0041 appliquées (`migrations/20261224000100_smartged_demo_sso_users_announcements.sql`) : démo 3 jours, domaines autorisés, SSO Google/Microsoft (plateforme et par organisation), stockage par organisation, gestion des utilisateurs (verrouillage, licences, imports), annonces.
 - 96 tables dans `smartged`, RLS forcée sur les tables d'organisation, droits accordés à `smartged_app`, advisors sécurité : aucun problème.
+
+## Mise à jour du 25/12/2026
+
+- Révisions 0042 → 0043 appliquées (`migrations/20261225000100_smartged_risks_rag.sql`) : gestion des risques par métier, journal d'usage du moteur RAG.
+- 100 tables dans `smartged` ; RLS forcée sur les nouvelles tables ; droits `smartged_app` accordés ; advisors sécurité : aucun problème.

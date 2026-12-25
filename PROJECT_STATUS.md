@@ -107,7 +107,7 @@ Dépôt : https://github.com/masterzirconAI/DocuMind (branches `main`, `dev`) �
 - **Formulaires et données, suite** : Partages externes (indicateurs, onglets par statut, recherche, avatars, badges de risque, journal en frise), Intégrations (indicateurs, onglets connecteurs / clés API / webhooks, tuiles par type de connecteur, fenêtre de connecteur en sections), Services (liste et en-tête modernisés, membres avec avatars, socles en cartes), concepteur de types (recherche, sections, champs en cartes avec icône de type et options en pastilles, barre d'enregistrement fixe). Toutes les confirmations natives du navigateur sont remplacées par une fenêtre de confirmation de l'application.
 - **Correctif de fiabilité** : la session de base de données est désormais validée *avant* l'envoi de la réponse (`Depends(get_db, scope="function")`, FastAPI 0.162). Un client qui utilisait aussitôt un jeton tout juste émis, ou un élément tout juste créé, pouvait tomber sur une transaction non encore validée : c'était la cause du « session revoked » intermittent dans les tests de bout en bout et des listes parfois non rafraîchies.
 - **Paramètres** modernisés : en-tête de profil, aperçu des thèmes, jauge de robustesse du mot de passe, tuiles d'état des services.
-- **Supabase** : migrations 0035 à 0041 appliquées le 24/12/2026 (0042 « risques » et 0043 « moteur RAG » à appliquer après votre accord) (`supabase/migrations/20261224000100_smartged_demo_sso_users_announcements.sql`) ; 96 tables, RLS forcée sur les 7 nouvelles tables d'organisation, droits `smartged_app` accordés, advisors sécurité sans alerte.
+- **Supabase** : migrations 0035 à 0041 appliquées le 24/12/2026 ; 0042 « risques » et 0043 « moteur RAG » appliquées le 25/12/2026 (`supabase/migrations/20261225000100_smartged_risks_rag.sql`) : 100 tables, RLS forcée et droits `smartged_app` sur les 4 nouvelles tables, advisors sécurité sans alerte (`supabase/migrations/20261224000100_smartged_demo_sso_users_announcements.sql`) ; 96 tables, RLS forcée sur les 7 nouvelles tables d'organisation, droits `smartged_app` accordés, advisors sécurité sans alerte.
 
 ## Tests
 
@@ -127,7 +127,7 @@ Dépôt : https://github.com/masterzirconAI/DocuMind (branches `main`, `dev`) �
 
 ## Problèmes connus / limites
 
-- **Supabase à jour** (projet `gfndyqtkvfcdmnpugwdk`, révision 0041, 96 tables, pgvector dans le schéma `extensions`). Isolation vérifiée en tant que `smartged_app`, advisors sécurité sans alerte. Reste à activer le login de `smartged_app` avec votre mot de passe et à brancher l'API dessus.
+- **Supabase à jour** (projet `gfndyqtkvfcdmnpugwdk`, révision 0043, 100 tables, pgvector dans le schéma `extensions`). Isolation vérifiée en tant que `smartged_app`, advisors sécurité sans alerte. Reste à activer le login de `smartged_app` avec votre mot de passe et à brancher l'API dessus.
 - Les vues partagées ne mémorisent pas encore la sélection de colonnes du tableau.
 - **IA testée sans vraie clé** : adaptateurs vérifiés sur les formats de réponse officiels (transport HTTP simulé) et parcours navigateur avec un LLM local de test. Un essai avec une clé réelle reste à faire.
 - Recherche vectorielle exacte (pas d'index HNSW) : adaptée jusqu'à quelques centaines de milliers de passages par organisation ; un index par dimension sera ajouté au besoin.
