@@ -1061,4 +1061,13 @@ export const en: Record<string, string> = {
   "Ligne": "Row",
   "Référentiel…": "Référentiel…",
   "Importer les lignes et lier au document": "Import the rows and link them to the document",
+  "Traductions": "Translations",
+  "Traduction lancée": "Translation started",
+  "Traduire": "Translate",
+  "Aucune traduction. Choisissez une langue puis « Traduire ».": "No translation. Pick a language then « Translate ».",
+  "Traduction en cours…": "Translating…",
+  "Traduire en (fr, en, ar, es, de, it, pt, nl, zh, tr) :": "Translate into (fr, en, ar, es, de, it, pt, nl, zh, tr):",
+  "Traduction automatique": "Automatic translation",
+  "Chaque document reçu est traduit dans les langues choisies ; l'original est conservé et la traduction s'affiche à côté (onglet Traductions). Possible aussi à la demande et comme étape de workflow.": "Every incoming document is translated into the chosen languages; the original is kept and the translation is shown alongside (Translations tab). Also available on request and as a workflow step.",
+  "Types concernés (aucun = tous) :": "Document types (none = all):",
 };

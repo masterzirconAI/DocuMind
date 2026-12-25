@@ -3,7 +3,7 @@ import { AssignDialog, type AssignTarget } from "@/features/assign/AssignDialog"
 import { ActiveServiceNotice } from "@/features/ServiceSwitcher";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Download, Eye, FileStack, Search, Share2, SlidersHorizontal, Trash2, Upload, X, Mail, Columns2, Send } from "lucide-react";
+import { Download, Eye, FileStack, Search, Share2, SlidersHorizontal, Trash2, Upload, X, Mail, Columns2, Send, Languages } from "lucide-react";
 import { MailDialog } from "@/features/documents/DocumentActionDialogs";
 import { toast } from "sonner";
 import { api, downloadFile } from "@/api/client";
@@ -233,6 +233,12 @@ export default function DocumentsPage() {
                   <Button size="sm" variant="outline" onClick={() => setMailIds([...selected])}><Mail /> {t("Envoyer par e-mail")}</Button>
                   {selected.size >= 2 && selected.size <= 4 && (
                     <Button size="sm" variant="outline" onClick={() => navigate(`/compare?ids=${[...selected].join(",")}`)}><Columns2 /> {t("Afficher côte à côte")}</Button>)}
+                  <Button size="sm" variant="outline" onClick={async () => {
+                    const lang = window.prompt(t("Traduire en (fr, en, ar, es, de, it, pt, nl, zh, tr) :"), "en");
+                    if (!lang) return;
+                    try { await api("/documents/translate", { method: "POST", body: { ids: [...selected], languages: lang.split(",").map((x) => x.trim()) } }); toast.success(t("Traduction lancée")); }
+                    catch (e) { toast.error((e as Error).message); }
+                  }}><Languages /> {t("Traduire")}</Button>
                   <Button size="sm" variant="outline" onClick={() => setAssignTarget({ type: "document", ref: [...selected].join(","), label: `${selected.size} ${t("document(s) sélectionné(s)")}` })}><Send /> {t("Assigner")}</Button>
                   <LaunchVictor compact context={{ module: t("Documents"), label: `${selected.size} ${t("document(s) sélectionné(s)")}`, entity_type: "document", entity_ids: [...selected] }} />
                   <button className="text-xs text-primary hover:underline" onClick={() => setSelected(new Set())}>{t("Désélectionner")}</button>

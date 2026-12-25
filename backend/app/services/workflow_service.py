@@ -451,7 +451,9 @@ def validate_state_machine(db: Session, tenant_id: uuid.UUID, states: list[dict[
                            "final": bool(s.get("final")), "outcome": s.get("outcome") if s.get("outcome") in ("approved", "rejected") else None,
                            "document_status": status, "x": float(s.get("x") or 0), "y": float(s.get("y") or 0),
                            "on_hold": bool(s.get("on_hold")) and not s.get("final"),
-                           "mail_template": _mail_template(s.get("mail_template"))})
+                           "mail_template": _mail_template(s.get("mail_template")),
+                           # workflow step « traduire » : translations started when the state is reached
+                           "translate_to": [x for x in (s.get("translate_to") or []) if isinstance(x, str) and len(x) <= 5][:5]})
     tkeys = set()
     out_t = []
     for t in transitions:
@@ -522,6 +524,11 @@ def _enter(db: Session, inst: WorkflowInstance, doc: Document, key: str, user_id
                                     "comment": comment, "at": datetime.now(UTC).isoformat()}]
     if state.get("document_status"):
         doc.status = DocumentStatus(state["document_status"])
+    if state.get("translate_to"):  # workflow step « traduire » : the translations start when the state is reached
+        from app.services import translation_service
+
+        langs = translation_service.request(db, doc, list(state["translate_to"]))
+        db.info.setdefault("after_commit_translations", []).append((str(doc.tenant_id), str(doc.id), langs))
     from app.services.document_service import clear_reason, set_reason
 
     if state.get("on_hold"):

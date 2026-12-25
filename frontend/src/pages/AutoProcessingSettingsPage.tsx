@@ -2,7 +2,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Clock, Inbox, Mail, ScanLine, Sparkles, Upload, UserCheck, Wand2 } from "lucide-react";
+import { Clock, Inbox, Languages, Mail, ScanLine, Sparkles, Upload, UserCheck, Wand2 } from "lucide-react";
+import { useDocumentTypes } from "@/hooks/queries";
 import { toast } from "sonner";
 import { api } from "@/api/client";
 import { t } from "@/i18n";
@@ -120,6 +121,8 @@ export default function AutoProcessingSettingsPage() {
         </div>
       </Card>
 
+      <TranslationSettings />
+
       <Card className="border-dashed">
         <div className="flex gap-3 p-5 text-sm text-muted-foreground">
           <Sparkles className="mt-0.5 size-4 shrink-0 text-primary" />
@@ -136,5 +139,40 @@ export default function AutoProcessingSettingsPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+
+interface TrCfg { enabled: boolean; languages: string[]; document_type_ids: string[]; skip_same_language: boolean; languages_available: Record<string, string> }
+
+function TranslationSettings() {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ["translation-config"], queryFn: () => api<TrCfg>("/translation/config") });
+  const types = useDocumentTypes();
+  const c = q.data;
+  if (!c) return null;
+  const put = async (patch: Partial<TrCfg>) => {
+    try { qc.setQueryData(["translation-config"], await api<TrCfg>("/translation/config", { method: "PUT", body: patch })); toast.success(t("Réglages enregistrés")); }
+    catch (e) { toast.error((e as Error).message); }
+  };
+  const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+  return (
+    <Card data-testid="translation-settings">
+      <CardHeader icon={Languages} title={t("Traduction automatique")} description={t("Chaque document reçu est traduit dans les langues choisies ; l'original est conservé et la traduction s'affiche à côté (onglet Traductions). Possible aussi à la demande et comme étape de workflow.")}
+                  actions={<Switch checked={c.enabled} onChange={(v) => put({ enabled: v })} label={t("Traduction automatique")} />} />
+      <div className={cn("space-y-3 border-t border-border/60 px-5 py-4", !c.enabled && "opacity-60")}>
+        <div className="flex flex-wrap gap-1.5">
+          {Object.entries(c.languages_available).map(([k, v]) => (
+            <button key={k} type="button" onClick={() => put({ languages: toggle(c.languages, k).slice(0, 5) })}
+                    className={cn("rounded-full border px-2.5 py-0.5 text-xs capitalize", c.languages.includes(k) ? "border-primary bg-primary/10 text-primary" : "hover:bg-muted")}>{v}</button>))}
+        </div>
+        <div className="flex flex-wrap gap-1.5 text-xs">
+          <span className="text-muted-foreground">{t("Types concernés (aucun = tous) :")}</span>
+          {(types.data ?? []).map((ty) => (
+            <button key={ty.id} type="button" onClick={() => put({ document_type_ids: toggle(c.document_type_ids, ty.id) })}
+                    className={cn("rounded-full border px-2 py-0.5", c.document_type_ids.includes(ty.id) ? "border-primary bg-primary/10 text-primary" : "hover:bg-muted")}>{ty.name}</button>))}
+        </div>
+      </div>
+    </Card>
   );
 }

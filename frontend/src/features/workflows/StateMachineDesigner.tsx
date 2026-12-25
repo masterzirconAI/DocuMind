@@ -1,3 +1,4 @@
+import { LANGS } from "@/features/TranslationPanel";
 import { useMemo, useRef, useState } from "react";
 import { Circle, Flag, Link2, MousePointer2, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -10,7 +11,7 @@ import { AudiencePicker, type Audience } from "@/features/AudiencePicker";
 
 export interface SMState {
   key: string; name: string; color: string; initial: boolean; final: boolean; outcome: "approved" | "rejected" | null;
-  document_status: string | null; on_hold: boolean; x: number; y: number; mail_template: { subject: string; body: string } | null;
+  document_status: string | null; on_hold: boolean; x: number; y: number; mail_template: { subject: string; body: string } | null; translate_to?: string[];
 }
 export interface SMTransition {
   key: string; name: string; from: string; to: string; allowed: Audience[]; notify: Audience[];
@@ -209,6 +210,16 @@ export function StateMachineDesigner({ initial, onClose, onSaved }: { initial: S
             {selState.final && <Field label="Issue"><Select value={selState.outcome ?? ""} onChange={(e) => patchState(selState.key, { outcome: (e.target.value || null) as SMState["outcome"] })}>
               <option value="">Neutre</option><option value="approved">Approuvé</option><option value="rejected">Refusé (motif obligatoire)</option></Select></Field>}
             {!selState.final && <SwitchField checked={selState.on_hold} onChange={(v) => patchState(selState.key, { on_hold: v })} label="Mise en attente (motif obligatoire, relances)" />}
+            <div className="text-xs">
+              <div className="mb-1 font-medium">Étape de traduction (à l'arrivée dans cet état)</div>
+              <div className="flex flex-wrap gap-1">
+                {Object.entries(LANGS).map(([k, v]) => {
+                  const on = (selState.translate_to ?? []).includes(k);
+                  return <button key={k} type="button" onClick={() => patchState(selState.key, { translate_to: on ? (selState.translate_to ?? []).filter((x) => x !== k) : [...(selState.translate_to ?? []), k].slice(0, 5) })}
+                                 className={on ? "rounded-full border border-primary bg-primary/10 px-2 py-0.5 text-primary" : "rounded-full border px-2 py-0.5 hover:bg-muted"}>{v}</button>;
+                })}
+              </div>
+            </div>
             <Field label="Statut du document à l'entrée"><Select value={selState.document_status ?? ""} onChange={(e) => patchState(selState.key, { document_status: e.target.value || null })}>
               {Object.entries(DOC_STATUS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
             <details className="rounded-md border p-2"><summary className="cursor-pointer text-xs font-medium"><Flag className="mr-1 inline size-3" />Modèle d'e-mail à cette étape</summary>

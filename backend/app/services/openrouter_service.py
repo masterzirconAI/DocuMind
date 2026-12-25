@@ -42,7 +42,7 @@ NAME_FREE = "OpenRouter · modèles gratuits"
 NAME_PAID = "OpenRouter · modèle payant"
 
 PROCESSING_FEATURES = {"classification", "metadata_extraction", "document_splitting", "document_summary",
-                       "connection_test", "prompt_test"}
+                       "connection_test", "prompt_test", "translation"}
 # well-known reliable free families get a bonus when ranking (the list is only a preference: the scan decides)
 PREFERRED = ("meta-llama/llama-3.3-70b", "deepseek/deepseek-chat", "deepseek/deepseek-r1", "google/gemini",
              "qwen/qwen3", "qwen/qwen-2.5-72b", "mistralai/mistral-small", "openai/gpt-oss", "nvidia/")

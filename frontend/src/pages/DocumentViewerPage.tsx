@@ -19,6 +19,7 @@ import { LaunchVictor } from "@/features/victor/LaunchVictor";
 import { AssignDialog } from "@/features/assign/AssignDialog";
 import { AssignmentCards } from "@/features/assign/AssignmentCards";
 import { SpreadsheetPanel, isSpreadsheet } from "@/features/SpreadsheetPanel";
+import { TranslationPanel } from "@/features/TranslationPanel";
 import { WorkflowPanel } from "@/features/viewer/WorkflowPanel";
 import { DocumentSignatures } from "@/features/signatures/Signatures";
 import { DocumentCertification } from "@/features/signatures/Certification";
@@ -36,6 +37,7 @@ const TABS = [
   { id: "signatures", label: t("Signature") },
   { id: "comments", label: t("Notes & discussions") },
   { id: "requests", label: t("Demandes") },
+  { id: "translations", label: t("Traductions") },
   { id: "history", label: t("Historique") },
   { id: "processing", label: t("Traitement") },
   { id: "versions", label: t("Versions") },
@@ -325,6 +327,7 @@ export default function DocumentViewerPage() {
             {tab === "comments" && <CommentsPanel docId={doc.id} pageCount={doc.page_count} />}
             {tab === "requests" && <RequestsPanel docId={doc.id} />}
             {tab === "history" && <HistoryPanel docId={doc.id} />}
+            {tab === "translations" && <TranslationPanel doc={doc} />}
             {tab === "processing" && <ProcessingPanel doc={doc} />}
             {tab === "versions" && <VersionsPanel doc={doc} />}
             {tab === "relations" && <RelationsPanel doc={doc} />}

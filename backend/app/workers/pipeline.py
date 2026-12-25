@@ -451,7 +451,26 @@ def _run_pipeline(tenant_id: uuid.UUID, document_id: uuid.UUID, *, force: bool =
         shutil.rmtree(workdir, ignore_errors=True)
     if summary.get("publication") == "completed":
         _dispatch_delegations(tenant_id, document_id)
+        _dispatch_translations(tenant_id, document_id)
     return summary
+
+
+def _dispatch_translations(tenant_id: uuid.UUID, document_id: uuid.UUID) -> None:
+    """Automatic translation of incoming documents (organisation setting)."""
+    try:
+        from app.services import translation_service
+
+        with session_scope(tenant_id=tenant_id) as db:
+            doc = db.get(Document, document_id)
+            langs = translation_service.auto_languages(db, doc) if doc else []
+            if langs:
+                translation_service.request(db, doc, langs)
+        if langs:
+            from app.workers.celery_app import translate_document_task
+
+            translate_document_task.delay(str(tenant_id), str(document_id), langs)
+    except Exception:  # noqa: BLE001
+        log.warning("translation_dispatch_failed", extra={"document_id": str(document_id)})
 
 
 def _dispatch_delegations(tenant_id: uuid.UUID, document_id: uuid.UUID) -> None:

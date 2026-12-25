@@ -151,6 +151,15 @@ def victor_document_delegations_task(tenant_id: str, document_id: str) -> int:
     return on_document_processed(_uuid.UUID(tenant_id), _uuid.UUID(document_id))
 
 
+@celery_app.task(name="documind.translate_document")
+def translate_document_task(tenant_id: str, document_id: str, languages: list[str], user_id: str | None = None) -> dict:
+    import uuid as _uuid
+
+    from app.services.translation_service import run_task
+
+    return run_task(_uuid.UUID(tenant_id), _uuid.UUID(document_id), languages, _uuid.UUID(user_id) if user_id else None)
+
+
 @celery_app.task(name="documind.openrouter_refresh")
 def openrouter_refresh_task(force: bool = False) -> dict:
     from app.database.session import session_scope
