@@ -1,0 +1,129 @@
+"""OpenRouter: the Pilot's platform settings (keys, free / paid models, scan, budgets) and each organisation's choices."""
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from app.core.errors import NotFound, ValidationFailed
+from app.database.session import get_db, set_session_tenant
+from app.security.context import Principal, require, require_platform
+from app.services import ai_service
+from app.services import openrouter_service as orr
+
+router = APIRouter(tags=["openrouter"])
+
+
+# ------------------------------------------------------------------ Pilot
+@router.get("/platform/openrouter")
+def pilot_get(_: Principal = Depends(require_platform("platform:read")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    set_session_tenant(db, None, bypass_rls=True)
+    return {**orr.public_config(db), "usage": orr.usage_summary(db)}
+
+
+class PilotIn(BaseModel):
+    enabled: bool | None = None
+    mode: Literal["default", "everywhere"] | None = None
+    free_mode: Literal["auto", "manual"] | None = None
+    free_pinned: list[str] | None = Field(default=None, max_length=10)
+    max_fallbacks: int | None = Field(default=None, ge=1, le=5)
+    paid_model: str | None = Field(default=None, max_length=120)
+    paid_fallbacks: list[str] | None = Field(default=None, max_length=4)
+    interactive_tier: Literal["paid", "free"] | None = None
+    scan_interval_minutes: int | None = Field(default=None, ge=5, le=1440)
+    key_check_hours: int | None = Field(default=None, ge=1, le=168)
+    max_output_tokens: dict[str, int] | None = None
+    context_ratio: float | None = Field(default=None, ge=0.3, le=0.95)
+    paid_daily_tokens_per_tenant: int | None = Field(default=None, ge=0, le=100_000_000)
+
+
+@router.put("/platform/openrouter")
+def pilot_put(body: PilotIn, p: Principal = Depends(require_platform("platform:administer")),
+              db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    set_session_tenant(db, None, bypass_rls=True)
+    patch = body.model_dump(exclude_unset=True)
+    if "paid_model" in patch and patch["paid_model"] is not None:
+        patch["paid_model"] = patch["paid_model"].strip() or None
+    if "max_output_tokens" in patch and patch["max_output_tokens"] is not None:
+        patch["max_output_tokens"] = {k: max(128, min(int(v), 16_000)) for k, v in patch["max_output_tokens"].items() if k in ("free", "paid")}
+    orr.save_config(db, patch)
+    orr.sync_all_managed(db)
+    p.audit(db, "openrouter.configure", resource_type="platform", details={k: v for k, v in patch.items()})
+    return orr.public_config(db)
+
+
+class KeyIn(BaseModel):
+    key: str = Field(min_length=20, max_length=300)
+    label: str | None = Field(default=None, max_length=80)
+
+
+@router.post("/platform/openrouter/keys", status_code=201)
+def pilot_add_key(body: KeyIn, p: Principal = Depends(require_platform("platform:administer")),
+                  db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    set_session_tenant(db, None, bypass_rls=True)
+    if not body.key.strip().startswith("sk-or-"):
+        raise ValidationFailed("Une clé OpenRouter commence par « sk-or- ».")
+    out = orr.add_key(db, body.key, body.label)
+    orr.check_keys(db)
+    p.audit(db, "openrouter.key_add", resource_type="platform", details={"hint": out["hint"], "label": out["label"]})
+    return out
+
+
+@router.delete("/platform/openrouter/keys/{key_id}", status_code=204)
+def pilot_remove_key(key_id: str, p: Principal = Depends(require_platform("platform:administer")),
+                     db: Session = Depends(get_db, scope="function")) -> None:
+    set_session_tenant(db, None, bypass_rls=True)
+    if not orr.remove_key(db, key_id):
+        raise NotFound("Clé introuvable")
+    p.audit(db, "openrouter.key_remove", resource_type="platform", details={"id": key_id})
+
+
+@router.post("/platform/openrouter/refresh")
+def pilot_refresh(p: Principal = Depends(require_platform("platform:administer")),
+                  db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    set_session_tenant(db, None, bypass_rls=True)
+    orr.refresh(db, force=True)
+    return orr.public_config(db)
+
+
+# ------------------------------------------------------------------ organisation
+def _tenant_view(db: Session, p: Principal) -> dict[str, Any]:
+    cfg = orr.config(db)
+    st = orr.state(db)
+    own = ai_service.own_provider(db, p.tenant_id)
+    tcfg = orr.tenant_config(db, p.tenant_id)
+    in_use = orr.available(db) and tcfg["use_platform"] and (own is None or cfg["mode"] == "everywhere")
+    return {
+        "available": orr.available(db), "in_use": in_use, "platform_mode": cfg["mode"],
+        "own_provider": own.name if own else None, "paid_model": cfg.get("paid_model"),
+        "pilot_interactive_tier": cfg["interactive_tier"], "settings": tcfg,
+        "free_models": [{k: m[k] for k in ("id", "name", "context_length", "json")} for m in st.get("free_models") or []][:25],
+        "active_free": orr.free_models(db, p.tenant_id), "models_checked_at": st.get("models_checked_at"),
+        "paid_budget": orr.paid_budget(db, p.tenant_id), "paid_used_today": orr.paid_tokens_today(db, p.tenant_id),
+        "pilot_paid_cap": cfg["paid_daily_tokens_per_tenant"], "usage": orr.usage_summary(db, p.tenant_id),
+    }
+
+
+@router.get("/ai/openrouter")
+def tenant_get(p: Principal = Depends(require("prompt:read")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    return _tenant_view(db, p)
+
+
+class TenantIn(BaseModel):
+    use_platform: bool | None = None
+    interactive_tier: Literal["free", "paid"] | None = None
+    preferred_free: list[str] | None = Field(default=None, max_length=5)
+    paid_daily_tokens: int | None = Field(default=None, ge=0, le=100_000_000)
+
+
+@router.put("/ai/openrouter")
+def tenant_put(body: TenantIn, p: Principal = Depends(require("tenant_settings:administer")),
+               db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    patch = body.model_dump(exclude_unset=True)
+    orr.save_tenant_config(db, p.tenant_id, patch)
+    if orr.available(db):
+        orr.ensure_managed(db, p.tenant_id)
+    p.audit(db, "openrouter.tenant_configure", resource_type="tenant", resource_id=p.tenant_id, details=patch)
+    return _tenant_view(db, p)

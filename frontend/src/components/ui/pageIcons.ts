@@ -1,6 +1,7 @@
 import { useLocation } from "react-router-dom";
 import {
   Wand2,
+  Route,
   Activity, Archive, AtSign, BadgeEuro, BarChart3, Blocks, Bot, Boxes, BrainCircuit, Building2, ClipboardCheck, Cpu, Eye,
   FileSignature, FolderArchive, FolderKanban, FolderTree, GitBranch, HardDrive, KeySquare, LayoutDashboard, LifeBuoy, Mail, Megaphone, Radar, ScanText, ListChecks, Map,
   MessageCircleQuestion, Plug, ScrollText, Server, Settings, Shapes, Share2, ShieldCheck, Sparkles, Trash2, Users, Waypoints, Zap,
@@ -18,7 +19,7 @@ const ICONS: [string, LucideIcon][] = [
   ["/lina", Bot], ["/objects", Boxes], ["/processing", Cpu], ["/projects", FolderKanban], ["/reports", BarChart3],
   ["/requests", MessageCircleQuestion], ["/settings", Settings], ["/shares", Share2], ["/signatures", FileSignature],
   ["/support", LifeBuoy], ["/tasks", ListChecks], ["/trash", Trash2], ["/validation", ClipboardCheck], ["/victor", Sparkles],
-  ["/roadmap", Map], ["/announcements", Megaphone], ["/risks", Radar], ["/platform/ocr", ScanText], ["/platform/rag", BrainCircuit], ["/admin/risks", Radar], ["/compare", LayoutDashboard],
+  ["/roadmap", Map], ["/announcements", Megaphone], ["/risks", Radar], ["/platform/ocr", ScanText], ["/platform/rag", BrainCircuit], ["/platform/openrouter", Route], ["/admin/risks", Radar], ["/compare", LayoutDashboard],
 ];
 
 export function usePageIcon(): LucideIcon | undefined {

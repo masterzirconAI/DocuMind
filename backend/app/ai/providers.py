@@ -39,6 +39,11 @@ class ProviderConfig:
     temperature: float | None = None
     max_tokens: int = 2048
     timeout_seconds: int = 60
+    # OpenRouter and other gateways: extra request fields (e.g. the `models` fallback list), extra headers,
+    # and spare keys tried in turn when a key is refused, out of credit or rate-limited.
+    extra_body: dict | None = None
+    extra_headers: dict | None = None
+    alt_keys: tuple[str, ...] = ()
 
 
 @dataclass
@@ -62,6 +67,13 @@ def _request(cfg: ProviderConfig, system: str, user: str, json_mode: bool) -> tu
             body["temperature"] = cfg.temperature
         if json_mode:
             body["response_format"] = {"type": "json_object"}
+        if cfg.extra_headers:
+            headers = {**headers, **cfg.extra_headers}
+        for k, v in (cfg.extra_body or {}).items():
+            if v is None:
+                body.pop(k, None)  # e.g. response_format unsupported by some free models
+            else:
+                body[k] = v
         return f"{base}/chat/completions", headers, body
     if cfg.kind == "azure_openai":
         if not cfg.base_url:
@@ -146,11 +158,33 @@ def _post(cfg: ProviderConfig, url: str, headers: dict, body: dict) -> tuple[dic
     raise last
 
 
+KEY_ROTATION_STATUSES = (401, 402, 403, 429)
+
+
+def _with_keys(cfg: ProviderConfig) -> list[ProviderConfig]:
+    """The configuration once per usable key (the main key first, then the spare ones)."""
+    from dataclasses import replace
+
+    return [cfg, *(replace(cfg, api_key=k, alt_keys=()) for k in cfg.alt_keys if k and k != cfg.api_key)]
+
+
 def complete(cfg: ProviderConfig, system: str, user: str, *, json_mode: bool = True) -> Completion:
-    url, headers, body = _request(cfg, system, user, json_mode)
-    data, latency = _post(cfg, url, headers, body)
-    text, tin, tout, model = _parse(cfg, data)
-    return Completion(text=text, input_tokens=tin, output_tokens=tout, latency_ms=latency, model=model)
+    last: AIProviderError | None = None
+    for current in _with_keys(cfg):
+        url, headers, body = _request(current, system, user, json_mode)
+        try:
+            data, latency = _post(current, url, headers, body)
+        except AIProviderError as exc:
+            last = exc
+            if exc.status in KEY_ROTATION_STATUSES:
+                continue  # refused / out of credit / rate-limited key: try the next one
+            raise
+        text, tin, tout, model = _parse(current, data)
+        if isinstance(data.get("error"), dict) and not text:
+            raise AIProviderError(f"{cfg.kind}: {data['error'].get('message', 'error')}", retryable=True)
+        return Completion(text=text, input_tokens=tin, output_tokens=tout, latency_ms=latency, model=model)
+    assert last is not None
+    raise last
 
 
 @dataclass
@@ -252,6 +286,21 @@ def _stream_delta(cfg: ProviderConfig, event: dict, usage: dict) -> str:
 
 
 def stream(cfg: ProviderConfig, system: str, user: str, holder: dict) -> Iterator[str]:
+    """Like ``_stream_once`` but tries the spare keys when a key is refused before anything was produced."""
+    keys = _with_keys(cfg)
+    for i, current in enumerate(keys):
+        started = False
+        try:
+            for delta in _stream_once(current, system, user, holder):
+                started = True
+                yield delta
+            return
+        except AIProviderError as exc:
+            if started or exc.status not in KEY_ROTATION_STATUSES or i == len(keys) - 1:
+                raise
+
+
+def _stream_once(cfg: ProviderConfig, system: str, user: str, holder: dict) -> Iterator[str]:
     """Yield text deltas; ``holder['completion']`` receives the final Completion (text + usage).
     Providers that answer with a plain JSON body instead of SSE are handled transparently (single delta)."""
     import json as _json

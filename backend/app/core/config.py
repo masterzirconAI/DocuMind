@@ -94,6 +94,9 @@ class Settings(BaseSettings):
     # If unset, a key is derived from DOCUMIND_SECRET_KEY (rotate both together).
     encryption_key: str | None = None
     ai_max_retries: int = 3
+    # Default OpenRouter keys (comma-separated), always available to every organisation; the Pilot can add more in the app.
+    openrouter_api_keys: str = ""
+    openrouter_site_url: str = "https://doctasensAI.zirconai.fr"
     ai_retry_base_seconds: float = 1.0
     ai_max_document_chars: int = 60_000
 

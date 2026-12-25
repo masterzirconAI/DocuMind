@@ -47,6 +47,13 @@ def _session_payload(db: Session, issued: IssuedTokens) -> SessionOut:
     # and a client that immediately uses the new access token (or rotated refresh token) could find no session
     # yet and be told "session revoked".
     db.commit()
+    try:  # opening the site signed in: re-check the OpenRouter keys / free models if older than the interval
+        from app.services.openrouter_service import refresh_if_stale
+
+        if refresh_if_stale(db):
+            db.commit()
+    except Exception:  # noqa: BLE001 - never block a sign-in
+        db.rollback()
 
     memberships = auth_service.active_memberships(db, issued.user.id)
     perms = sorted(load_permissions(db, issued.tenant.id, issued.user.id)) if issued.tenant else []

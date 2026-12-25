@@ -10,6 +10,7 @@ import type { AIProviderT, AIUsage, LinaStatus, Prompt, PromptTestResult, Prompt
 import { cn, formatDateTime, timeAgo } from "@/utils/format";
 import { Badge, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader, Select, Switch, Textarea, Tabs } from "@/components/ui/primitives";
 import { TenantRagPanel } from "@/features/ai/TenantRagPanel";
+import { TenantOpenRouterPanel } from "@/features/ai/TenantOpenRouterPanel";
 import { ConfirmDialog, Dialog } from "@/components/ui/overlay";
 
 const KINDS: { value: ProviderKind; label: string; key: boolean; url: "none" | "optional" | "required"; hint: string }[] = [
@@ -28,7 +29,7 @@ export default function AIPage() {
       <PageHeader title="Intelligence IA"
                   description="Fournisseurs d'IA de votre organisation, consignes (prompts) versionnées et consommation. Le pipeline classe les documents et extrait leurs métadonnées avec ces réglages." />
       <Tabs value={tab} onChange={setTab} items={[{ value: "providers", label: "Fournisseurs" }, { value: "prompts", label: "Prompt Studio" }, { value: "usage", label: "Consommation" }]} />
-      {tab === "providers" && <div className="space-y-6"><TenantRagPanel /><Providers /></div>}
+      {tab === "providers" && <div className="space-y-6"><TenantOpenRouterPanel /><TenantRagPanel /><Providers /></div>}
       {tab === "prompts" && <PromptStudio />}
       {tab === "usage" && <Usage />}
     </>

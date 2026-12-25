@@ -67,14 +67,47 @@ def get_setting(db: Session, tenant_id: uuid.UUID, key: str, default: Any = None
 
 
 # ---------------------------------------------------------------- providers
-def active_provider(db: Session, tenant_id: uuid.UUID, provider_id: uuid.UUID | None = None) -> AIProvider | None:
+def own_provider(db: Session, tenant_id: uuid.UUID) -> AIProvider | None:
+    """The organisation's own default provider (the platform-managed OpenRouter rows excluded)."""
+    from app.services import openrouter_service as orr
+
+    rows = db.scalars(select(AIProvider).where(AIProvider.tenant_id == tenant_id, AIProvider.is_active.is_(True))
+                      .order_by(AIProvider.is_default.desc(), AIProvider.created_at))
+    return next((p for p in rows if not orr.is_managed(p)), None)
+
+
+def active_provider(db: Session, tenant_id: uuid.UUID, provider_id: uuid.UUID | None = None,
+                    feature: str | None = None) -> AIProvider | None:
+    """Explicit provider if asked; otherwise the organisation's own provider, or the platform's OpenRouter
+    (free tier for processing, paid tier for interactive work when configured) — so there is always one."""
+    from app.services import openrouter_service as orr
+
     stmt = select(AIProvider).where(AIProvider.tenant_id == tenant_id, AIProvider.is_active.is_(True))
     if provider_id:
         return db.scalar(stmt.where(AIProvider.id == provider_id))
-    return db.scalar(stmt.order_by(AIProvider.is_default.desc(), AIProvider.created_at).limit(1))
+    return orr.pick(db, tenant_id, feature, own_provider(db, tenant_id))
+
+
+def fallback_chain(db: Session, tenant_id: uuid.UUID, provider: AIProvider) -> list[AIProvider]:
+    """Provider, its configured fallback, then the free OpenRouter tier (automatic switch)."""
+    from app.services import openrouter_service as orr
+
+    chain = [provider]
+    if provider.fallback_provider_id:
+        fb = active_provider(db, tenant_id, provider.fallback_provider_id)
+        if fb is not None and fb.id != provider.id:
+            chain.append(fb)
+    free = orr.fallback_for(db, tenant_id, provider)
+    if free is not None and all(free.id != c.id for c in chain):
+        chain.append(free)
+    return chain
 
 
 def provider_config(p: AIProvider, model: str | None = None) -> ProviderConfig:
+    from app.services import openrouter_service as orr
+
+    if orr.is_managed(p):
+        return orr.build_config(p, model)
     return ProviderConfig(
         kind=p.kind.value, api_key=decrypt(p.api_key_encrypted) if p.api_key_encrypted else None,
         model=model or p.default_model, base_url=p.base_url, api_version=p.api_version,
@@ -190,7 +223,9 @@ def run_prompt(db: Session, tenant_id: uuid.UUID, *, prompt_code: str | None = N
                prompt_version: AIPromptVersion | None = None, variables: dict[str, Any], feature: str,
                idempotency_key: str, document_id: uuid.UUID | None = None, user_id: uuid.UUID | None = None,
                provider_id: uuid.UUID | None = None, model: str | None = None) -> AIResult:
-    provider = active_provider(db, tenant_id, provider_id)
+    from app.services import openrouter_service as orr
+
+    provider = active_provider(db, tenant_id, provider_id, feature=feature)
     if provider is None:
         raise AINotConfigured("No active AI provider configured for this organisation")
     check_quota(db, tenant_id)
@@ -199,17 +234,19 @@ def run_prompt(db: Session, tenant_id: uuid.UUID, *, prompt_code: str | None = N
     user = render(version.user_template, variables)
     json_mode = version.output_format == "json"
 
-    chain = [provider]
-    if provider.fallback_provider_id:
-        fb = active_provider(db, tenant_id, provider.fallback_provider_id)
-        if fb is not None and fb.id != provider.id:
-            chain.append(fb)
+    chain = fallback_chain(db, tenant_id, provider)
     last_error: AIProviderError | None = None
     for i, current in enumerate(chain):
-        used_model = model if (model and i == 0) else (version.model if i == 0 and version.model else current.default_model)
+        managed = orr.is_managed(current)
+        used_model = model if (model and i == 0 and not managed) else (
+            version.model if i == 0 and version.model and not managed else current.default_model)
         key = f"{idempotency_key}:{current.id}"
+        cfg = provider_config(current, used_model)
+        sys_msg, user_msg = system, user
+        if managed:  # token management: the prompt must fit the model's window
+            sys_msg, user_msg, _ = orr.fit(system, user, orr.prompt_budget_chars(db, cfg))
         try:
-            completion = complete(provider_config(current, used_model), system, user, json_mode=json_mode)
+            completion = complete(cfg, sys_msg, user_msg, json_mode=json_mode)
         except AIProviderError as exc:
             record_usage(db, tenant_id=tenant_id, key=key, feature=feature, provider=current, model=used_model,
                          prompt=version, document_id=document_id, user_id=user_id, completion=None, error=str(exc))
@@ -217,7 +254,7 @@ def run_prompt(db: Session, tenant_id: uuid.UUID, *, prompt_code: str | None = N
             last_error = exc
             continue
         cost, credits = record_usage(db, tenant_id=tenant_id, key=key, feature=feature, provider=current,
-                                     model=used_model, prompt=version, document_id=document_id, user_id=user_id,
+                                     model=(completion.model or used_model) if managed else used_model, prompt=version, document_id=document_id, user_id=user_id,
                                      completion=completion, error=None)
         data = parse_json(completion.text) if json_mode else None
         return AIResult(data=data, text=completion.text, completion=completion, provider=current,
@@ -288,15 +325,22 @@ class PreparedStream:
 
 
 def prepare_stream(db: Session, tenant_id: uuid.UUID, *, prompt_code: str, variables: dict[str, Any]) -> PreparedStream:
-    provider = active_provider(db, tenant_id)
+    from app.services import openrouter_service as orr
+
+    feature = prompt_code.split("_")[0] if prompt_code else None
+    provider = active_provider(db, tenant_id, feature=feature)
     if provider is None:
         raise AINotConfigured("No active AI provider configured for this organisation")
     check_quota(db, tenant_id)
     version = resolve_prompt(db, tenant_id, prompt_code)
-    model = version.model or provider.default_model
-    chain = [(provider.id, model, provider_config(provider, model))]
-    if provider.fallback_provider_id:
-        fb = active_provider(db, tenant_id, provider.fallback_provider_id)
-        if fb is not None and fb.id != provider.id:
-            chain.append((fb.id, fb.default_model, provider_config(fb, fb.default_model)))
-    return PreparedStream(chain, render(version.system_prompt, variables), render(version.user_template, variables), version.id)
+    system, user = render(version.system_prompt, variables), render(version.user_template, variables)
+    chain = []
+    for i, current in enumerate(fallback_chain(db, tenant_id, provider)):
+        managed = orr.is_managed(current)
+        model = version.model if (i == 0 and version.model and not managed) else current.default_model
+        chain.append((current.id, model, provider_config(current, model)))
+    budgets = [orr.prompt_budget_chars(db, c) for pid, _, c in chain
+               if (p := db.get(AIProvider, pid)) is not None and orr.is_managed(p)]
+    if budgets:  # one prompt for the whole chain: fit the smallest window
+        system, user, _ = orr.fit(system, user, min(budgets))
+    return PreparedStream(chain, system, user, version.id)

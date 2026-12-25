@@ -38,6 +38,8 @@ celery_app.conf.update(
         "storage-reconcile": {"task": "documind.storage_reconcile", "schedule": 86400.0},
         "risk-sweep": {"task": "documind.risk_sweep", "schedule": 86400.0},
         "auto-processing-sweep": {"task": "documind.auto_processing_sweep", "schedule": 3600.0},
+        # ticks every 5 min; the scan itself runs every `scan_interval_minutes` (30) and key checks every 24 h
+        "openrouter-refresh": {"task": "documind.openrouter_refresh", "schedule": 300.0},
     },
 )
 
@@ -130,6 +132,15 @@ def retention_sweep_task() -> dict:
     from app.services.retention_service import sweep
 
     return sweep()
+
+
+@celery_app.task(name="documind.openrouter_refresh")
+def openrouter_refresh_task(force: bool = False) -> dict:
+    from app.database.session import session_scope
+    from app.services.openrouter_service import refresh
+
+    with session_scope(bypass_rls=True) as db:
+        return refresh(db, force=force)
 
 
 @celery_app.task(name="documind.auto_processing_sweep")
