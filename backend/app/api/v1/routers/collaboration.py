@@ -97,13 +97,7 @@ def delete_comment(document_id: uuid.UUID, comment_id: uuid.UUID, p: Principal =
     return Message(message="Comment deleted")
 
 
-@router.get("/documents/{document_id}/history")
-def history(document_id: uuid.UUID, p: Principal = Depends(require("document:read")), db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
-    """Who did what on the document (from the tamper-evident audit trail)."""
-    doc = get_owned(db, Document, p.tenant_id, document_id, include_deleted=True, label="Document")
-    rows = db.scalars(select(AuditLog).where(AuditLog.tenant_id == p.tenant_id, AuditLog.resource_id == str(doc.id))
-                      .order_by(AuditLog.id.desc()).limit(300))
-    return [{"action": a.action, "actor": a.actor_email, "details": a.details, "created_at": a.created_at} for a in rows]
+# GET /documents/{id}/history: see routers/assignments.py (business and technical history)
 
 
 class OwnerIn(BaseModel):

@@ -12,6 +12,7 @@ from app.models.ai import (
     ProviderKind,
 )
 from app.models.announcement import Announcement, AnnouncementRecipient
+from app.models.assignment import Assignment
 from app.models.audit import AuditLog, Notification
 from app.models.automation import EventRule, EventRuleRun
 from app.models.catalog import InstallationStatus, SocleInstallation, SocleInstallationItem
@@ -119,4 +120,5 @@ __all__ = [
     "UserPreference", "ViewScope", "AIModelPrice", "AIPrompt", "AIPromptTest", "AIPromptVersion", "AIProvider",
     "AIUsageEvent", "PromptStatus", "ProviderKind",
     "StorageHealthCheck", "StorageOperation", "SystemStorageConfig", "TenantStorageProfile", "IdentityProvider", "TenantIdentityProvider", "UserIdentity", "UserImportJob", "UserModuleLicence",
+    "Assignment",
 ]

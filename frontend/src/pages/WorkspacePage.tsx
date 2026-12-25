@@ -10,7 +10,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { confirm } from "@/components/ui/confirm";
 import {
-  AlertTriangle, ChevronDown, Clock, Wand2, ChevronLeft, ChevronRight, ClipboardCheck, Eye, FileText, Filter, GitBranch, History,
+  AlertTriangle, ChevronDown, Clock, Send, UserCheck, Wand2, ChevronLeft, ChevronRight, ClipboardCheck, Eye, FileText, Filter, GitBranch, History,
   Inbox, KeyRound, Layers, ListChecks, Lock, LockKeyhole, PanelRightClose, RefreshCw, Search, Share2, ShieldCheck,
   Star, Tag, User, Users, X,
 } from "lucide-react";
@@ -23,11 +23,13 @@ import { cn, formatDate, formatDateTime, timeAgo } from "@/utils/format";
 import { Badge, Button, EmptyState, Input, Select, Skeleton, Spinner, Switch, Tabs } from "@/components/ui/primitives";
 import { DocumentStatusBadge } from "@/components/StatusBadge";
 import { LaunchVictor } from "@/features/victor/LaunchVictor";
+import { AssignDialog } from "@/features/assign/AssignDialog";
+import { AssignmentCards } from "@/features/assign/AssignmentCards";
 import { MetadataPanel } from "@/features/viewer/MetadataPanel";
 import { WorkflowPanel } from "@/features/viewer/WorkflowPanel";
 import { HistoryPanel } from "@/features/viewer/CollabPanels";
 
-type BasketKey = "all" | "pending_processing" | "my_tasks" | "to_validate" | "attention" | "mine" | "checked_out";
+type BasketKey = "all" | "assigned" | "pending_processing" | "my_tasks" | "to_validate" | "attention" | "mine" | "checked_out";
 type Source =
   | { kind: "basket"; key: BasketKey }
   | { kind: "view"; id: string; name: string; filters: DocumentFilters }
@@ -36,7 +38,7 @@ type Source =
 interface QueueState { state: string; label: string; color: string | null; count: number; mine: number }
 interface QueueGroup { workflow_key: string; workflow: string; kind: string; count: number; states: QueueState[] }
 interface Queues {
-  baskets: { pending_processing: number | null; my_tasks: number; to_validate: number | null; attention: number; mine: number; checked_out: number };
+  baskets: { assigned: number; pending_processing: number | null; my_tasks: number; to_validate: number | null; attention: number; mine: number; checked_out: number };
   workflows: QueueGroup[];
 }
 interface AutoStatus { enabled: boolean; hold_incoming: boolean; allow_user_toggle: boolean; my_auto: boolean; pending: number; pending_mine: number }
@@ -117,7 +119,7 @@ export default function WorkspacePage() {
         return api<Page<DocumentSummary>>("/workspace/queues/documents", {
           query: { workflow: source.workflow, state: source.state, mine: source.mine || undefined, ...paging },
         });
-      if (source.kind === "basket" && (source.key === "my_tasks" || source.key === "checked_out" || source.key === "pending_processing"))
+      if (source.kind === "basket" && ["my_tasks", "checked_out", "pending_processing", "assigned"].includes(source.key))
         return api<Page<DocumentSummary>>(`/workspace/baskets/${source.key}/documents`, { query: paging });
       const f: DocumentFilters = source.kind === "view" ? source.filters : {};
       const meta = Object.entries(f.meta ?? {}).map(([k, v]) => `${k}:${v}`);
@@ -137,7 +139,7 @@ export default function WorkspacePage() {
   });
 
   // queues and baskets come pre-filtered server-side; refine them locally with the search / type / status filters
-  const serverFiltered = !(source.kind === "queue" || (source.kind === "basket" && ["my_tasks", "checked_out", "pending_processing"].includes(source.key)));
+  const serverFiltered = !(source.kind === "queue" || (source.kind === "basket" && ["my_tasks", "checked_out", "pending_processing", "assigned"].includes(source.key)));
   const pendingMode = source.kind === "basket" && source.key === "pending_processing";
   const [checked, setChecked] = useState<Set<string>>(new Set());
   useEffect(() => { setChecked(new Set()); }, [source]);
@@ -341,6 +343,7 @@ function Navigator({ source, onSelect, queues, loading, views, canWorkflow, onRe
   const key = sourceKey(source);
   const b = queues?.baskets;
   const baskets: { key: BasketKey; label: string; icon: typeof Inbox; count?: number | null; show: boolean; alert?: boolean }[] = [
+    { key: "assigned", label: t("Assignés à moi"), icon: UserCheck, count: b?.assigned, show: true, alert: true },
     { key: "pending_processing", label: t("En attente de traitement"), icon: Clock, count: b?.pending_processing, show: b?.pending_processing != null, alert: true },
     { key: "my_tasks", label: t("Mes tâches"), icon: ListChecks, count: b?.my_tasks, show: canWorkflow },
     { key: "to_validate", label: t("À valider"), icon: ClipboardCheck, count: b?.to_validate, show: b?.to_validate !== null },
@@ -448,7 +451,7 @@ function NavRow({ active, icon: Icon, label, count, alert, onClick }: {
 
 function SourceTitle({ source }: { source: Source }) {
   const LABEL: Record<BasketKey, string> = {
-    all: "Tous les documents", pending_processing: "En attente de traitement", my_tasks: "Mes tâches", to_validate: "À valider",
+    all: "Tous les documents", assigned: "Assignés à moi", pending_processing: "En attente de traitement", my_tasks: "Mes tâches", to_validate: "À valider",
     attention: "À traiter", mine: "Mes documents", checked_out: "Extraits par moi",
   };
   if (source.kind === "basket") return <h1 className="text-base font-semibold">{t(LABEL[source.key])}</h1>;
@@ -499,6 +502,7 @@ function DocumentCard({ id, wf, onClose, held, onProcess, busy }: {
   id: string; wf?: WfState; onClose: () => void; held?: boolean; onProcess?: () => void; busy?: boolean;
 }) {
   const [tab, setTab] = useState<CardTab>("props");
+  const [assign, setAssign] = useState(false);
   const doc = useDocument(id);
   const types = useDocumentTypes();
   const d = doc.data;
@@ -543,9 +547,12 @@ function DocumentCard({ id, wf, onClose, held, onProcess, busy }: {
         )}
         <div className="mt-3 flex gap-2">
           <Button size="sm" asChild className="flex-1"><Link to={`/documents/${d.id}`}><Eye className="size-3.5" /> {t("Ouvrir")}</Link></Button>
+          <Button size="sm" variant="outline" onClick={() => setAssign(true)} aria-label={t("Assigner")} data-testid="ws-assign"><Send className="size-3.5" /></Button>
           <LaunchVictor compact label={t("Victor")} context={{ module: t("Poste de traitement"), label: d.title, entity_type: "document", entity_id: d.id }} />
         </div>
       </div>
+      <AssignDialog target={assign ? { type: "document", ref: d.id, label: d.title } : null} onClose={() => setAssign(false)} />
+      <div className="px-4 pt-3 empty:hidden"><AssignmentCards documentId={d.id} /></div>
       <Tabs value={tab} onChange={setTab} className="px-3 pt-2" items={[
         { value: "props", label: t("Propriétés"), icon: Tag },
         { value: "workflow", label: t("Workflow"), icon: GitBranch },

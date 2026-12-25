@@ -1,8 +1,9 @@
 import { LaunchVictor } from "@/features/victor/LaunchVictor";
+import { AssignDialog, type AssignTarget } from "@/features/assign/AssignDialog";
 import { ActiveServiceNotice } from "@/features/ServiceSwitcher";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Download, Eye, FileStack, Search, Share2, SlidersHorizontal, Trash2, Upload, X, Mail, Columns2 } from "lucide-react";
+import { Download, Eye, FileStack, Search, Share2, SlidersHorizontal, Trash2, Upload, X, Mail, Columns2, Send } from "lucide-react";
 import { MailDialog } from "@/features/documents/DocumentActionDialogs";
 import { toast } from "sonner";
 import { api, downloadFile } from "@/api/client";
@@ -43,6 +44,7 @@ export default function DocumentsPage() {
   const canDrop = can("document:create");
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [assignTarget, setAssignTarget] = useState<AssignTarget | null>(null);
   const [shareTarget, setShareTarget] = useState<ShareTarget | null>(null);
   const [mailIds, setMailIds] = useState<string[] | null>(null);
   const defaultApplied = useRef(false);
@@ -231,6 +233,7 @@ export default function DocumentsPage() {
                   <Button size="sm" variant="outline" onClick={() => setMailIds([...selected])}><Mail /> {t("Envoyer par e-mail")}</Button>
                   {selected.size >= 2 && selected.size <= 4 && (
                     <Button size="sm" variant="outline" onClick={() => navigate(`/compare?ids=${[...selected].join(",")}`)}><Columns2 /> {t("Afficher côte à côte")}</Button>)}
+                  <Button size="sm" variant="outline" onClick={() => setAssignTarget({ type: "document", ref: [...selected].join(","), label: `${selected.size} ${t("document(s) sélectionné(s)")}` })}><Send /> {t("Assigner")}</Button>
                   <LaunchVictor compact context={{ module: t("Documents"), label: `${selected.size} ${t("document(s) sélectionné(s)")}`, entity_type: "document", entity_ids: [...selected] }} />
                   <button className="text-xs text-primary hover:underline" onClick={() => setSelected(new Set())}>{t("Désélectionner")}</button>
                 </div>
@@ -272,6 +275,7 @@ export default function DocumentsPage() {
 
       {mailIds && <MailDialog ids={mailIds} onClose={() => setMailIds(null)} />}
       <ShareDialog target={shareTarget} onClose={() => { setShareTarget(null); setSelected(new Set()); }} />
+      <AssignDialog target={assignTarget} onClose={() => setAssignTarget(null)} />
       <UploadDialog open={uploadOpen} onOpenChange={(o) => { setUploadOpen(o); if (!o) setDropped(null); }}
                     defaultFolder={filters.folder_id ?? null} initialFiles={dropped} />
       {dragOver && (

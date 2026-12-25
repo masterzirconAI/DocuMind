@@ -1,3 +1,4 @@
+import { EntityHistory } from "@/features/assign/DocumentHistory";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Lock, Trash2 } from "lucide-react";
@@ -74,11 +75,5 @@ export function RequestsPanel({ docId }: { docId: string }) {
 }
 
 export function HistoryPanel({ docId }: { docId: string }) {
-  const { data = [] } = useQuery({ queryKey: ["doc-history", docId], queryFn: () => api<{ action: string; actor: string | null; created_at: string }[]>(`/documents/${docId}/history`) });
-  return (
-    <ul className="divide-y text-sm">{data.map((h, i) => (
-      <li key={i} className="flex justify-between gap-3 px-4 py-2"><span className="font-mono text-xs">{h.action}</span>
-        <span className="text-xs text-muted-foreground">{h.actor ?? "système"} · {formatDateTime(h.created_at)}</span></li>))}
-      {!data.length && <li className="p-4 text-muted-foreground">Aucun historique.</li>}</ul>
-  );
+  return <div className="p-4"><EntityHistory path={`/documents/${docId}/history`} queryKey={docId} /></div>;
 }

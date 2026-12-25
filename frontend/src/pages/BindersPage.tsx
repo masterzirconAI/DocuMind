@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { FolderArchive, Search } from "lucide-react";
+import { FolderArchive, Search, Send } from "lucide-react";
+import { AssignDialog, type AssignTarget } from "@/features/assign/AssignDialog";
 import { api } from "@/api/client";
 import { useDocumentTypes } from "@/hooks/queries";
 import { Card, EmptyState, Input, PageHeader, Select, Spinner } from "@/components/ui/primitives";
@@ -13,6 +14,7 @@ export default function BindersPage() {
   const { data: types = [] } = useDocumentTypes();
   const [typeId, setTypeId] = useState("");
   const [q, setQ] = useState("");
+  const [assign, setAssign] = useState<AssignTarget | null>(null);
   const { data = [], isLoading } = useQuery({ queryKey: ["binders", typeId], queryFn: () => api<Binder[]>("/documents/binders/list", { query: { document_type_id: typeId || undefined } }) });
   const groups = useMemo(() => {
     const out: Record<string, Binder[]> = {};
@@ -37,14 +39,19 @@ export default function BindersPage() {
           <h2 className="mb-2 text-sm font-semibold text-muted-foreground">{type} <span className="font-normal">· {binders.length} classeur(s)</span></h2>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {binders.map((b) => (
-              <Link key={b.binder} to={`/documents?binder=${encodeURIComponent(b.binder)}`}
-                    className="group flex items-center gap-3 rounded-xl border bg-card p-4 transition-shadow hover:shadow-md">
-                <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground"><FolderArchive className="size-5" /></div>
-                <div className="min-w-0"><div className="truncate font-medium group-hover:text-primary">{b.binder}</div>
-                  <div className="text-xs text-muted-foreground">{b.count} document{b.count > 1 ? "s" : ""}</div></div>
-              </Link>))}
+              <div key={b.binder} className="group relative flex items-center gap-3 rounded-xl border bg-card p-4 transition-shadow hover:shadow-md">
+                <Link to={`/documents?binder=${encodeURIComponent(b.binder)}`} className="flex min-w-0 flex-1 items-center gap-3">
+                  <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground"><FolderArchive className="size-5" /></div>
+                  <div className="min-w-0"><div className="truncate font-medium group-hover:text-primary">{b.binder}</div>
+                    <div className="text-xs text-muted-foreground">{b.count} document{b.count > 1 ? "s" : ""}</div></div>
+                </Link>
+                <button type="button" onClick={() => setAssign({ type: "binder", ref: b.binder, label: `${b.binder} (${b.count})` })} title="Assigner le classeur"
+                        aria-label="Assigner le classeur" className="rounded-md p-1.5 text-muted-foreground opacity-0 transition hover:bg-muted hover:text-primary group-hover:opacity-100 focus:opacity-100">
+                  <Send className="size-4" /></button>
+              </div>))}
           </div>
         </section>))}
+      <AssignDialog target={assign} onClose={() => setAssign(null)} />
     </div>
   );
 }

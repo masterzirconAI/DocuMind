@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Bot, Flame, Scale, ChevronDown, ChevronUp, GripHorizontal, Maximize2, PanelRight, PictureInPicture2, Download, Share2, Lock, Mail, MessageCircleQuestion, MoreHorizontal, PauseCircle, Pencil, PlayCircle, RotateCcw, Scissors, Trash2, Unlock, XCircle, FileSignature } from "lucide-react";
+import { ArrowLeft, Bot, Flame, Scale, ChevronDown, ChevronUp, GripHorizontal, Maximize2, PanelRight, PictureInPicture2, Download, Share2, Lock, Mail, MessageCircleQuestion, MoreHorizontal, PauseCircle, Pencil, PlayCircle, RotateCcw, Scissors, Trash2, Unlock, XCircle, FileSignature, Send } from "lucide-react";
 import { MailDialog, ReasonDialog, RequestDialog } from "@/features/documents/DocumentActionDialogs";
 import { CommentsPanel, HistoryPanel, RequestsPanel } from "@/features/viewer/CollabPanels";
 import { toast } from "sonner";
@@ -16,6 +16,8 @@ import { MetadataPanel } from "@/features/viewer/MetadataPanel";
 import { ObjectsPanel } from "@/features/viewer/ObjectsPanel";
 import { AIBar } from "@/features/viewer/AIBar";
 import { LaunchVictor } from "@/features/victor/LaunchVictor";
+import { AssignDialog } from "@/features/assign/AssignDialog";
+import { AssignmentCards } from "@/features/assign/AssignmentCards";
 import { WorkflowPanel } from "@/features/viewer/WorkflowPanel";
 import { DocumentSignatures } from "@/features/signatures/Signatures";
 import { DocumentCertification } from "@/features/signatures/Certification";
@@ -41,6 +43,7 @@ const TABS = [
 ] as const;
 
 export default function DocumentViewerPage() {
+  const [assignOpen, setAssignOpen] = useState(false);
   const { id = "" } = useParams();
   const navigate = useNavigate();
   const can = useCan();
@@ -122,7 +125,11 @@ export default function DocumentViewerPage() {
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <Button variant="ghost" size="icon" onClick={() => navigate(-1)} aria-label={t("Retour")}><ArrowLeft /></Button>
         <div className="order-last sm:order-none sm:ml-auto">
-          <LaunchVictor compact context={{ module: t("Document"), label: doc.title, entity_type: "document", entity_id: doc.id }} />
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => setAssignOpen(true)} data-testid="viewer-assign"><Send className="size-3.5" /> {t("Assigner")}</Button>
+            <LaunchVictor compact context={{ module: t("Document"), label: doc.title, entity_type: "document", entity_id: doc.id }} />
+          </div>
+          <AssignDialog target={assignOpen ? { type: "document", ref: doc.id, label: doc.title } : null} onClose={() => setAssignOpen(false)} />
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -259,6 +266,7 @@ export default function DocumentViewerPage() {
       {requesting && <RequestDialog docId={doc.id} onClose={() => setRequesting(false)} />}
       {reasonKind && <ReasonDialog docId={doc.id} kind={reasonKind} onClose={() => setReasonKind(null)} onDone={() => { setReasonKind(null); invalidate(); }} />}
       {!doc.deleted_at && <AIBar doc={doc} />}
+      <div className="mb-3 empty:hidden"><AssignmentCards documentId={doc.id} /></div>
       <div className="mb-2 flex items-center justify-end gap-1 text-xs">
         <span className="mr-1 text-muted-foreground">{t("Affichage :")}</span>
         {([["docked", PanelRight, t("Panneau à droite")], ["floating", PictureInPicture2, t("Panneau flottant")]] as const).map(([m, Icon, l]) => (

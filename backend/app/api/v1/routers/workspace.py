@@ -41,6 +41,13 @@ def _service_scope(db: Session) -> Any:
     return Document.service_id.is_(None) if sid is None else or_(Document.service_id.is_(None), Document.service_id == sid)
 
 
+def _assigned_count(db: Session, p: Principal) -> int:
+    from app.models import Assignment
+
+    return db.scalar(select(func.count()).select_from(Assignment).where(
+        Assignment.tenant_id == p.tenant_id, Assignment.assignee_user_id == p.user.id, Assignment.status == "open")) or 0
+
+
 def _state_of(inst: WorkflowInstance) -> tuple[str, str, str | None]:
     """(state key, label, colour) of a running instance, whatever its kind."""
     if inst.kind == "state_machine" and inst.current_state:
@@ -85,6 +92,7 @@ def queues(p: Principal = Depends(require("document:read")), db: Session = Depen
         pending = db.scalar(base.where(Document.id.in_(auto_processing.held_query(p.tenant_id).with_only_columns(Document.id))))
     return {
         "baskets": {
+            "assigned": _assigned_count(db, p),
             "pending_processing": pending,
             "my_tasks": len(my_tasks),
             "to_validate": db.scalar(base.where(Document.status == DocumentStatus.pending_validation)) or 0 if p.can("document:validate") else None,
@@ -123,6 +131,12 @@ def basket_documents(basket: str, page: int = Query(1, ge=1), page_size: int = Q
         from app.services.auto_processing import held_query
 
         q = q.where(Document.id.in_(held_query(p.tenant_id).with_only_columns(Document.id)))
+    elif basket == "assigned":
+        from app.models import Assignment
+
+        ids = {i for row in db.scalars(select(Assignment.document_ids).where(
+            Assignment.tenant_id == p.tenant_id, Assignment.assignee_user_id == p.user.id, Assignment.status == "open")) for i in row}
+        q = q.where(Document.id.in_([uuid.UUID(i) for i in ids] or [uuid.uuid4()]))
     elif basket == "checked_out":
         q = q.where(Document.checked_out_by == p.user.id)
     else:

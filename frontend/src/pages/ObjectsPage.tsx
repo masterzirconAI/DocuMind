@@ -1,3 +1,4 @@
+import { EntityHistory } from "@/features/assign/DocumentHistory";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -173,6 +174,10 @@ export default function ObjectsPage() {
                     <Button asChild variant="outline" size="sm" className="w-full">
                       <Link to={`/documents?object=${selected.id}`}><FileStack /> Voir les {selected.document_count} document(s) liés</Link>
                     </Button>
+                  </div>
+                  <div className="border-t p-4">
+                    <div className="mb-2 text-xs font-medium text-muted-foreground">Historique</div>
+                    <EntityHistory path={`/objects/${selected.id}/history`} queryKey={`obj-${selected.id}`} />
                   </div>
                 </>
               ) : (
