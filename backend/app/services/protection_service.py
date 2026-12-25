@@ -103,13 +103,13 @@ def extract(img: Any) -> int | None:
 # ------------------------------------------------------------------ anti-OCR treatment
 def _words(gray: Any) -> list[tuple[int, int, int, int]]:
     """Word boxes found by projection profiles (dark-pixel rows → lines, column gaps → words). No OCR needed."""
-    import numpy as np
+    from PIL import Image
 
-    a = np.asarray(gray) < 140
-    rows = a.sum(axis=1) > 0
+    dark = gray.point(lambda v: 255 if v < 140 else 0).convert("F")  # float, so one ink pixel still counts
+    w, h = dark.size
+    rows = [v > 0 for v in dark.resize((1, h), Image.BOX).getdata()]  # mean of each row: > 0 = some ink
     boxes: list[tuple[int, int, int, int]] = []
     y = 0
-    h, w = a.shape
     while y < h:
         if not rows[y]:
             y += 1
@@ -117,8 +117,8 @@ def _words(gray: Any) -> list[tuple[int, int, int, int]]:
         y0 = y
         while y < h and rows[y]:
             y += 1
-        band = a[y0:y]
-        cols = band.sum(axis=0) > 0
+        band = dark.crop((0, y0, w, y))
+        cols = [v > 0 for v in band.resize((w, 1), Image.BOX).getdata()]
         gap = max(4, (y - y0) // 3)
         x = 0
         while x < w:
