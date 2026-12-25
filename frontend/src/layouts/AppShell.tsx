@@ -5,6 +5,8 @@ import {
   KeySquare,
   Megaphone,
   Radar,
+  PanelsTopLeft,
+  SlidersHorizontal,
   ScanText,
   Mail,
   HardDrive,
@@ -78,58 +80,81 @@ import { t } from "@/i18n";
 
 type NavItem = { to: string; label: string; icon: typeof LayoutDashboard; perm?: string; soon?: boolean; module?: string; flag?: "risks" };
 
-const NAV: { section: string; items: NavItem[] }[] = [
+type Mode = "work" | "config";
+const NAV: { section: string; mode: Mode; items: NavItem[] }[] = [
   {
-    section: t("Espace documentaire"),
+    section: t("Traitement"), mode: "work",
     items: [
+      { to: "/workspace", label: t("Poste de traitement"), icon: PanelsTopLeft, perm: "document:read" },
       { to: "/", label: t("Tableau de bord"), icon: LayoutDashboard },
+      { to: "/tasks", label: t("Mes tâches"), icon: ListChecks, perm: "workflow:read", module: "workflows" },
       { to: "/documents", label: t("Documents"), icon: FolderTree, perm: "document:read" },
-      { to: "/objects", label: t("Référentiels"), icon: Boxes, perm: "business_object:read" },
       { to: "/validation", label: t("Validation"), icon: ClipboardCheck, perm: "metadata:validate" },
-      { to: "/processing", label: t("Traitements"), icon: Cpu, perm: "processing:read" },
-      { to: "/shares", label: t("Partages externes"), icon: Share2, perm: "document:share", module: "sharing" },
       { to: "/binders", label: t("Classeurs"), icon: FolderArchive, perm: "document:read" },
+      { to: "/objects", label: t("Référentiels"), icon: Boxes, perm: "business_object:read" },
       { to: "/requests", label: t("Demandes d'info"), icon: MessageCircleQuestion, perm: "document:read" },
-      { to: "/announcements", label: t("Annonces"), icon: Megaphone },
       { to: "/signatures", label: t("Signatures"), icon: FileSignature, perm: "document:read", module: "signature" },
+      { to: "/shares", label: t("Partages externes"), icon: Share2, perm: "document:share", module: "sharing" },
+      { to: "/announcements", label: t("Annonces"), icon: Megaphone },
       { to: "/trash", label: t("Corbeille"), icon: Trash2, perm: "document:delete" },
     ],
   },
   {
-    section: t("Intelligence"),
+    section: t("Intelligence"), mode: "work",
     items: [
       { to: "/victor", label: t("Victor"), icon: Sparkles, perm: "ai_assistant:read", module: "victor" },
+      { to: "/lina", label: t("Assistant Lina"), icon: Bot, perm: "ai_assistant:read", module: "ai" },
       { to: "/agents", label: t("Agents IA"), icon: Bot, perm: "ai_assistant:read", module: "ai" },
       { to: "/projects", label: t("Projets"), icon: FolderKanban, perm: "project:read", module: "projects" },
-      { to: "/lina", label: t("Assistant Lina"), icon: Bot, perm: "ai_assistant:read", module: "ai" },
-      { to: "/tasks", label: t("Mes tâches"), icon: ListChecks, perm: "workflow:read", module: "workflows" },
       { to: "/reports", label: t("Reporting"), icon: BarChart3, perm: "report:read", module: "reporting" },
       { to: "/risks", label: t("Risques"), icon: Radar, perm: "risk:read", flag: "risks" },
+    ],
+  },
+  {
+    section: t("Aide"), mode: "work",
+    items: [
       { to: "/support", label: t("Support"), icon: LifeBuoy, module: "support" },
       { to: "/licences", label: t("Licences"), icon: BadgeEuro },
     ],
   },
   {
-    section: t("Administration"),
+    section: t("Modèle documentaire"), mode: "config",
     items: [
-      { to: "/admin/document-types", label: t("Types documentaires"), icon: Shapes, perm: "document_type:read" },
-      { to: "/admin/workflows", label: t("Workflows"), icon: GitBranch, perm: "workflow:read", module: "workflows" },
-      { to: "/admin/automation", label: t("Événements & règles"), icon: Zap, perm: "tenant_settings:administer" },
-      { to: "/admin/integrations", label: t("Intégrations"), icon: Plug, perm: "connector:read" },
-      { to: "/admin/groups", label: t("Groupes de sécurité"), icon: ShieldCheck, perm: "group:read" },
-      { to: "/admin/services", label: t("Services"), icon: Building2, perm: "service:read" },
-      { to: "/admin/ai", label: t("Intelligence IA"), icon: BrainCircuit, perm: "prompt:read" },
+      { to: "/admin/document-types", label: t("Types documentaires"), icon: Shapes, perm: "document_type:create" },
       { to: "/admin/object-types", label: t("Types d'objets"), icon: Blocks, perm: "object_type:update" },
-      { to: "/admin/users", label: t("Utilisateurs & rôles"), icon: Users, perm: "user:read" },
-      { to: "/admin/audit", label: t("Journal d'audit"), icon: ScrollText, perm: "audit:read" },
-      { to: "/admin/logs", label: t("Événements & logs"), icon: Activity, perm: "audit:read" },
+      { to: "/admin/workflows", label: t("Workflows"), icon: GitBranch, perm: "workflow:create", module: "workflows" },
+      { to: "/admin/automation", label: t("Événements & règles"), icon: Zap, perm: "tenant_settings:administer" },
       { to: "/admin/retention", label: t("Conservation"), icon: Archive, perm: "tenant_settings:administer" },
       { to: "/admin/risks", label: t("Gestion des risques"), icon: Radar, perm: "risk:administer" },
+    ],
+  },
+  {
+    section: t("Accès & organisation"), mode: "config",
+    items: [
+      { to: "/admin/users", label: t("Utilisateurs & rôles"), icon: Users, perm: "user:read" },
+      { to: "/admin/groups", label: t("Groupes de sécurité"), icon: ShieldCheck, perm: "group:read" },
+      { to: "/admin/services", label: t("Services"), icon: Building2, perm: "service:read" },
+    ],
+  },
+  {
+    section: t("Connexions & intelligence"), mode: "config",
+    items: [
+      { to: "/admin/integrations", label: t("Intégrations"), icon: Plug, perm: "connector:read" },
+      { to: "/admin/ai", label: t("Intelligence IA"), icon: BrainCircuit, perm: "prompt:read" },
       { to: "/admin/storage", label: t("Stockage des fichiers"), icon: HardDrive, perm: "tenant_settings:administer" },
       { to: "/admin/branding", label: t("E-mails & logo"), icon: Mail, perm: "tenant_settings:administer" },
     ],
   },
+  {
+    section: t("Contrôle"), mode: "config",
+    items: [
+      { to: "/processing", label: t("Traitements techniques"), icon: Cpu, perm: "processing:read" },
+      { to: "/admin/audit", label: t("Journal d'audit"), icon: ScrollText, perm: "audit:read" },
+      { to: "/admin/logs", label: t("Événements & logs"), icon: Activity, perm: "audit:read" },
+    ],
+  },
 ];
+const CONFIG_PATHS = NAV.filter((g) => g.mode === "config").flatMap((g) => g.items.map((i) => i.to));
 
 function NavEntry({ item }: { item: NavItem }) {
   return (
@@ -169,8 +194,20 @@ export function AppShell() {
   const riskCfg = useQuery({ queryKey: ["risks", "config"], queryFn: () => api<{ enabled: boolean }>("/risks/config"),
                              enabled: !!session?.tenant, staleTime: 60_000 });
   const flags = { risks: !!riskCfg.data?.enabled };
-  const isPlatform = session.platform_capabilities.includes("platform:read");
+  const location = routeLocation;
   const hasModule = useFeatures();
+  const visible = (i: NavItem) => (!i.perm || can(i.perm)) && hasModule(i.module) && (!i.flag || flags[i.flag]);
+  const configItems = NAV.filter((g) => g.mode === "config").flatMap((g) => g.items).filter(visible);
+  const canConfigure = !!session?.tenant && configItems.length > 0;
+  const routeMode: Mode | null = CONFIG_PATHS.some((p) => location.pathname === p || location.pathname.startsWith(`${p}/`)) ? "config" : null;
+  const [modePref, setModePref] = useState<Mode>(() => { try { return (localStorage.getItem("doctasens-mode") as Mode) || "work"; } catch { return "work"; } });
+  const mode: Mode = canConfigure ? (routeMode ?? (location.pathname === "/settings" ? modePref : "work")) : "work";
+  const switchMode = (m: Mode) => {
+    setModePref(m);
+    try { localStorage.setItem("doctasens-mode", m); } catch { /* private mode */ }
+    navigate(m === "config" ? configItems[0]?.to ?? "/" : "/workspace");
+  };
+  const isPlatform = session.platform_capabilities.includes("platform:read");
 
   const switchTenant = async (tenantId: string) => {
     try {
@@ -226,10 +263,17 @@ export function AppShell() {
           </DropdownMenu>
         )}
 
+        {canConfigure && (
+          <div className="mx-3 mb-3 grid grid-cols-2 gap-1 rounded-lg bg-white/5 p-1 lg:hidden">
+            {([["work", t("Traitement")], ["config", t("Configuration")]] as const).map(([m, label]) => (
+              <button key={m} onClick={() => mode !== m && switchMode(m)} className={cn("rounded-md py-1.5 text-[11px] font-semibold", mode === m ? "bg-white/15 text-white" : "text-sidebar-muted")}>{label}</button>))}
+          </div>
+        )}
+        {mode === "config" && <div className="mx-3 mb-3 rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-[11px] leading-snug text-amber-100">{t("Mode configuration : les changements s'appliquent à toute l'organisation.")}</div>}
         <nav className="scrollbar-thin flex-1 space-y-5 overflow-y-auto px-3 pb-4">
           {session.tenant &&
-            NAV.map((group) => {
-              const items = group.items.filter((i) => (!i.perm || can(i.perm)) && hasModule(i.module) && (!i.flag || flags[i.flag]));
+            NAV.filter((group) => group.mode === mode || !canConfigure).map((group) => {
+              const items = group.items.filter(visible);
               if (!items.length) return null;
               return (
                 <div key={group.section}>
@@ -298,6 +342,16 @@ export function AppShell() {
                   data-testid="mobile-menu" onClick={() => setMenuOpen(true)}>
             <Menu className="size-5" />
           </button>
+          {canConfigure && (
+            <div role="tablist" aria-label={t("Mode")} className="hidden shrink-0 items-center rounded-xl border border-border/80 bg-muted/60 p-0.5 lg:flex">
+              {([["work", t("Traitement"), PanelsTopLeft], ["config", t("Configuration"), SlidersHorizontal]] as const).map(([m, label, Icon]) => (
+                <button key={m} role="tab" aria-selected={mode === m} onClick={() => mode !== m && switchMode(m)} data-testid={`mode-${m}`}
+                        className={cn("inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition",
+                                      mode === m ? (m === "config" ? "bg-amber-500 text-white shadow-sm" : "gradient-brand text-white shadow-sm") : "text-muted-foreground hover:text-foreground")}>
+                  <Icon className="size-3.5" /> {label}
+                </button>))}
+            </div>
+          )}
           {session.tenant ? <div className="min-w-0 flex-1"><GlobalSearch /></div> : <div className="flex-1" />}
           <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1">
             {session.tenant && <ServiceSwitcher />}
@@ -342,11 +396,15 @@ export function AppShell() {
             </DropdownMenu>
           </div>
         </header>
+        {routeLocation.pathname === "/workspace" ? (
+          <main className="app-main flex min-h-0 flex-1 overflow-hidden"><Outlet /></main>
+        ) : (
         <main className="app-main flex-1 overflow-y-auto">
           <div className="mx-auto w-full max-w-[1400px] px-4 py-7 md:px-8">
             <Outlet />
           </div>
         </main>
+        )}
         {session.tenant && !session.supervision && can("ai_assistant:read") && hasModule("victor") && <VictorDock />}
         {session.tenant && !session.supervision && <AnnouncementPopup />}
         {session.user.must_change_password && <ForcePasswordDialog />}

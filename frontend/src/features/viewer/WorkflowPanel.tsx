@@ -24,6 +24,7 @@ export function WorkflowPanel({ doc }: { doc: DocumentDetail }) {
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["doc-workflows", doc.id] });
     qc.invalidateQueries({ queryKey: ["document", doc.id] });
+    qc.invalidateQueries({ queryKey: ["workspace"] });
   };
   const run = async (fn: () => Promise<unknown>, ok: string) => {
     setBusy(true);

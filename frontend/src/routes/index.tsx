@@ -12,6 +12,7 @@ const DocumentViewerPage = lazy(() => import("@/pages/DocumentViewerPage"));
 const SplitReviewPage = lazy(() => import("@/pages/SplitReviewPage"));
 const LinaPage = lazy(() => import("@/pages/LinaPage"));
 const TasksPage = lazy(() => import("@/pages/TasksPage"));
+const WorkspacePage = lazy(() => import("@/pages/WorkspacePage"));
 const WorkflowsPage = lazy(() => import("@/pages/WorkflowsPage"));
 const SharesPage = lazy(() => import("@/pages/SharesPage"));
 const SharedPortalPage = lazy(() => import("@/pages/SharedPortalPage"));
@@ -123,6 +124,7 @@ export const router = createBrowserRouter([
           { path: "/documents/:id/split", element: s(<RequirePerm perm="document:read"><SplitReviewPage /></RequirePerm>) },
           { path: "/lina", element: s(<RequirePerm perm="ai_assistant:read"><LinaPage /></RequirePerm>) },
           { path: "/tasks", element: s(<RequirePerm perm="workflow:read"><TasksPage /></RequirePerm>) },
+          { path: "/workspace", element: s(<RequirePerm perm="document:read"><WorkspacePage /></RequirePerm>) },
           { path: "/admin/workflows", element: s(<RequirePerm perm="workflow:read"><WorkflowsPage /></RequirePerm>) },
           { path: "/shares", element: s(<RequirePerm perm="document:read"><SharesPage /></RequirePerm>) },
           { path: "/validation", element: s(<RequirePerm perm="metadata:validate"><ValidationPage /></RequirePerm>) },
