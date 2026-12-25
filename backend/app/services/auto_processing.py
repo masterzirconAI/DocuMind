@@ -39,7 +39,7 @@ DEFAULTS: dict[str, Any] = {
     "allow_user_toggle": True,  # members may turn on their personal autotraitement
     "default_user_on": False,   # autotraitement for members who never chose
 }
-EMAIL_KINDS = {"imap"}
+EMAIL_KINDS = {"imap", "outlook"}
 
 
 def config(db: Session, tenant_id: uuid.UUID) -> dict[str, Any]:

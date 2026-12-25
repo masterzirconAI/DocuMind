@@ -6,7 +6,7 @@ import hashlib
 import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
-from typing import Any, Literal
+from typing import Any
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
@@ -171,7 +171,7 @@ def redeliver(delivery_id: uuid.UUID, p: Principal = Depends(require(ADMIN)), db
 # ------------------------------------------------------------------ connectors
 class ConnectorIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
-    kind: Literal["imap", "sharepoint", "watched_folder", "s3", "azure_blob", "google_drive", "sftp"]
+    kind: str = Field(max_length=30)  # validated against connector_service.KINDS
     config: dict[str, Any] = Field(default_factory=dict)
     secrets: dict[str, str] = Field(default_factory=dict, description="Write-only. Omit a key to keep the stored value.")
     target_folder_id: uuid.UUID | None = None
@@ -182,8 +182,11 @@ class ConnectorIn(BaseModel):
 
 
 @router.get("/connectors/kinds")
-def connector_kinds(p: Principal = Depends(require("connector:read"))) -> dict[str, Any]:
-    return connector_service.KINDS
+def connector_kinds(p: Principal = Depends(require("connector:read")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    """Import sources, with whether the Pilot enabled each one for this organisation."""
+    from app.services.license_service import module_enabled
+
+    return {k: {**v, "enabled": module_enabled(db, p.tenant_id, f"connector.{k}")} for k, v in connector_service.KINDS.items()}
 
 
 @router.get("/connectors")

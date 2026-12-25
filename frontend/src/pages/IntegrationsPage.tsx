@@ -4,7 +4,7 @@ import { Cloud, Copy, FolderInput, HardDrive, KeyRound, Mail, Play, Plug, Plus, 
 import { toast } from "sonner";
 import { api } from "@/api/client";
 import { act } from "@/lib/act";
-import { useDocumentTypes, useFolders } from "@/hooks/queries";
+import { useDocumentTypes, useFolders, useObjectTypes } from "@/hooks/queries";
 import { useCan } from "@/stores/session";
 import { cn, formatDateTime, timeAgo } from "@/utils/format";
 import { Badge, Button, Card, CardHeader, EmptyState, Field, FormSection, Input, PageHeader, Select, StatCard, SwitchField, Tabs, Textarea } from "@/components/ui/primitives";
@@ -15,7 +15,7 @@ type Key = { id: string; name: string; prefix: string; scopes: string[]; status:
 type Hook = { id: string; url: string; description: string | null; events: string[]; is_active: boolean; last_status: string | null; last_delivery_at: string | null; secret?: string };
 type Conn = { id: string; name: string; kind: string; kind_label: string; config: Record<string, unknown>; secrets_set: Record<string, boolean>; target_folder_id: string | null;
               document_type_id: string | null; tags: string[]; poll_minutes: number; is_active: boolean; last_run_at: string | null; last_status: string | null; last_error: string | null; last_imported: number };
-type Kinds = Record<string, { label: string; config: string[]; secrets: string[] }>;
+type Kinds = Record<string, { label: string; config: string[]; secrets: string[]; enabled?: boolean; records?: boolean }>;
 const LABELS: Record<string, string> = {
   host: "Serveur", port: "Port", username: "Identifiant", mailbox: "Dossier IMAP", use_ssl: "SSL", allowed_senders: "Expéditeurs / domaines autorisés (séparés par des virgules)",
   mark_seen: "Marquer comme lu", require_review: "Pré-classer et attendre la validation", password: "Mot de passe", azure_tenant_id: "Tenant Azure", client_id: "Client ID",
@@ -25,6 +25,10 @@ const LABELS: Record<string, string> = {
   sas_token: "Jeton SAS (lecture + liste)", folder_id: "ID du dossier Google Drive", service_account_json: "Clé JSON du compte de service",
   move_to: "Déplacer après import vers (optionnel)", host_key_fingerprint: "Empreinte de la clé du serveur (SHA256:…)",
   private_key: "Clé privée SSH (optionnel)", passphrase: "Phrase de passe de la clé (optionnel)",
+  user: "Utilisateur (adresse Microsoft 365)", site_url: "Adresse du site (https://….sharepoint.com/sites/…)", library: "Bibliothèque (ex. Documents)",
+  list_name: "Nom de la liste", object_type_id: "Référentiel de destination", mapping: "Correspondance des champs (JSON, ex. {\"code\": \"Reference\", \"name\": \"Title\"})",
+  mail_folder: "Dossier (ex. inbox)", url: "Adresse de l'API (https://…)", items_path: "Chemin de la liste dans la réponse (ex. data.items)",
+  file_url_field: "Champ de l'URL du fichier", file_name_field: "Champ du nom du fichier", auth_header: "En-tête d'authentification (ex. Authorization: Bearer …)",
 };
 const KIND_LABELS: Record<string, Record<string, string>> = {
   sftp: { path: "Dossier distant (ex. /depot)", password: "Mot de passe (ou clé privée ci-contre)" },
@@ -36,9 +40,15 @@ const HELP: Record<string, string> = {
   azure_blob: "Générez un SAS de conteneur avec les seules permissions Lecture et Liste, et une date d'expiration.",
   google_drive: "Créez un compte de service, téléchargez sa clé JSON, puis partagez le dossier Drive avec l'adresse du compte. Les Google Docs sont importés en PDF.",
   sftp: "L'empreinte est obligatoire : obtenez-la avec « ssh-keyscan serveur | ssh-keygen -lf - ». Une clé serveur différente bloque l'import.",
+  onedrive: "Application Entra ID avec la permission d'application Files.Read.All (consentement administrateur). Indiquez l'adresse de la personne et, si besoin, un dossier.",
+  sharepoint_library: "Permission d'application Sites.Read.All. Donnez l'adresse du site et le nom de la bibliothèque : l'identifiant du drive est retrouvé automatiquement.",
+  sharepoint_list: "Chaque ligne de la liste devient une fiche du référentiel choisi (créée ou mise à jour par sa référence). Indiquez quelles colonnes alimentent la référence, le nom et les attributs.",
+  outlook: "Permission d'application Mail.Read. Les pièces jointes des messages du dossier sont importées ; filtrez par expéditeur ou domaine si besoin.",
+  http_files: "L'API doit répondre en JSON sur HTTPS ; chaque élément porte l'URL du fichier. Les adresses privées ou locales sont refusées.",
+  http_records: "L'API doit répondre en JSON sur HTTPS ; chaque élément devient une fiche du référentiel (créée ou mise à jour par sa référence).",
 };
 const BOOL = new Set(["use_ssl", "mark_seen", "require_review"]);
-const KIND_ICON: Record<string, typeof Mail> = { imap: Mail, sharepoint: Share2, watched_folder: FolderInput, s3: Cloud, azure_blob: Cloud, google_drive: HardDrive, sftp: Server };
+const KIND_ICON: Record<string, typeof Mail> = { imap: Mail, sharepoint: Share2, watched_folder: FolderInput, s3: Cloud, azure_blob: Cloud, google_drive: HardDrive, sftp: Server, onedrive: Cloud, sharepoint_library: Share2, sharepoint_list: Share2, outlook: Mail, http_files: Cloud, http_records: Cloud };
 const KIND_TINT: Record<string, string> = { imap: "from-blue-500 to-indigo-600", sharepoint: "from-teal-500 to-cyan-600", watched_folder: "from-amber-500 to-orange-600",
   s3: "from-orange-500 to-amber-600", azure_blob: "from-sky-500 to-blue-600", google_drive: "from-emerald-500 to-green-600", sftp: "from-slate-500 to-slate-700" };
 
@@ -50,6 +60,7 @@ export default function IntegrationsPage() {
   const { data: events = {} } = useQuery({ queryKey: ["webhook-events"], queryFn: () => api<Record<string, string>>("/integrations/webhooks/events") });
   const { data: conns = [] } = useQuery({ queryKey: ["connectors"], queryFn: () => api<Conn[]>("/integrations/connectors") });
   const { data: kinds = {} } = useQuery({ queryKey: ["connector-kinds"], queryFn: () => api<Kinds>("/integrations/connectors/kinds") });
+  const { data: objectTypes = [] } = useObjectTypes();
   const { data: folders = [] } = useFolders();
   const { data: types = [] } = useDocumentTypes();
   const [secret, setSecret] = useState<{ title: string; value: string } | null>(null);
@@ -142,14 +153,21 @@ export default function IntegrationsPage() {
             <FormSection title="Général" icon={Settings2}>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Nom" required><Input value={conn.name ?? ""} onChange={(e) => setConn({ ...conn, name: e.target.value })} /></Field>
-                <Field label="Type"><Select value={conn.kind} disabled={!!conn.id} onChange={(e) => setConn({ ...conn, kind: e.target.value, config: {} })}>{Object.entries(kinds).map(([k2, v]) => <option key={k2} value={k2}>{v.label}</option>)}</Select></Field>
+                <Field label="Type"><Select value={conn.kind} disabled={!!conn.id} onChange={(e) => setConn({ ...conn, kind: e.target.value, config: {} })}>{Object.entries(kinds).map(([k2, v]) => <option key={k2} value={k2} disabled={v.enabled === false}>{v.label}{v.enabled === false ? " — non activé par le Pilote" : ""}</option>)}</Select></Field>
               </div>
               {conn.kind && HELP[conn.kind] && <p className="rounded-lg border border-primary/20 bg-primary/[0.04] p-3 text-xs text-muted-foreground">{HELP[conn.kind]}</p>}
             </FormSection>
             {!!k?.config.length && (
               <FormSection title="Connexion" icon={Plug}>
                 <div className="grid gap-4 sm:grid-cols-2">
-                  {k.config.map((f) => BOOL.has(f) ? (
+                  {k.config.map((f) => f === "object_type_id" ? (
+                    <Field key={f} label={label(conn.kind, f)}><Select value={String(conn.config?.[f] ?? "")} onChange={(e) => setConn({ ...conn, config: { ...conn.config, [f]: e.target.value } })}>
+                      <option value="">Choisir…</option>{objectTypes.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</Select></Field>
+                  ) : f === "mapping" ? (
+                    <Field key={f} label={label(conn.kind, f)} className="sm:col-span-2"><Textarea rows={3} className="font-mono text-xs" spellCheck={false}
+                      value={typeof conn.config?.[f] === "string" ? String(conn.config?.[f]) : JSON.stringify(conn.config?.[f] ?? {})}
+                      onChange={(e) => setConn({ ...conn, config: { ...conn.config, [f]: e.target.value } })} /></Field>
+                  ) : BOOL.has(f) ? (
                     <div key={f} className="flex items-end"><SwitchField checked={!!conn.config?.[f]} onChange={(v) => setConn({ ...conn, config: { ...conn.config, [f]: v } })} label={label(conn.kind, f)} /></div>
                   ) : (
                     <Field key={f} label={label(conn.kind, f)} className={f === "allowed_senders" ? "sm:col-span-2" : undefined}><Input value={Array.isArray(conn.config?.[f]) ? (conn.config?.[f] as string[]).join(", ") : String(conn.config?.[f] ?? "")}
@@ -171,7 +189,17 @@ export default function IntegrationsPage() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Dossier de destination" optional><Select value={conn.target_folder_id ?? ""} onChange={(e) => setConn({ ...conn, target_folder_id: e.target.value || null })}><option value="">Racine</option>{folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</Select></Field>
                 <Field label="Type de document"><Select value={conn.document_type_id ?? ""} onChange={(e) => setConn({ ...conn, document_type_id: e.target.value || null })}><option value="">Classification automatique</option>{types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select></Field>
-                <Field label="Fréquence de relève"><Input type="number" min={5} value={conn.poll_minutes ?? 15} suffix="min" onChange={(e) => setConn({ ...conn, poll_minutes: Number(e.target.value) })} /></Field>
+                <Field label="Planification">
+                  <Select value={String((conn.config?.schedule as { mode?: string } | undefined)?.mode ?? "interval")}
+                          onChange={(e) => setConn({ ...conn, config: { ...conn.config, schedule: { ...((conn.config?.schedule as object) ?? {}), mode: e.target.value } } })}>
+                    <option value="interval">Toutes les N minutes</option><option value="daily">Une fois par jour</option><option value="manual">Manuelle uniquement</option>
+                  </Select>
+                </Field>
+                {((conn.config?.schedule as { mode?: string } | undefined)?.mode ?? "interval") === "interval" && (
+                  <Field label="Fréquence de relève"><Input type="number" min={5} value={conn.poll_minutes ?? 15} suffix="min" onChange={(e) => setConn({ ...conn, poll_minutes: Number(e.target.value) })} /></Field>)}
+                {(conn.config?.schedule as { mode?: string } | undefined)?.mode === "daily" && (
+                  <Field label="Heure"><Input type="number" min={0} max={23} suffix="h" value={Number((conn.config?.schedule as { hour?: number }).hour ?? 2)}
+                    onChange={(e) => setConn({ ...conn, config: { ...conn.config, schedule: { mode: "daily", hour: Number(e.target.value) } } })} /></Field>)}
                 <div className="flex items-end"><SwitchField checked={conn.is_active ?? true} onChange={(v) => setConn({ ...conn, is_active: v })} label="Connecteur actif" /></div>
               </div>
             </FormSection>

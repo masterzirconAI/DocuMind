@@ -53,12 +53,27 @@ KINDS: dict[str, dict[str, Any]] = {
     "azure_blob": {"label": "Azure Blob Storage", "config": ["account", "container", "prefix"], "secrets": ["sas_token"]},
     "google_drive": {"label": "Google Drive (compte de service)", "config": ["folder_id"],
                      "secrets": ["service_account_json"]},
+    "onedrive": {"label": "OneDrive d'une personne (Microsoft 365)", "config": ["azure_tenant_id", "client_id", "user", "folder_path"],
+                 "secrets": ["client_secret"]},
+    "sharepoint_library": {"label": "Bibliothèque SharePoint (par adresse du site)",
+                           "config": ["azure_tenant_id", "client_id", "site_url", "library", "folder_path"], "secrets": ["client_secret"]},
+    "sharepoint_list": {"label": "Liste SharePoint → référentiel", "records": True,
+                        "config": ["azure_tenant_id", "client_id", "site_url", "list_name", "object_type_id", "mapping"], "secrets": ["client_secret"]},
+    "outlook": {"label": "Boîte Microsoft 365 / Outlook (pièces jointes)",
+                "config": ["azure_tenant_id", "client_id", "user", "mail_folder", "allowed_senders", "require_review"], "secrets": ["client_secret"]},
+    "http_files": {"label": "API HTTPS (fichiers)", "config": ["url", "items_path", "file_url_field", "file_name_field"],
+                   "secrets": ["auth_header"], "optional_secrets": ["auth_header"]},
+    "http_records": {"label": "API HTTPS (données → référentiel)", "records": True, "config": ["url", "items_path", "object_type_id", "mapping"],
+                     "secrets": ["auth_header"], "optional_secrets": ["auth_header"]},
     "sftp": {"label": "Serveur SFTP", "config": ["host", "port", "username", "path", "move_to", "host_key_fingerprint"],
              "secrets": ["password", "private_key", "passphrase"], "optional_secrets": ["password", "private_key", "passphrase"]},
 }
 REQUIRED = {"imap": ["host", "username"], "sharepoint": ["azure_tenant_id", "client_id", "drive_id"],
             "watched_folder": ["path"], "s3": ["bucket"], "azure_blob": ["account", "container"],
-            "google_drive": ["folder_id"], "sftp": ["host", "username", "host_key_fingerprint"]}
+            "google_drive": ["folder_id"], "sftp": ["host", "username", "host_key_fingerprint"],
+            "onedrive": ["azure_tenant_id", "client_id", "user"], "sharepoint_library": ["azure_tenant_id", "client_id", "site_url"],
+            "sharepoint_list": ["azure_tenant_id", "client_id", "site_url", "list_name", "object_type_id"],
+            "outlook": ["azure_tenant_id", "client_id", "user"], "http_files": ["url"], "http_records": ["url", "object_type_id"]}
 MAX_ITEMS_PER_RUN = 100
 
 # Test hooks
@@ -113,6 +128,31 @@ def validate(db: Session, tenant_id: uuid.UUID, kind: str, config: dict[str, Any
         if isinstance(senders, str):
             senders = [s.strip().lower() for s in senders.split(",") if s.strip()]
         clean["allowed_senders"] = senders
+    if kind in ("sharepoint_list", "http_records"):
+        from app.models import ObjectType
+
+        try:
+            get_owned(db, ObjectType, tenant_id, uuid.UUID(str(clean["object_type_id"])), label="Object type")
+        except ValueError as exc:
+            raise ValidationFailed("Référentiel cible invalide", code="invalid_connector") from exc
+        mapping = clean.get("mapping") or {}
+        if isinstance(mapping, str):
+            try:
+                mapping = json.loads(mapping) if mapping.strip() else {}
+            except ValueError as exc:
+                raise ValidationFailed("Correspondance attendue en JSON, ex. {\"code\": \"Reference\", \"name\": \"Title\"}",
+                                       code="invalid_connector") from exc
+        if not isinstance(mapping, dict):
+            raise ValidationFailed("Correspondance invalide", code="invalid_connector")
+        clean["mapping"] = {str(k)[:80]: str(v)[:120] for k, v in mapping.items()}
+    if kind in ("http_files", "http_records"):
+        from urllib.parse import urlparse
+
+        if urlparse(str(clean["url"])).scheme != "https":
+            raise ValidationFailed("L'URL de l'API doit être en HTTPS", code="invalid_connector")
+    schedule = config.get("schedule") or {}
+    if isinstance(schedule, dict) and schedule.get("mode") in ("interval", "daily", "manual"):
+        clean["schedule"] = {"mode": schedule["mode"], "hour": max(0, min(int(schedule.get("hour") or 2), 23))}
     if target_folder_id:
         get_owned(db, Folder, tenant_id, target_folder_id, label="Folder")
     if document_type_id:
@@ -258,11 +298,15 @@ def fetch_folder(c: Connector) -> Iterator[IncomingFile]:
 
 
 from app.services import connector_sources as _cloud  # noqa: E402 — sources share the types above
+from app.services import connector_sources_ext as _ext  # noqa: E402
 
 SOURCES: dict[str, Callable[[Connector], Iterator[IncomingFile]]] = {
     "imap": fetch_imap, "sharepoint": fetch_sharepoint, "watched_folder": fetch_folder,
     "s3": _cloud.fetch_s3, "azure_blob": _cloud.fetch_azure_blob, "google_drive": _cloud.fetch_google_drive,
-    "sftp": _cloud.fetch_sftp}
+    "sftp": _cloud.fetch_sftp, "onedrive": _ext.fetch_onedrive, "sharepoint_library": _ext.fetch_sharepoint_library,
+    "outlook": _ext.fetch_outlook, "http_files": _ext.fetch_http_files}
+RECORD_SOURCES: dict[str, Callable[[Connector], Iterator[dict[str, Any]]]] = {
+    "sharepoint_list": _ext.records_sharepoint_list, "http_records": _ext.records_http_api}
 
 
 # ------------------------------------------------------------------ run
@@ -277,6 +321,8 @@ def run(tenant_id: uuid.UUID, connector_id: uuid.UUID) -> dict[str, Any]:
         if c is None:
             return {"error": "not_found"}
         seen = set(db.scalars(select(ConnectorItem.external_id).where(ConnectorItem.connector_id == c.id)))
+        if c.kind in RECORD_SOURCES:
+            return _run_records(db, c, seen)
         try:
             for f in SOURCES[c.kind](c):
                 if f.external_id in seen:
@@ -321,14 +367,74 @@ def run(tenant_id: uuid.UUID, connector_id: uuid.UUID) -> dict[str, Any]:
     return {"imported": imported, "skipped": skipped, "errors": errors}
 
 
+def _run_records(db: Session, c: Connector, seen: set[str]) -> dict[str, Any]:
+    """Rows of a SharePoint list / JSON API → business references (created or updated by their code)."""
+    from app.models import BusinessObject
+    from app.models.objects import ObjectStatus
+    from app.services import object_service
+
+    created = updated = skipped = 0
+    errors: list[str] = []
+    type_id = uuid.UUID(str(c.config["object_type_id"]))
+    mapping = c.config.get("mapping") or {}
+    try:
+        for row in RECORD_SOURCES[c.kind](c):
+            code, name, attrs = _ext.map_record(row, mapping)
+            marker = f"{code}@{row.get('_version') or row.get('updated_at') or row.get('modified') or hash(json.dumps(row, sort_keys=True, default=str))}"
+            if marker[:500] in seen:
+                skipped += 1
+                continue
+            existing = db.scalar(select(BusinessObject).where(BusinessObject.tenant_id == c.tenant_id, BusinessObject.object_type_id == type_id,
+                                                              BusinessObject.code == code))
+            try:
+                with db.begin_nested():
+                    object_service.save_object(db, c.tenant_id, c.created_by, object_id=existing.id if existing else None,
+                                               object_type_id=type_id, code=code, name=name,
+                                               description=existing.description if existing else None,
+                                               status=existing.status if existing else ObjectStatus.active,
+                                               attributes={**(existing.attributes if existing else {}), **attrs})
+                if existing:
+                    updated += 1
+                else:
+                    created += 1
+                db.add(ConnectorItem(tenant_id=c.tenant_id, connector_id=c.id, external_id=marker[:500], name=name[:500],
+                                     status="updated" if existing else "imported"))
+                seen.add(marker[:500])
+            except DomainError as exc:
+                skipped += 1
+                errors.append(f"{code} : {exc.message}"[:200])
+        c.last_status, c.last_error = ("ok", None) if not errors else ("ok", "; ".join(errors[:3])[:1000])
+    except ConnectorError as exc:
+        c.last_status, c.last_error = "error", exc.message[:1000]
+        errors.append(exc.message)
+    except Exception as exc:  # noqa: BLE001
+        log.exception("connector_records_failed", extra={"connector_id": str(c.id)})
+        c.last_status, c.last_error = "error", f"{type(exc).__name__}: {exc}"[:1000]
+        errors.append(c.last_error)
+    c.last_run_at = datetime.now(UTC)
+    c.last_imported = created + updated
+    c.total_imported += created + updated
+    return {"imported": created + updated, "created": created, "updated": updated, "skipped": skipped, "errors": errors}
+
+
+def _due(c: Connector, now: datetime) -> bool:
+    sched = (c.config or {}).get("schedule") or {}
+    mode = sched.get("mode") or "interval"
+    if mode == "manual":
+        return False
+    if mode == "daily":
+        slot = now.replace(hour=int(sched.get("hour") or 2), minute=0, second=0, microsecond=0)
+        return now >= slot and (c.last_run_at is None or c.last_run_at < slot)
+    return c.last_run_at is None or c.last_run_at + timedelta(minutes=c.poll_minutes) <= now
+
+
 def run_due(now: datetime | None = None) -> dict[str, int]:
     now = now or datetime.now(UTC)
     with session_scope(bypass_rls=True) as db:
         from app.services.license_service import module_enabled
 
         due = [(c.tenant_id, c.id) for c in db.scalars(select(Connector).where(Connector.is_active.is_(True)))
-               if (c.last_run_at is None or c.last_run_at + timedelta(minutes=c.poll_minutes) <= now)
-               and module_enabled(db, c.tenant_id, f"connector.{c.kind}")]
+               if _due(c, now) and module_enabled(db, c.tenant_id, f"connector.{c.kind}")]
     total = 0
     for tenant_id, cid in due:
         total += run(tenant_id, cid).get("imported", 0)
