@@ -8,6 +8,7 @@ import { formatDateTime, timeAgo } from "@/utils/format";
 import { Badge, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader, Select, SwitchField } from "@/components/ui/primitives";
 import { Dialog } from "@/components/ui/overlay";
 import { AudiencePicker, type Audience } from "@/features/AudiencePicker";
+import { confirm } from "@/components/ui/confirm";
 
 type Action = { type: string; tag?: string; folder_id?: string; field?: string; value?: unknown; only_if_empty?: boolean; to?: Audience; message?: string; definition_id?: string };
 type Cond = { field: string; op: string; value: unknown };
@@ -31,7 +32,7 @@ export default function AutomationPage() {
 
   const save = () => edit && act(() => api(edit.id ? `/automation/rules/${edit.id}` : "/automation/rules", { method: edit.id ? "PUT" : "POST", body: edit }),
                                  { ok: "Règle enregistrée", qc, keys: [["rules"]] }).then((r) => r && setEdit(null));
-  const remove = (r: Rule) => window.confirm(`Supprimer « ${r.name} » ?`) && act(() => api(`/automation/rules/${r.id}`, { method: "DELETE" }), { ok: "Règle supprimée", qc, keys: [["rules"]] });
+  const remove = async (r: Rule) => (await confirm(`Supprimer « ${r.name} » ?`)) && act(() => api(`/automation/rules/${r.id}`, { method: "DELETE" }), { ok: "Règle supprimée", qc, keys: [["rules"]] });
   const toggle = (r: Rule) => act(() => api(`/automation/rules/${r.id}`, { method: "PUT", body: { ...r, is_active: !r.is_active } }), { qc, keys: [["rules"]] });
   const saveFu = () => fu && act(() => api("/documents/follow-up-rule", { method: "PUT", body: fu }), { ok: "Règle de relance enregistrée", qc, keys: [["follow-up-rule"]] }).then(() => setFu(null));
   const setAction = (i: number, patch: Partial<Action>) => edit && setEdit({ ...edit, actions: edit.actions.map((a, j) => (j === i ? { ...a, ...patch } : a)) });

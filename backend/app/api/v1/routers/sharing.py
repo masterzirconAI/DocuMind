@@ -58,7 +58,7 @@ def _client(request: Request) -> tuple[str | None, str | None]:
 # ------------------------------------------------------------------ members
 @router.post("/shares", status_code=201, dependencies=[Depends(require_module("sharing"))])
 def create_share(body: ShareIn, p: Principal = Depends(require("document:share", "document:read")),
-                 db: Session = Depends(get_db)) -> dict[str, Any]:
+                 db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     share, token = share_service.create(
         db, tenant_id=p.tenant_id, user=p.user, recipient_email=str(body.recipient_email),
         recipient_name=body.recipient_name, message=body.message, document_ids=body.document_ids,
@@ -79,7 +79,7 @@ def create_share(body: ShareIn, p: Principal = Depends(require("document:share",
 
 @router.get("/shares")
 def list_shares(all: bool = False, p: Principal = Depends(require("document:read")),
-                db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+                db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     stmt = select(ExternalShare).where(ExternalShare.tenant_id == p.tenant_id)
     if not (all and "tenant_settings:administer" in p.permissions):
         stmt = stmt.where(ExternalShare.created_by == p.user.id)
@@ -95,7 +95,7 @@ def _own_share(db: Session, p: Principal, share_id: uuid.UUID) -> ExternalShare:
 
 @router.post("/shares/{share_id}/revoke")
 def revoke_share(share_id: uuid.UUID, p: Principal = Depends(require("document:read")),
-                 db: Session = Depends(get_db)) -> dict[str, Any]:
+                 db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     from datetime import UTC, datetime
 
     share = _own_share(db, p, share_id)
@@ -109,7 +109,7 @@ def revoke_share(share_id: uuid.UUID, p: Principal = Depends(require("document:r
 
 @router.get("/shares/{share_id}/accesses")
 def share_accesses(share_id: uuid.UUID, p: Principal = Depends(require("document:read")),
-                   db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+                   db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     share = _own_share(db, p, share_id)
     rows = db.execute(select(ExternalShareAccess, Document.title)
                       .outerjoin(Document, Document.id == ExternalShareAccess.document_id)

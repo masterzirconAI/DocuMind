@@ -68,7 +68,7 @@ class SettingsIn(BaseModel):
 
 
 @router.get("/platform/rag/settings")
-def get_settings(_: Principal = Depends(require_platform("platform:read")), db: Session = Depends(get_db)) -> dict[str, Any]:
+def get_settings(_: Principal = Depends(require_platform("platform:read")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     _bypass(db)
     eff = rc.effective(db, None)
     s = rc.get_settings(db)
@@ -87,7 +87,7 @@ def _status(s: dict[str, Any], eff: rc.Effective | None) -> dict[str, Any]:
 
 
 @router.put("/platform/rag/settings")
-def put_settings(body: SettingsIn, p: Principal = Depends(require_platform("platform:administer")), db: Session = Depends(get_db)) -> dict[str, Any]:
+def put_settings(body: SettingsIn, p: Principal = Depends(require_platform("platform:administer")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     _bypass(db)
     providers = rc.get_providers(db)
     data = rc.validate_settings(body.model_dump(), providers)
@@ -171,7 +171,7 @@ def _validate_url(kind: str, url: str | None) -> str | None:
 
 
 @router.put("/platform/rag/providers")
-def upsert_provider(body: ProviderIn, p: Principal = Depends(require_platform("platform:administer")), db: Session = Depends(get_db)) -> dict[str, Any]:
+def upsert_provider(body: ProviderIn, p: Principal = Depends(require_platform("platform:administer")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     _bypass(db)
     providers = rc.get_providers(db)
     prev = next((x for x in providers if x["id"] == body.id), None) if body.id else None
@@ -202,7 +202,7 @@ def upsert_provider(body: ProviderIn, p: Principal = Depends(require_platform("p
 
 
 @router.delete("/platform/rag/providers/{provider_id}")
-def delete_provider(provider_id: str, p: Principal = Depends(require_platform("platform:administer")), db: Session = Depends(get_db)) -> dict[str, bool]:
+def delete_provider(provider_id: str, p: Principal = Depends(require_platform("platform:administer")), db: Session = Depends(get_db, scope="function")) -> dict[str, bool]:
     _bypass(db)
     s = rc.get_settings(db)
     if provider_id in (s.get("llm_provider_id"), s.get("fallback_provider_id"), s["embedding"].get("provider_id")):
@@ -215,7 +215,7 @@ def delete_provider(provider_id: str, p: Principal = Depends(require_platform("p
 
 
 @router.post("/platform/rag/providers/{provider_id}/test")
-def test_provider(provider_id: str, p: Principal = Depends(require_platform("platform:administer")), db: Session = Depends(get_db)) -> dict[str, Any]:
+def test_provider(provider_id: str, p: Principal = Depends(require_platform("platform:administer")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     hit(f"rag-test:{p.user.id}", limit=20, window_seconds=600)
     _bypass(db)
     providers = rc.get_providers(db)
@@ -252,7 +252,7 @@ def test_provider(provider_id: str, p: Principal = Depends(require_platform("pla
 
 # ------------------------------------------------------------------------------------------------- monitoring
 @router.get("/platform/rag/monitoring")
-def monitoring(_: Principal = Depends(require_platform("platform:read")), db: Session = Depends(get_db)) -> dict[str, Any]:
+def monitoring(_: Principal = Depends(require_platform("platform:read")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     _bypass(db)
     eff = rc.effective(db, None)
     key = eff.embedding_key if eff and eff.embedding else None
@@ -293,7 +293,7 @@ def monitoring(_: Principal = Depends(require_platform("platform:read")), db: Se
 
 
 @router.post("/platform/rag/reindex")
-def reindex(tenant_id: uuid.UUID | None = None, p: Principal = Depends(require_platform("platform:administer")), db: Session = Depends(get_db)) -> dict[str, int]:
+def reindex(tenant_id: uuid.UUID | None = None, p: Principal = Depends(require_platform("platform:administer")), db: Session = Depends(get_db, scope="function")) -> dict[str, int]:
     if not rc.get_settings(db)["enabled"]:
         raise Conflict("Activez le moteur RAG avant de lancer une réindexation", code="rag_disabled")
     n = _queue_reindex(db, tenant_id)
@@ -312,14 +312,14 @@ class TenantIn(BaseModel):
 
 
 @router.get("/rag/tenant-settings")
-def get_tenant_settings(p: Principal = Depends(require("tenant_settings:administer")), db: Session = Depends(get_db)) -> dict[str, Any]:
+def get_tenant_settings(p: Principal = Depends(require("tenant_settings:administer")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     s = rc.get_settings(db)
     return {"platform_enabled": s["enabled"], "defaults": {k: s["retrieval"][k] for k in rc.TENANT_OVERRIDABLE},
             "overrides": rc.get_tenant(db, p.tenant_id), "active": rc.effective(db, p.tenant_id) is not None}
 
 
 @router.put("/rag/tenant-settings")
-def put_tenant_settings(body: TenantIn, p: Principal = Depends(require("tenant_settings:administer")), db: Session = Depends(get_db)) -> dict[str, Any]:
+def put_tenant_settings(body: TenantIn, p: Principal = Depends(require("tenant_settings:administer")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     value = {k: v for k, v in body.model_dump().items() if v is not None}
     rc.save_tenant(db, p.tenant_id, value)
     p.audit(db, "rag.tenant_settings", resource_type="tenant", resource_id=p.tenant_id, details=value)
@@ -335,7 +335,7 @@ class QueryIn(BaseModel):
 
 
 @router.post("/rag/query")
-def query(body: QueryIn, p: Principal = Depends(require("ai_assistant:read", "document:read")), db: Session = Depends(get_db)) -> dict[str, Any]:
+def query(body: QueryIn, p: Principal = Depends(require("ai_assistant:read", "document:read")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     """Stateless grounded answer over the documents the user may open (sources verified, no invention)."""
     eff = rc.effective(db, p.tenant_id)
     if eff is None:
@@ -381,7 +381,7 @@ def query(body: QueryIn, p: Principal = Depends(require("ai_assistant:read", "do
 
 
 @router.get("/rag/indexing/status")
-def indexing_status(p: Principal = Depends(require("document:read")), db: Session = Depends(get_db)) -> dict[str, Any]:
+def indexing_status(p: Principal = Depends(require("document:read")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     eff = rc.effective(db, p.tenant_id)
     st = knowledge_service.stats(db, p.tenant_id)
     live = db.scalar(select(func.count(Document.id)).where(Document.tenant_id == p.tenant_id, Document.deleted_at.is_(None))) or 0

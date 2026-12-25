@@ -75,7 +75,7 @@ def _is_admin(p: Principal) -> bool:
 # ------------------------------------------------------------------ members
 @router.post("/documents/{document_id}/signatures", status_code=201, dependencies=[Depends(require_module("signature"))])
 def create(document_id: uuid.UUID, body: SignatureIn, p: Principal = Depends(require("document:update")),
-           db: Session = Depends(get_db)) -> dict[str, Any]:
+           db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     req, links = signature_service.create_request(
         db, tenant_id=p.tenant_id, user=p.user, document_id=document_id, title=body.title, message=body.message,
         signers=[s.model_dump() for s in body.signers], sequential=body.sequential,
@@ -93,7 +93,7 @@ def create(document_id: uuid.UUID, body: SignatureIn, p: Principal = Depends(req
 
 @router.get("/documents/{document_id}/signatures")
 def for_document(document_id: uuid.UUID, p: Principal = Depends(require("document:read")),
-                 db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+                 db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     from app.repositories.base import get_owned
 
     get_owned(db, Document, p.tenant_id, document_id, include_deleted=True, label="Document")
@@ -105,7 +105,7 @@ def for_document(document_id: uuid.UUID, p: Principal = Depends(require("documen
 
 @router.get("/signatures")
 def inbox(scope: Literal["to_sign", "sent", "all"] = "to_sign", status: str | None = None,
-          p: Principal = Depends(require("document:read")), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+          p: Principal = Depends(require("document:read")), db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     stmt = select(SignatureRequest).where(SignatureRequest.tenant_id == p.tenant_id)
     mine = select(SignatureSigner.request_id).where(SignatureSigner.user_id == p.user.id)
     if scope == "to_sign":
@@ -122,7 +122,7 @@ def inbox(scope: Literal["to_sign", "sent", "all"] = "to_sign", status: str | No
 
 @router.post("/signatures/{request_id}/cancel")
 def cancel(request_id: uuid.UUID, body: ReasonIn, p: Principal = Depends(require("document:read")),
-           db: Session = Depends(get_db)) -> dict[str, Any]:
+           db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     req = signature_service.cancel(db, p.tenant_id, request_id, p.user.id, _is_admin(p), body.reason)
     p.audit(db, "signature.cancelled", resource_type="document", resource_id=req.document_id,
             details={"request_id": str(req.id), "reason": body.reason})
@@ -132,7 +132,7 @@ def cancel(request_id: uuid.UUID, body: ReasonIn, p: Principal = Depends(require
 
 @router.post("/signatures/{request_id}/remind")
 def remind(request_id: uuid.UUID, p: Principal = Depends(require("document:read")),
-           db: Session = Depends(get_db)) -> dict[str, Any]:
+           db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     from app.services.notification_service import email_configured
 
     links = signature_service.remind(db, p.tenant_id, request_id, p.user.id, _is_admin(p))
@@ -145,7 +145,7 @@ def remind(request_id: uuid.UUID, p: Principal = Depends(require("document:read"
 
 @router.post("/signatures/{request_id}/signers/{signer_id}/link")
 def signer_link(request_id: uuid.UUID, signer_id: uuid.UUID, p: Principal = Depends(require("document:read")),
-                db: Session = Depends(get_db)) -> dict[str, str]:
+                db: Session = Depends(get_db, scope="function")) -> dict[str, str]:
     url = signature_service.signer_link(db, p.tenant_id, request_id, signer_id, p.user.id, _is_admin(p))
     p.audit(db, "signature.link_issued", resource_type="signature_request", resource_id=request_id,
             details={"signer_id": str(signer_id)})

@@ -24,7 +24,7 @@ router = APIRouter(tags=["Document certification"])
 @router.post("/documents/{document_id}/certify")
 def issue_certificate(document_id: uuid.UUID,
                       p: Principal = Depends(require("document:certify")),
-                      db: Session = Depends(get_db)) -> dict:
+                      db: Session = Depends(get_db, scope="function")) -> dict:
     doc = get_owned(db, Document, p.tenant_id, document_id, label="Document")
     certificate = certify_document(db, doc)
     p.audit(db, "document.certified", resource_type="document", resource_id=doc.id,
@@ -40,7 +40,7 @@ def issue_certificate(document_id: uuid.UUID,
 
 
 @router.get("/verify/{verification_id}")
-def public_verify(verification_id: str, request: Request, db: Session = Depends(get_db)) -> dict:
+def public_verify(verification_id: str, request: Request, db: Session = Depends(get_db, scope="function")) -> dict:
     # The unguessable verification token is the only public lookup capability. Each check re-hashes the files
     # and calls Key Vault, so anonymous callers are rate limited per IP.
     hit(f"cert-verify:{request.client.host if request.client else 'unknown'}", 30, 60)
@@ -50,7 +50,7 @@ def public_verify(verification_id: str, request: Request, db: Session = Depends(
 
 @router.get("/documents/{document_id}/certifications")
 def list_certifications(document_id: uuid.UUID, p: Principal = Depends(require("document:read")),
-                        db: Session = Depends(get_db)) -> list[dict]:
+                        db: Session = Depends(get_db, scope="function")) -> list[dict]:
     from app.core.config import get_settings
 
     doc = get_owned(db, Document, p.tenant_id, document_id, include_deleted=True, label="Document")
@@ -70,7 +70,7 @@ def list_certifications(document_id: uuid.UUID, p: Principal = Depends(require("
 @router.get("/documents/{document_id}/certified")
 def download_certified(document_id: uuid.UUID,
                        p: Principal = Depends(require("document:download")),
-                       db: Session = Depends(get_db)) -> StreamingResponse:
+                       db: Session = Depends(get_db, scope="function")) -> StreamingResponse:
     doc = get_owned(db, Document, p.tenant_id, document_id, label="Document")
     cert = db.scalar(select(DocumentCertification).where(
         DocumentCertification.tenant_id == p.tenant_id,
@@ -98,7 +98,7 @@ class RevokeCertificateIn(BaseModel):
 @router.post("/documents/{document_id}/certifications/{verification_id}/revoke")
 def revoke_certificate(document_id: uuid.UUID, verification_id: str, body: RevokeCertificateIn,
                        p: Principal = Depends(require("document:certify")),
-                       db: Session = Depends(get_db)) -> dict:
+                       db: Session = Depends(get_db, scope="function")) -> dict:
     doc = get_owned(db, Document, p.tenant_id, document_id, label="Document")
     cert = db.scalar(select(DocumentCertification).where(
         DocumentCertification.tenant_id == p.tenant_id,

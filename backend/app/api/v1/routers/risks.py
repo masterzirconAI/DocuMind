@@ -98,13 +98,13 @@ def catalog(p: Principal = Depends(require())) -> dict[str, Any]:
 
 
 @router.get("/risks/config")
-def get_config(p: Principal = Depends(require()), db: Session = Depends(get_db)) -> dict[str, Any]:
+def get_config(p: Principal = Depends(require()), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     cfg = eng.get_config(db, p.tenant_id)
     return {**cfg, "can_administer": p.can("risk:administer"), "can_manage": p.can("risk:manage"), "can_read": p.can("risk:read")}
 
 
 @router.put("/risks/config")
-def put_config(body: ConfigIn, p: Principal = Depends(require("risk:administer")), db: Session = Depends(get_db)) -> dict[str, Any]:
+def put_config(body: ConfigIn, p: Principal = Depends(require("risk:administer")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     unknown = [t for t in body.templates if t not in TEMPLATES]
     if unknown:
         raise ValidationFailed("Modèle métier inconnu", code="risk_unknown_template", details={"templates": unknown})
@@ -132,7 +132,7 @@ def put_config(body: ConfigIn, p: Principal = Depends(require("risk:administer")
 
 # ------------------------------------------------------------------------------------------------- register
 @router.post("/risks/evaluate")
-def evaluate(p: Principal = Depends(require("risk:manage")), db: Session = Depends(get_db)) -> dict[str, Any]:
+def evaluate(p: Principal = Depends(require("risk:manage")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     _enabled(db, p)
     out = eng.evaluate(db, p.tenant_id, p.user.id)
     p.audit(db, "risk.evaluate", resource_type="tenant", resource_id=p.tenant_id, details=out)
@@ -141,7 +141,7 @@ def evaluate(p: Principal = Depends(require("risk:manage")), db: Session = Depen
 
 
 @router.get("/risks/summary")
-def summary(p: Principal = Depends(require("risk:read")), db: Session = Depends(get_db)) -> dict[str, Any]:
+def summary(p: Principal = Depends(require("risk:read")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     cfg = _enabled(db, p)
     cats = _categories(cfg)
     live = list(db.scalars(select(Risk).where(Risk.tenant_id == p.tenant_id, Risk.status.in_(["open", "treating"]))))
@@ -172,7 +172,7 @@ def summary(p: Principal = Depends(require("risk:read")), db: Session = Depends(
 
 @router.get("/risks")
 def list_risks(status: str | None = None, level: str | None = None, category: str | None = None, q: str | None = Query(None, max_length=100),
-               p: Principal = Depends(require("risk:read")), db: Session = Depends(get_db)) -> dict[str, Any]:
+               p: Principal = Depends(require("risk:read")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     cfg = _enabled(db, p)
     stmt = select(Risk).where(Risk.tenant_id == p.tenant_id)
     if status == "active":
@@ -233,7 +233,7 @@ def _get(db: Session, p: Principal, risk_id: uuid.UUID) -> Risk:
 
 
 @router.post("/risks", status_code=201)
-def create(body: RiskIn, p: Principal = Depends(require("risk:manage")), db: Session = Depends(get_db)) -> dict[str, Any]:
+def create(body: RiskIn, p: Principal = Depends(require("risk:manage")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     cfg = _enabled(db, p)
     cats = _categories(cfg)
     if body.category not in cats:
@@ -255,7 +255,7 @@ def create(body: RiskIn, p: Principal = Depends(require("risk:manage")), db: Ses
 
 
 @router.get("/risks/{risk_id}")
-def detail(risk_id: uuid.UUID, p: Principal = Depends(require("risk:read")), db: Session = Depends(get_db)) -> dict[str, Any]:
+def detail(risk_id: uuid.UUID, p: Principal = Depends(require("risk:read")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     cfg = _enabled(db, p)
     r = _get(db, p, risk_id)
     reviews = list(db.scalars(select(RiskReview).where(RiskReview.risk_id == r.id).order_by(RiskReview.created_at.desc()).limit(100)))
@@ -281,7 +281,7 @@ def detail(risk_id: uuid.UUID, p: Principal = Depends(require("risk:read")), db:
 
 
 @router.patch("/risks/{risk_id}")
-def update(risk_id: uuid.UUID, body: RiskPatch, p: Principal = Depends(require("risk:manage")), db: Session = Depends(get_db)) -> dict[str, Any]:
+def update(risk_id: uuid.UUID, body: RiskPatch, p: Principal = Depends(require("risk:manage")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     cfg = _enabled(db, p)
     cats = _categories(cfg)
     r = _get(db, p, risk_id)

@@ -195,12 +195,12 @@ def _project_out(db: Session, p: Project, role: str | None = None) -> dict[str, 
 
 # ------------------------------------------------------------------ projects
 @router.get("")
-def list_projects(p: Principal = Depends(require("project:read")), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+def list_projects(p: Principal = Depends(require("project:read")), db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     return ps.portfolio(db, p)
 
 
 @router.post("", status_code=201)
-def create_project(body: ProjectIn, p: Principal = Depends(require("project:create")), db: Session = Depends(get_db)) -> dict[str, Any]:
+def create_project(body: ProjectIn, p: Principal = Depends(require("project:create")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     proj = ps.create_project(db, p, body.model_dump())
     p.audit(db, "project.created", resource_type="project", resource_id=proj.id, details={"code": proj.code})
     db.commit()
@@ -208,14 +208,14 @@ def create_project(body: ProjectIn, p: Principal = Depends(require("project:crea
 
 
 @router.get("/my-tasks")
-def my_tasks(p: Principal = Depends(require("project:read")), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+def my_tasks(p: Principal = Depends(require("project:read")), db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     tasks = ps.search_tasks(db, p, assignee_me=True, limit=200)
     codes = {pid: code for pid, code in db.execute(select(Project.id, Project.code).where(Project.id.in_({t.project_id for t in tasks})))} if tasks else {}
     return [{**ps.task_out(t, codes[t.project_id]), "project_id": str(t.project_id)} for t in tasks if t.status != "done"]
 
 
 @router.get("/directory")
-def directory(p: Principal = Depends(require("project:update")), db: Session = Depends(get_db)) -> list[dict[str, str]]:
+def directory(p: Principal = Depends(require("project:update")), db: Session = Depends(get_db, scope="function")) -> list[dict[str, str]]:
     """Active members of the organisation (name + e-mail) to staff a project, without user-administration rights."""
     from app.models import MembershipStatus, UserTenant
 
@@ -226,7 +226,7 @@ def directory(p: Principal = Depends(require("project:update")), db: Session = D
 
 
 @router.get("/capacity")
-def org_capacity(weeks: int = 6, p: Principal = Depends(require("project:read")), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+def org_capacity(weeks: int = 6, p: Principal = Depends(require("project:read")), db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     weeks = max(1, min(weeks, 26))
     if "project:administer" in p.permissions:
         return ps.capacity(db, p.tenant_id, None, weeks)
@@ -236,14 +236,14 @@ def org_capacity(weeks: int = 6, p: Principal = Depends(require("project:read"))
 
 
 @router.get("/{project_id}")
-def get_project(project_id: uuid.UUID, p: Principal = Depends(require("project:read")), db: Session = Depends(get_db)) -> dict[str, Any]:
+def get_project(project_id: uuid.UUID, p: Principal = Depends(require("project:read")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     acc = ps.access(db, p, project_id)
     return _project_out(db, acc.project, acc.role)
 
 
 @router.put("/{project_id}")
 def update_project(project_id: uuid.UUID, body: ProjectUpdate, p: Principal = Depends(require("project:update")),
-                   db: Session = Depends(get_db)) -> dict[str, Any]:
+                   db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     acc = ps.access(db, p, project_id, "manager")
     ps.update_project(db, acc, body.model_dump(exclude_unset=True))
     p.audit(db, "project.updated", resource_type="project", resource_id=project_id, details=body.model_dump(exclude_unset=True, mode="json"))
@@ -252,7 +252,7 @@ def update_project(project_id: uuid.UUID, body: ProjectUpdate, p: Principal = De
 
 
 @router.delete("/{project_id}")
-def delete_project(project_id: uuid.UUID, p: Principal = Depends(require("project:delete")), db: Session = Depends(get_db)) -> dict[str, str]:
+def delete_project(project_id: uuid.UUID, p: Principal = Depends(require("project:delete")), db: Session = Depends(get_db, scope="function")) -> dict[str, str]:
     from datetime import UTC, datetime
 
     acc = ps.access(db, p, project_id, "manager")
@@ -264,7 +264,7 @@ def delete_project(project_id: uuid.UUID, p: Principal = Depends(require("projec
 
 @router.put("/{project_id}/members/{user_id}")
 def put_member(project_id: uuid.UUID, user_id: uuid.UUID, body: MemberIn, p: Principal = Depends(require("project:update")),
-               db: Session = Depends(get_db)) -> dict[str, Any]:
+               db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     acc = ps.access(db, p, project_id, "manager")
     ps.set_member(db, acc, user_id, body.role, body.weekly_capacity_hours, body.skills)
     db.commit()
@@ -273,7 +273,7 @@ def put_member(project_id: uuid.UUID, user_id: uuid.UUID, body: MemberIn, p: Pri
 
 @router.delete("/{project_id}/members/{user_id}")
 def delete_member(project_id: uuid.UUID, user_id: uuid.UUID, p: Principal = Depends(require("project:update")),
-                  db: Session = Depends(get_db)) -> dict[str, Any]:
+                  db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     acc = ps.access(db, p, project_id, "manager")
     ps.remove_member(db, acc, user_id)
     db.commit()
@@ -283,7 +283,7 @@ def delete_member(project_id: uuid.UUID, user_id: uuid.UUID, p: Principal = Depe
 # ------------------------------------------------------------------ work items
 @router.get("/{project_id}/tasks")
 def list_tasks(project_id: uuid.UUID, kind: str | None = None, sprint_id: uuid.UUID | None = None, status: str | None = None,
-               p: Principal = Depends(require("project:read")), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+               p: Principal = Depends(require("project:read")), db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     acc = ps.access(db, p, project_id)
     stmt = select(ProjectTask).where(ProjectTask.project_id == project_id)
     if kind:
@@ -303,7 +303,7 @@ def list_tasks(project_id: uuid.UUID, kind: str | None = None, sprint_id: uuid.U
 
 @router.post("/{project_id}/tasks", status_code=201)
 def create_task(project_id: uuid.UUID, body: TaskIn, p: Principal = Depends(require("project:update")),
-                db: Session = Depends(get_db)) -> dict[str, Any]:
+                db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     acc = ps.access(db, p, project_id, "member")
     t = ps.create_task(db, acc, p.user.id, body.model_dump())
     db.commit()
@@ -312,7 +312,7 @@ def create_task(project_id: uuid.UUID, body: TaskIn, p: Principal = Depends(requ
 
 @router.put("/{project_id}/tasks/{task_id}")
 def update_task(project_id: uuid.UUID, task_id: uuid.UUID, body: TaskUpdate, p: Principal = Depends(require("project:update")),
-                db: Session = Depends(get_db)) -> dict[str, Any]:
+                db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     acc = ps.access(db, p, project_id, "member")
     t = ps.update_task(db, acc, task_id, body.model_dump(exclude_unset=True))
     db.commit()
@@ -321,7 +321,7 @@ def update_task(project_id: uuid.UUID, task_id: uuid.UUID, body: TaskUpdate, p: 
 
 @router.delete("/{project_id}/tasks/{task_id}")
 def delete_task(project_id: uuid.UUID, task_id: uuid.UUID, p: Principal = Depends(require("project:update")),
-                db: Session = Depends(get_db)) -> dict[str, str]:
+                db: Session = Depends(get_db, scope="function")) -> dict[str, str]:
     acc = ps.access(db, p, project_id, "member")
     t = ps.get_task(db, acc, task_id)
     db.delete(t)
@@ -332,7 +332,7 @@ def delete_task(project_id: uuid.UUID, task_id: uuid.UUID, p: Principal = Depend
 
 @router.post("/{project_id}/tasks/reorder")
 def reorder(project_id: uuid.UUID, body: ReorderIn, p: Principal = Depends(require("project:update")),
-            db: Session = Depends(get_db)) -> dict[str, int]:
+            db: Session = Depends(get_db, scope="function")) -> dict[str, int]:
     """Kanban drop: the column's new order (and status for the moved card)."""
     acc = ps.access(db, p, project_id, "member")
     for pos, tid in enumerate(body.ids):
@@ -346,7 +346,7 @@ def reorder(project_id: uuid.UUID, body: ReorderIn, p: Principal = Depends(requi
 
 @router.post("/{project_id}/tasks/{task_id}/dependencies", status_code=201)
 def add_dependency(project_id: uuid.UUID, task_id: uuid.UUID, body: DependencyIn, p: Principal = Depends(require("project:update")),
-                   db: Session = Depends(get_db)) -> dict[str, str]:
+                   db: Session = Depends(get_db, scope="function")) -> dict[str, str]:
     acc = ps.access(db, p, project_id, "member")
     ps.add_dependency(db, acc, task_id, body.depends_on_id)
     db.commit()
@@ -355,7 +355,7 @@ def add_dependency(project_id: uuid.UUID, task_id: uuid.UUID, body: DependencyIn
 
 @router.delete("/{project_id}/tasks/{task_id}/dependencies/{depends_on_id}")
 def remove_dependency(project_id: uuid.UUID, task_id: uuid.UUID, depends_on_id: uuid.UUID,
-                      p: Principal = Depends(require("project:update")), db: Session = Depends(get_db)) -> dict[str, str]:
+                      p: Principal = Depends(require("project:update")), db: Session = Depends(get_db, scope="function")) -> dict[str, str]:
     acc = ps.access(db, p, project_id, "member")
     ps.get_task(db, acc, task_id)
     db.execute(delete(ProjectTaskDependency).where(ProjectTaskDependency.task_id == task_id,
@@ -373,7 +373,7 @@ def _child(db: Session, model: Any, project_id: uuid.UUID, obj_id: uuid.UUID) ->
 
 
 @router.get("/{project_id}/milestones")
-def list_milestones(project_id: uuid.UUID, p: Principal = Depends(require("project:read")), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+def list_milestones(project_id: uuid.UUID, p: Principal = Depends(require("project:read")), db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     ps.access(db, p, project_id)
     rows = db.scalars(select(ProjectMilestone).where(ProjectMilestone.project_id == project_id).order_by(ProjectMilestone.due_date))
     return [{"id": str(m.id), "name": m.name, "description": m.description, "due_date": m.due_date,
@@ -383,7 +383,7 @@ def list_milestones(project_id: uuid.UUID, p: Principal = Depends(require("proje
 @router.post("/{project_id}/milestones", status_code=201)
 @router.put("/{project_id}/milestones/{milestone_id}")
 def save_milestone(project_id: uuid.UUID, body: MilestoneIn, milestone_id: uuid.UUID | None = None,
-                   p: Principal = Depends(require("project:update")), db: Session = Depends(get_db)) -> dict[str, str]:
+                   p: Principal = Depends(require("project:update")), db: Session = Depends(get_db, scope="function")) -> dict[str, str]:
     from datetime import UTC, datetime
 
     acc = ps.access(db, p, project_id, "manager")
@@ -398,7 +398,7 @@ def save_milestone(project_id: uuid.UUID, body: MilestoneIn, milestone_id: uuid.
 
 @router.delete("/{project_id}/milestones/{milestone_id}")
 def delete_milestone(project_id: uuid.UUID, milestone_id: uuid.UUID, p: Principal = Depends(require("project:update")),
-                     db: Session = Depends(get_db)) -> dict[str, str]:
+                     db: Session = Depends(get_db, scope="function")) -> dict[str, str]:
     ps.access(db, p, project_id, "manager")
     db.delete(_child(db, ProjectMilestone, project_id, milestone_id))
     db.commit()
@@ -406,7 +406,7 @@ def delete_milestone(project_id: uuid.UUID, milestone_id: uuid.UUID, p: Principa
 
 
 @router.get("/{project_id}/sprints")
-def list_sprints(project_id: uuid.UUID, p: Principal = Depends(require("project:read")), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+def list_sprints(project_id: uuid.UUID, p: Principal = Depends(require("project:read")), db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     ps.access(db, p, project_id)
     out = []
     for s in db.scalars(select(ProjectSprint).where(ProjectSprint.project_id == project_id).order_by(ProjectSprint.start_date)):
@@ -421,7 +421,7 @@ def list_sprints(project_id: uuid.UUID, p: Principal = Depends(require("project:
 
 @router.post("/{project_id}/sprints", status_code=201)
 def create_sprint(project_id: uuid.UUID, body: SprintIn, p: Principal = Depends(require("project:update")),
-                  db: Session = Depends(get_db)) -> dict[str, str]:
+                  db: Session = Depends(get_db, scope="function")) -> dict[str, str]:
     acc = ps.access(db, p, project_id, "manager")
     if body.end_date < body.start_date:
         raise ValidationFailed("The sprint ends before it starts")
@@ -433,7 +433,7 @@ def create_sprint(project_id: uuid.UUID, body: SprintIn, p: Principal = Depends(
 
 @router.post("/{project_id}/sprints/{sprint_id}/start")
 def start_sprint(project_id: uuid.UUID, sprint_id: uuid.UUID, p: Principal = Depends(require("project:update")),
-                 db: Session = Depends(get_db)) -> dict[str, Any]:
+                 db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     acc = ps.access(db, p, project_id, "manager")
     s = ps.start_sprint(db, acc, sprint_id)
     db.commit()
@@ -442,7 +442,7 @@ def start_sprint(project_id: uuid.UUID, sprint_id: uuid.UUID, p: Principal = Dep
 
 @router.post("/{project_id}/sprints/{sprint_id}/close")
 def close_sprint(project_id: uuid.UUID, sprint_id: uuid.UUID, body: SprintClose, p: Principal = Depends(require("project:update")),
-                 db: Session = Depends(get_db)) -> dict[str, Any]:
+                 db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     acc = ps.access(db, p, project_id, "manager")
     s = ps.close_sprint(db, acc, sprint_id, move_open_to=body.move_open_to, review_notes=body.review_notes,
                         retrospective=body.retrospective)
@@ -452,13 +452,13 @@ def close_sprint(project_id: uuid.UUID, sprint_id: uuid.UUID, body: SprintClose,
 
 @router.get("/{project_id}/sprints/{sprint_id}/burndown")
 def sprint_burndown(project_id: uuid.UUID, sprint_id: uuid.UUID, p: Principal = Depends(require("project:read")),
-                    db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+                    db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     ps.access(db, p, project_id)
     return ps.burndown(db, _child(db, ProjectSprint, project_id, sprint_id))
 
 
 @router.get("/{project_id}/risks")
-def list_risks(project_id: uuid.UUID, p: Principal = Depends(require("project:read")), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+def list_risks(project_id: uuid.UUID, p: Principal = Depends(require("project:read")), db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     ps.access(db, p, project_id)
     rows = list(db.scalars(select(ProjectRisk).where(ProjectRisk.project_id == project_id).order_by(ProjectRisk.score.desc())))
     names = _names(db, {r.owner_id for r in rows if r.owner_id})
@@ -470,7 +470,7 @@ def list_risks(project_id: uuid.UUID, p: Principal = Depends(require("project:re
 @router.post("/{project_id}/risks", status_code=201)
 @router.put("/{project_id}/risks/{risk_id}")
 def save_risk(project_id: uuid.UUID, body: RiskIn, risk_id: uuid.UUID | None = None,
-              p: Principal = Depends(require("project:update")), db: Session = Depends(get_db)) -> dict[str, str]:
+              p: Principal = Depends(require("project:update")), db: Session = Depends(get_db, scope="function")) -> dict[str, str]:
     acc = ps.access(db, p, project_id, "member")
     if body.owner_id:
         ps._assignee_ok(db, acc.project, body.owner_id)
@@ -484,7 +484,7 @@ def save_risk(project_id: uuid.UUID, body: RiskIn, risk_id: uuid.UUID | None = N
 
 @router.delete("/{project_id}/risks/{risk_id}")
 def delete_risk(project_id: uuid.UUID, risk_id: uuid.UUID, p: Principal = Depends(require("project:update")),
-                db: Session = Depends(get_db)) -> dict[str, str]:
+                db: Session = Depends(get_db, scope="function")) -> dict[str, str]:
     ps.access(db, p, project_id, "manager")
     db.delete(_child(db, ProjectRisk, project_id, risk_id))
     db.commit()
@@ -492,7 +492,7 @@ def delete_risk(project_id: uuid.UUID, risk_id: uuid.UUID, p: Principal = Depend
 
 
 @router.get("/{project_id}/assignments")
-def list_assignments(project_id: uuid.UUID, p: Principal = Depends(require("project:read")), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+def list_assignments(project_id: uuid.UUID, p: Principal = Depends(require("project:read")), db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     ps.access(db, p, project_id)
     rows = list(db.scalars(select(ResourceAssignment).where(ResourceAssignment.project_id == project_id).order_by(ResourceAssignment.start_date)))
     names = _names(db, {a.user_id for a in rows})
@@ -502,7 +502,7 @@ def list_assignments(project_id: uuid.UUID, p: Principal = Depends(require("proj
 
 @router.post("/{project_id}/assignments", status_code=201)
 def create_assignment(project_id: uuid.UUID, body: AssignmentIn, p: Principal = Depends(require("project:update")),
-                      db: Session = Depends(get_db)) -> dict[str, str]:
+                      db: Session = Depends(get_db, scope="function")) -> dict[str, str]:
     acc = ps.access(db, p, project_id, "manager")
     if body.end_date < body.start_date:
         raise ValidationFailed("The assignment ends before it starts")
@@ -515,7 +515,7 @@ def create_assignment(project_id: uuid.UUID, body: AssignmentIn, p: Principal = 
 
 @router.delete("/{project_id}/assignments/{assignment_id}")
 def delete_assignment(project_id: uuid.UUID, assignment_id: uuid.UUID, p: Principal = Depends(require("project:update")),
-                      db: Session = Depends(get_db)) -> dict[str, str]:
+                      db: Session = Depends(get_db, scope="function")) -> dict[str, str]:
     ps.access(db, p, project_id, "manager")
     db.delete(_child(db, ResourceAssignment, project_id, assignment_id))
     db.commit()
@@ -524,7 +524,7 @@ def delete_assignment(project_id: uuid.UUID, assignment_id: uuid.UUID, p: Princi
 
 @router.get("/{project_id}/daily")
 def list_daily(project_id: uuid.UUID, day: date | None = None, p: Principal = Depends(require("project:read")),
-               db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+               db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     ps.access(db, p, project_id)
     day = day or ps._today()
     rows = list(db.scalars(select(ProjectDailyNote).where(ProjectDailyNote.project_id == project_id, ProjectDailyNote.day == day)))
@@ -535,7 +535,7 @@ def list_daily(project_id: uuid.UUID, day: date | None = None, p: Principal = De
 
 @router.post("/{project_id}/daily")
 def save_daily(project_id: uuid.UUID, body: DailyIn, p: Principal = Depends(require("project:read")),
-               db: Session = Depends(get_db)) -> dict[str, str]:
+               db: Session = Depends(get_db, scope="function")) -> dict[str, str]:
     acc = ps.access(db, p, project_id, "member")
     ps.save_daily(db, acc, p.user.id, body.day or ps._today(), body.yesterday, body.today, body.blockers)
     db.commit()
@@ -543,6 +543,6 @@ def save_daily(project_id: uuid.UUID, body: DailyIn, p: Principal = Depends(requ
 
 
 @router.get("/{project_id}/analysis")
-def project_analysis(project_id: uuid.UUID, p: Principal = Depends(require("project:read")), db: Session = Depends(get_db)) -> dict[str, Any]:
+def project_analysis(project_id: uuid.UUID, p: Principal = Depends(require("project:read")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     acc = ps.access(db, p, project_id)
     return ps.analysis(db, acc.project)

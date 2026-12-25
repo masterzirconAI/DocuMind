@@ -80,7 +80,7 @@ def require_module(module: str) -> Callable[..., None]:
     """FastAPI dependency: the caller's tenant must have ``module`` enabled."""
     from app.security.context import Principal, get_principal
 
-    def _dep(p: Principal = Depends(get_principal), db: Session = Depends(get_db)) -> None:
+    def _dep(p: Principal = Depends(get_principal), db: Session = Depends(get_db, scope="function")) -> None:
         check_module(db, p.tenant_id, module)
         from app.services import user_admin_service
 

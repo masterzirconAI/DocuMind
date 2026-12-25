@@ -110,7 +110,7 @@ def _apply(db: Session, d: WorkflowDefinition, body: DefinitionIn, tenant_id: uu
 
 
 @router.get("/workflows/definitions")
-def list_definitions(p: Principal = Depends(require("workflow:read")), db: Session = Depends(get_db)) -> list[dict]:
+def list_definitions(p: Principal = Depends(require("workflow:read")), db: Session = Depends(get_db, scope="function")) -> list[dict]:
     running = dict(db.execute(select(WorkflowInstance.definition_id, func.count()).where(
         WorkflowInstance.tenant_id == p.tenant_id, WorkflowInstance.status == InstanceStatus.running)
         .group_by(WorkflowInstance.definition_id)).all())
@@ -123,7 +123,7 @@ def list_definitions(p: Principal = Depends(require("workflow:read")), db: Sessi
 
 @router.post("/workflows/definitions", status_code=201, dependencies=[Depends(require_module("workflows"))])
 def create_definition(body: DefinitionIn, p: Principal = Depends(require("workflow:create")),
-                      db: Session = Depends(get_db)) -> dict:
+                      db: Session = Depends(get_db, scope="function")) -> dict:
     d = WorkflowDefinition(tenant_id=p.tenant_id, service_id=p.service_id, created_by=p.user.id, name=body.name, trigger={}, steps=[])
     _apply(db, d, body, p.tenant_id)
     db.add(d)
@@ -136,7 +136,7 @@ def create_definition(body: DefinitionIn, p: Principal = Depends(require("workfl
 
 @router.put("/workflows/definitions/{definition_id}", dependencies=[Depends(require_module("workflows"))])
 def update_definition(definition_id: uuid.UUID, body: DefinitionIn, p: Principal = Depends(require("workflow:update")),
-                      db: Session = Depends(get_db)) -> dict:
+                      db: Session = Depends(get_db, scope="function")) -> dict:
     d = get_owned(db, WorkflowDefinition, p.tenant_id, definition_id, label="Workflow")
     _apply(db, d, body, p.tenant_id)
     d.version += 1  # running instances keep their frozen copy of the previous steps
@@ -148,7 +148,7 @@ def update_definition(definition_id: uuid.UUID, body: DefinitionIn, p: Principal
 
 @router.delete("/workflows/definitions/{definition_id}", response_model=Message)
 def delete_definition(definition_id: uuid.UUID, p: Principal = Depends(require("workflow:delete")),
-                      db: Session = Depends(get_db)) -> Message:
+                      db: Session = Depends(get_db, scope="function")) -> Message:
     d = get_owned(db, WorkflowDefinition, p.tenant_id, definition_id, label="Workflow")
     if db.scalar(select(WorkflowInstance.id).where(WorkflowInstance.definition_id == d.id,
                                                    WorkflowInstance.status == InstanceStatus.running).limit(1)):
@@ -164,7 +164,7 @@ def delete_definition(definition_id: uuid.UUID, p: Principal = Depends(require("
 
 @router.get("/documents/{document_id}/workflows")
 def document_workflows(document_id: uuid.UUID, p: Principal = Depends(require("document:read", "workflow:read")),
-                       db: Session = Depends(get_db)) -> list[dict]:
+                       db: Session = Depends(get_db, scope="function")) -> list[dict]:
     doc = get_owned(db, Document, p.tenant_id, document_id, include_deleted=True, label="Document")
     rows = db.scalars(select(WorkflowInstance).where(WorkflowInstance.document_id == doc.id,
                                                      WorkflowInstance.tenant_id == p.tenant_id)
@@ -175,7 +175,7 @@ def document_workflows(document_id: uuid.UUID, p: Principal = Depends(require("d
 @router.post("/documents/{document_id}/workflows", status_code=201, dependencies=[Depends(require_module("workflows"))])
 def start_workflow(document_id: uuid.UUID, body: StartIn,
                    p: Principal = Depends(require("document:update", "workflow:read")),
-                   db: Session = Depends(get_db)) -> dict:
+                   db: Session = Depends(get_db, scope="function")) -> dict:
     doc = get_owned(db, Document, p.tenant_id, document_id, label="Document")
     d = get_owned(db, WorkflowDefinition, p.tenant_id, body.definition_id, label="Workflow")
     inst = workflow_service.start(db, doc, d, user_id=p.user.id)
@@ -186,7 +186,7 @@ def start_workflow(document_id: uuid.UUID, body: StartIn,
 
 @router.post("/workflows/instances/{instance_id}/cancel")
 def cancel_instance(instance_id: uuid.UUID, p: Principal = Depends(require("workflow:read")),
-                    db: Session = Depends(get_db)) -> dict:
+                    db: Session = Depends(get_db, scope="function")) -> dict:
     inst = get_owned(db, WorkflowInstance, p.tenant_id, instance_id, label="Workflow instance")
     if inst.started_by != p.user.id and "workflow:update" not in p.permissions:
         raise Forbidden("Only the initiator or a workflow manager can cancel", code="permission_denied")
@@ -197,7 +197,7 @@ def cancel_instance(instance_id: uuid.UUID, p: Principal = Depends(require("work
 
 @router.post("/workflows/instances/{instance_id}/transitions/{key}")
 def fire_transition(instance_id: uuid.UUID, key: str, body: TransitionIn, p: Principal = Depends(require("workflow:read")),
-                    db: Session = Depends(get_db)) -> dict:
+                    db: Session = Depends(get_db, scope="function")) -> dict:
     inst = get_owned(db, WorkflowInstance, p.tenant_id, instance_id, label="Workflow instance")
     get_owned(db, Document, p.tenant_id, inst.document_id, label="Document")  # access matrix applies
     workflow_service.fire(db, inst, key, user_id=p.user.id, comment=body.comment)
@@ -207,7 +207,7 @@ def fire_transition(instance_id: uuid.UUID, key: str, body: TransitionIn, p: Pri
 
 @router.get("/workflows/my-documents")
 def my_workflow_documents(p: Principal = Depends(require("workflow:read", "document:read")),
-                          db: Session = Depends(get_db)) -> list[dict]:
+                          db: Session = Depends(get_db, scope="function")) -> list[dict]:
     """Documents in running workflows that the user may see: started by them, waiting for them, or open to them."""
     from app.security.doc_access import condition
 
@@ -233,7 +233,7 @@ def my_workflow_documents(p: Principal = Depends(require("workflow:read", "docum
 
 @router.get("/workflows/tasks")
 def my_tasks(status: Literal["pending", "done"] = "pending", p: Principal = Depends(require("workflow:read")),
-             db: Session = Depends(get_db)) -> list[dict]:
+             db: Session = Depends(get_db, scope="function")) -> list[dict]:
     tasks = workflow_service.open_tasks_for(db, p.tenant_id, p.user.id, status=status)
     ids = [t.decided_by for t in tasks if t.decided_by] + [p.user.id]
     names = dict(db.execute(select(User.id, User.full_name).where(User.id.in_(ids))).all())
@@ -242,7 +242,7 @@ def my_tasks(status: Literal["pending", "done"] = "pending", p: Principal = Depe
 
 @router.post("/workflows/tasks/{task_id}/decision")
 def decide(task_id: uuid.UUID, body: DecisionIn, p: Principal = Depends(require("workflow:read")),
-           db: Session = Depends(get_db)) -> dict:
+           db: Session = Depends(get_db, scope="function")) -> dict:
     task = get_owned(db, WorkflowTask, p.tenant_id, task_id, label="Task")
     if body.decision == "hold":
         inst = workflow_service.hold_task(db, task, user_id=p.user.id, reason=body.comment, follow_up_days=body.follow_up_days)
@@ -253,7 +253,7 @@ def decide(task_id: uuid.UUID, body: DecisionIn, p: Principal = Depends(require(
 
 
 @router.get("/workflows/overview")
-def overview(p: Principal = Depends(require("workflow:read")), db: Session = Depends(get_db)) -> dict:
+def overview(p: Principal = Depends(require("workflow:read")), db: Session = Depends(get_db, scope="function")) -> dict:
     now = datetime.now().astimezone()
     tasks = workflow_service.open_tasks_for(db, p.tenant_id, p.user.id, status="pending")
     from app.security.doc_access import condition
@@ -277,7 +277,7 @@ def overview(p: Principal = Depends(require("workflow:read")), db: Session = Dep
 # ------------------------------------------------------------- notifications
 @router.get("/notifications")
 def notifications(unread: bool = False, limit: int = Query(30, ge=1, le=100), p: Principal = Depends(require()),
-                  db: Session = Depends(get_db)) -> dict:
+                  db: Session = Depends(get_db, scope="function")) -> dict:
     cond = [Notification.tenant_id == p.tenant_id, Notification.user_id == p.user.id]
     count = db.scalar(select(func.count()).select_from(Notification).where(*cond, Notification.is_read.is_(False))) or 0
     stmt = select(Notification).where(*cond)
@@ -291,7 +291,7 @@ def notifications(unread: bool = False, limit: int = Query(30, ge=1, le=100), p:
 
 @router.post("/notifications/read", response_model=Message)
 def mark_read(ids: list[uuid.UUID] | None = None, p: Principal = Depends(require()),
-              db: Session = Depends(get_db)) -> Message:
+              db: Session = Depends(get_db, scope="function")) -> Message:
     stmt = update(Notification).where(Notification.tenant_id == p.tenant_id, Notification.user_id == p.user.id,
                                       Notification.is_read.is_(False))
     if ids:

@@ -37,13 +37,13 @@ class TestIn(BaseModel):
 
 
 @router.get("/database-health")
-def database_health_status(_: Principal = Depends(ADMIN), db: Session = Depends(get_db)) -> dict[str, Any]:
+def database_health_status(_: Principal = Depends(ADMIN), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     history = infra.last_checks(_db(db), "database")
     return {"last": history[0] if history else None, "history": history}
 
 
 @router.post("/database-health/test")
-def database_health_test(p: Principal = Depends(ADMIN), db: Session = Depends(get_db)) -> dict[str, Any]:
+def database_health_test(p: Principal = Depends(ADMIN), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     result = infra.database_health(_db(db), actor_id=p.user.id)
     p.audit(db, "platform.database_health_checked", details={"status": result["status"],
                                                              "error_code": result.get("error_code")})
@@ -51,7 +51,7 @@ def database_health_test(p: Principal = Depends(ADMIN), db: Session = Depends(ge
 
 
 @router.get("/storage/config")
-def storage_config(_: Principal = Depends(ADMIN), db: Session = Depends(get_db)) -> dict[str, Any]:
+def storage_config(_: Principal = Depends(ADMIN), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     out = infra.config_out(infra.get_config(_db(db)))
     out["history"] = infra.last_checks(db, "storage", 5)
     out["reconciliation"] = (infra.last_checks(db, "reconciliation", 1) or [None])[0]
@@ -62,7 +62,7 @@ def storage_config(_: Principal = Depends(ADMIN), db: Session = Depends(get_db))
 
 
 @router.put("/storage/config")
-def save_storage_config(body: StorageConfigIn, p: Principal = Depends(ADMIN), db: Session = Depends(get_db)) -> dict[str, Any]:
+def save_storage_config(body: StorageConfigIn, p: Principal = Depends(ADMIN), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     row = infra.save_config(_db(db), actor_id=p.user.id, account_id=body.account_id, endpoint_url=body.endpoint_url,
                             bucket=body.bucket, region=body.region, access_key_id=body.access_key_id,
                             secret_access_key=body.secret_access_key)
@@ -72,28 +72,28 @@ def save_storage_config(body: StorageConfigIn, p: Principal = Depends(ADMIN), db
 
 
 @router.post("/storage/test-connection")
-def storage_test(body: TestIn, p: Principal = Depends(ADMIN), db: Session = Depends(get_db)) -> dict[str, Any]:
+def storage_test(body: TestIn, p: Principal = Depends(ADMIN), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     result = infra.test_connection(_db(db), actor_id=p.user.id, write_test=body.write_test)
     p.audit(db, "platform.storage_tested", details={"status": result["status"], "write_test": body.write_test})
     return {**result, "config": infra.config_out(infra.get_config(db))}
 
 
 @router.post("/storage/enable")
-def storage_enable(p: Principal = Depends(ADMIN), db: Session = Depends(get_db)) -> dict[str, Any]:
+def storage_enable(p: Principal = Depends(ADMIN), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     row = infra.set_enabled(_db(db), True)
     p.audit(db, "platform.storage_enabled", details={"provider": "r2", "bucket": row.bucket})
     return infra.config_out(row)
 
 
 @router.post("/storage/disable")
-def storage_disable(p: Principal = Depends(ADMIN), db: Session = Depends(get_db)) -> dict[str, Any]:
+def storage_disable(p: Principal = Depends(ADMIN), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     row = infra.set_enabled(_db(db), False)
     p.audit(db, "platform.storage_disabled", details={"provider": "r2"})
     return infra.config_out(row)
 
 
 @router.post("/storage/reconcile")
-def storage_reconcile(p: Principal = Depends(ADMIN), db: Session = Depends(get_db)) -> dict[str, Any]:
+def storage_reconcile(p: Principal = Depends(ADMIN), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     result = infra.reconcile(_db(db), actor_id=p.user.id)
     p.audit(db, "platform.storage_reconciled", details={k: result[k] for k in ("status", "orphans", "missing")})
     return result
@@ -101,7 +101,7 @@ def storage_reconcile(p: Principal = Depends(ADMIN), db: Session = Depends(get_d
 
 @router.get("/storage/operations")
 def storage_operations(status: str | None = None, _: Principal = Depends(ADMIN),
-                       db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+                       db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     from app.models import StorageOperation, Tenant
 
     q = (select(StorageOperation, Tenant.name).join(Tenant, Tenant.id == StorageOperation.tenant_id)

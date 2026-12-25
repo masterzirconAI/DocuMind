@@ -75,7 +75,7 @@ def module_catalogue(_: Principal = Depends(READ)) -> dict[str, Any]:
 
 
 @router.post("/plans", status_code=201)
-def create_plan(body: PlanIn, p: Principal = Depends(ADMIN), db: Session = Depends(get_db)) -> dict[str, Any]:
+def create_plan(body: PlanIn, p: Principal = Depends(ADMIN), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     _db(db)
     if db.scalar(select(SubscriptionPlan.id).where(SubscriptionPlan.code == body.code)):
         raise Conflict("A pack with this code already exists", code="plan_exists")
@@ -89,7 +89,7 @@ def create_plan(body: PlanIn, p: Principal = Depends(ADMIN), db: Session = Depen
 
 
 @router.put("/plans/{plan_id}")
-def update_plan(plan_id: uuid.UUID, body: PlanIn, p: Principal = Depends(ADMIN), db: Session = Depends(get_db)) -> dict[str, Any]:
+def update_plan(plan_id: uuid.UUID, body: PlanIn, p: Principal = Depends(ADMIN), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     _db(db)
     plan = db.get(SubscriptionPlan, plan_id)
     if plan is None:
@@ -118,13 +118,13 @@ class GrantIn(BaseModel):
 
 
 @router.get("/tenants/{tenant_id}/licenses")
-def licences(tenant_id: uuid.UUID, _: Principal = Depends(READ), db: Session = Depends(get_db)) -> dict[str, Any]:
+def licences(tenant_id: uuid.UUID, _: Principal = Depends(READ), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     _db(db)
     return license_service.licence_view(db, _tenant(db, tenant_id))
 
 
 @router.put("/tenants/{tenant_id}/plan")
-def change_plan(tenant_id: uuid.UUID, body: PlanChange, p: Principal = Depends(ADMIN), db: Session = Depends(get_db)) -> dict[str, Any]:
+def change_plan(tenant_id: uuid.UUID, body: PlanChange, p: Principal = Depends(ADMIN), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     _db(db)
     t = _tenant(db, tenant_id)
     plan = db.scalar(select(SubscriptionPlan).where(SubscriptionPlan.code == body.plan_code, SubscriptionPlan.is_active))
@@ -138,7 +138,7 @@ def change_plan(tenant_id: uuid.UUID, body: PlanChange, p: Principal = Depends(A
 
 
 @router.post("/tenants/{tenant_id}/licenses", status_code=201)
-def grant_licence(tenant_id: uuid.UUID, body: GrantIn, p: Principal = Depends(ADMIN), db: Session = Depends(get_db)) -> dict[str, Any]:
+def grant_licence(tenant_id: uuid.UUID, body: GrantIn, p: Principal = Depends(ADMIN), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     _db(db)
     t = _tenant(db, tenant_id)
     g = license_service.grant(db, t, metric=body.metric, quantity=body.quantity, reason=body.reason,
@@ -150,7 +150,7 @@ def grant_licence(tenant_id: uuid.UUID, body: GrantIn, p: Principal = Depends(AD
 
 @router.post("/tenants/{tenant_id}/licenses/{grant_id}/revoke")
 def revoke_licence(tenant_id: uuid.UUID, grant_id: uuid.UUID, p: Principal = Depends(ADMIN),
-                   db: Session = Depends(get_db)) -> dict[str, Any]:
+                   db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     from datetime import UTC
 
     _db(db)
@@ -173,14 +173,14 @@ class ModulesIn(BaseModel):
 
 
 @router.get("/tenants/{tenant_id}/modules")
-def tenant_modules(tenant_id: uuid.UUID, _: Principal = Depends(READ), db: Session = Depends(get_db)) -> dict[str, bool]:
+def tenant_modules(tenant_id: uuid.UUID, _: Principal = Depends(READ), db: Session = Depends(get_db, scope="function")) -> dict[str, bool]:
     _db(db)
     return license_service.enabled_modules(db, _tenant(db, tenant_id).id)
 
 
 @router.put("/tenants/{tenant_id}/modules")
 def set_tenant_modules(tenant_id: uuid.UUID, body: ModulesIn, p: Principal = Depends(ADMIN),
-                       db: Session = Depends(get_db)) -> dict[str, bool]:
+                       db: Session = Depends(get_db, scope="function")) -> dict[str, bool]:
     _db(db)
     t = _tenant(db, tenant_id)
     out = license_service.set_modules(db, t.id, body.modules)
@@ -195,7 +195,7 @@ SUPERVISION_MINUTES = 60
 
 @router.post("/tenants/{tenant_id}/supervise")
 def supervise_tenant(tenant_id: uuid.UUID, p: Principal = Depends(ADMIN),
-                     db: Session = Depends(get_db)) -> dict[str, Any]:
+                     db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     """Open a read-only view of a tenant as its administrator sees it (60 min, no refresh, audited in the tenant)."""
     from datetime import timedelta
 
@@ -227,7 +227,7 @@ def supervise_tenant(tenant_id: uuid.UUID, p: Principal = Depends(ADMIN),
 
 
 @router.post("/supervision/{session_id}/end")
-def end_supervision(session_id: uuid.UUID, p: Principal = Depends(ADMIN), db: Session = Depends(get_db)) -> dict[str, bool]:
+def end_supervision(session_id: uuid.UUID, p: Principal = Depends(ADMIN), db: Session = Depends(get_db, scope="function")) -> dict[str, bool]:
     _db(db)
     s = db.get(UserSession, session_id)
     if s is None or s.user_id != p.user.id:
@@ -248,7 +248,7 @@ class ResetIn(BaseModel):
 
 
 @router.get("/tenants/{tenant_id}/users")
-def tenant_users(tenant_id: uuid.UUID, _: Principal = Depends(READ), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+def tenant_users(tenant_id: uuid.UUID, _: Principal = Depends(READ), db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     _db(db)
     t = _tenant(db, tenant_id)
     members = db.scalars(select(UserTenant).where(UserTenant.tenant_id == t.id)).all()
@@ -291,7 +291,7 @@ def _role_codes(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID) -> list[s
 
 @router.post("/tenants/{tenant_id}/admins", status_code=201)
 def add_tenant_admin(tenant_id: uuid.UUID, body: TenantAdminIn, p: Principal = Depends(ADMIN),
-                     db: Session = Depends(get_db)) -> dict[str, Any]:
+                     db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     """Create an administrator for an organisation, or promote an existing member. A new account receives an
     invitation link (e-mailed when SMTP is configured, otherwise returned here), or a temporary password that must
     be changed at first sign-in."""
@@ -335,7 +335,7 @@ def add_tenant_admin(tenant_id: uuid.UUID, body: TenantAdminIn, p: Principal = D
 
 
 @router.get("/tenants/{tenant_id}/roles")
-def tenant_roles(tenant_id: uuid.UUID, _: Principal = Depends(READ), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+def tenant_roles(tenant_id: uuid.UUID, _: Principal = Depends(READ), db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     _db(db)
     t = _tenant(db, tenant_id)
     rows = db.scalars(select(Role).where(Role.tenant_id == t.id).order_by(Role.is_system.desc(), Role.name))
@@ -358,7 +358,7 @@ class BulkUsersIn(BaseModel):
 
 @router.post("/tenants/{tenant_id}/users/bulk")
 def bulk_create_users(tenant_id: uuid.UUID, body: BulkUsersIn, p: Principal = Depends(ADMIN),
-                      db: Session = Depends(get_db)) -> dict[str, Any]:
+                      db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     """Create several users of an organisation at once, each with a role. Every row is independent: a duplicate or
     an unknown role is reported for that row and does not cancel the others. Quotas still apply."""
     from app.core.errors import DomainError
@@ -406,7 +406,7 @@ def bulk_create_users(tenant_id: uuid.UUID, body: BulkUsersIn, p: Principal = De
 
 @router.delete("/tenants/{tenant_id}/admins/{user_id}")
 def remove_tenant_admin(tenant_id: uuid.UUID, user_id: uuid.UUID, p: Principal = Depends(ADMIN),
-                        db: Session = Depends(get_db)) -> dict[str, Any]:
+                        db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     """Withdraw the administrator role (the person stays a member). The last administrator cannot be removed."""
     from app.services import user_service
 
@@ -439,7 +439,7 @@ def socle_catalog(_: Principal = Depends(READ)) -> list[dict[str, Any]]:
 
 
 @router.get("/tenants/{tenant_id}/sectors")
-def tenant_sectors(tenant_id: uuid.UUID, _: Principal = Depends(READ), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+def tenant_sectors(tenant_id: uuid.UUID, _: Principal = Depends(READ), db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     from app.services import sector_service
 
     _db(db)
@@ -448,7 +448,7 @@ def tenant_sectors(tenant_id: uuid.UUID, _: Principal = Depends(READ), db: Sessi
 
 @router.post("/tenants/{tenant_id}/sectors")
 def activate_sector(tenant_id: uuid.UUID, body: SectorIn, p: Principal = Depends(ADMIN),
-                    db: Session = Depends(get_db)) -> dict[str, Any]:
+                    db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     """Create (or reuse) the service of a business sector and load its default socle plus additional socles."""
     from app.services import sector_service
 
@@ -472,7 +472,7 @@ class PilotUserUpdate(BaseModel):
 
 @router.patch("/tenants/{tenant_id}/users/{user_id}")
 def pilot_update_user(tenant_id: uuid.UUID, user_id: uuid.UUID, body: PilotUserUpdate, p: Principal = Depends(ADMIN),
-                      db: Session = Depends(get_db)) -> dict[str, Any]:
+                      db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     """The platform team may correct anyone's identity, including the sign-in e-mail of a multi-organisation account."""
     from app.services import user_service
 
@@ -492,7 +492,7 @@ def pilot_update_user(tenant_id: uuid.UUID, user_id: uuid.UUID, body: PilotUserU
 
 @router.put("/tenants/{tenant_id}/users/{user_id}/access")
 def set_access(tenant_id: uuid.UUID, user_id: uuid.UUID, body: AccessChange, p: Principal = Depends(ADMIN),
-               db: Session = Depends(get_db)) -> dict[str, Any]:
+               db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     _db(db)
     m = _member(db, _tenant(db, tenant_id).id, user_id)
     m.status = body.status
@@ -505,7 +505,7 @@ def set_access(tenant_id: uuid.UUID, user_id: uuid.UUID, body: AccessChange, p: 
 
 @router.post("/tenants/{tenant_id}/users/{user_id}/reset-password")
 def pilot_reset_password(tenant_id: uuid.UUID, user_id: uuid.UUID, body: ResetIn, p: Principal = Depends(ADMIN),
-                         db: Session = Depends(get_db)) -> dict[str, Any]:
+                         db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     _db(db)
     m = _member(db, _tenant(db, tenant_id).id, user_id)
     password = access_service.reset_password(db, m.user, new_password=body.password or None)
@@ -515,7 +515,7 @@ def pilot_reset_password(tenant_id: uuid.UUID, user_id: uuid.UUID, body: ResetIn
 
 @router.post("/tenants/{tenant_id}/users/{user_id}/revoke-sessions")
 def pilot_revoke_sessions(tenant_id: uuid.UUID, user_id: uuid.UUID, p: Principal = Depends(ADMIN),
-                          db: Session = Depends(get_db)) -> dict[str, int]:
+                          db: Session = Depends(get_db, scope="function")) -> dict[str, int]:
     _db(db)
     _member(db, _tenant(db, tenant_id).id, user_id)
     n = access_service.revoke_sessions(db, user_id)
@@ -549,7 +549,7 @@ def _tenant_owner(db: Session, tenant_id: uuid.UUID) -> uuid.UUID:
 
 
 @router.post("/connectors", status_code=201)
-def pilot_create_connectors(body: PilotConnectorIn, p: Principal = Depends(ADMIN), db: Session = Depends(get_db)) -> dict[str, Any]:
+def pilot_create_connectors(body: PilotConnectorIn, p: Principal = Depends(ADMIN), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     """Configure one connector for one tenant, a list of tenants, or every active tenant."""
     _db(db)
     if body.all_tenants:
@@ -576,7 +576,7 @@ def pilot_create_connectors(body: PilotConnectorIn, p: Principal = Depends(ADMIN
 
 
 @router.get("/tenants/{tenant_id}/connectors")
-def pilot_tenant_connectors(tenant_id: uuid.UUID, _: Principal = Depends(READ), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+def pilot_tenant_connectors(tenant_id: uuid.UUID, _: Principal = Depends(READ), db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     _db(db)
     t = _tenant(db, tenant_id)
     return [connector_service.connector_out(c) for c in db.scalars(select(Connector).where(Connector.tenant_id == t.id))]
@@ -584,7 +584,7 @@ def pilot_tenant_connectors(tenant_id: uuid.UUID, _: Principal = Depends(READ), 
 
 @router.delete("/tenants/{tenant_id}/connectors/{connector_id}")
 def pilot_delete_connector(tenant_id: uuid.UUID, connector_id: uuid.UUID, p: Principal = Depends(ADMIN),
-                           db: Session = Depends(get_db)) -> dict[str, str]:
+                           db: Session = Depends(get_db, scope="function")) -> dict[str, str]:
     _db(db)
     c = db.get(Connector, connector_id)
     if c is None or c.tenant_id != tenant_id:
@@ -596,7 +596,7 @@ def pilot_delete_connector(tenant_id: uuid.UUID, connector_id: uuid.UUID, p: Pri
 
 @router.post("/tenants/{tenant_id}/connectors/{connector_id}/run")
 def pilot_run_connector(tenant_id: uuid.UUID, connector_id: uuid.UUID, p: Principal = Depends(ADMIN),
-                        db: Session = Depends(get_db)) -> dict[str, Any]:
+                        db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     _db(db)
     c = db.get(Connector, connector_id)
     if c is None or c.tenant_id != tenant_id:
@@ -645,7 +645,7 @@ def _keep_a_pilot(db: Session, leaving: uuid.UUID) -> None:
 
 
 @router.get("/staff")
-def list_staff(_: Principal = Depends(READ), db: Session = Depends(get_db)) -> dict[str, Any]:
+def list_staff(_: Principal = Depends(READ), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     from app.models import User
 
     _db(db)
@@ -654,7 +654,7 @@ def list_staff(_: Principal = Depends(READ), db: Session = Depends(get_db)) -> d
 
 
 @router.post("/staff", status_code=201)
-def add_staff(body: StaffIn, p: Principal = Depends(ADMIN), db: Session = Depends(get_db)) -> dict[str, Any]:
+def add_staff(body: StaffIn, p: Principal = Depends(ADMIN), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     from app.models import User
     from app.services import token_service
 
@@ -676,7 +676,7 @@ def add_staff(body: StaffIn, p: Principal = Depends(ADMIN), db: Session = Depend
 
 
 @router.put("/staff/{user_id}")
-def set_staff_role(user_id: uuid.UUID, body: StaffRoleIn, p: Principal = Depends(ADMIN), db: Session = Depends(get_db)) -> dict[str, Any]:
+def set_staff_role(user_id: uuid.UUID, body: StaffRoleIn, p: Principal = Depends(ADMIN), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     from app.models import PlatformRole, User
 
     _db(db)
@@ -694,7 +694,7 @@ def set_staff_role(user_id: uuid.UUID, body: StaffRoleIn, p: Principal = Depends
 
 
 @router.delete("/staff/{user_id}")
-def remove_staff(user_id: uuid.UUID, p: Principal = Depends(ADMIN), db: Session = Depends(get_db)) -> dict[str, str]:
+def remove_staff(user_id: uuid.UUID, p: Principal = Depends(ADMIN), db: Session = Depends(get_db, scope="function")) -> dict[str, str]:
     from app.models import PlatformRole, User
 
     _db(db)

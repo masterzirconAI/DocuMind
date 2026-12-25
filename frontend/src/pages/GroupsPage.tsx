@@ -7,6 +7,7 @@ import { useDocumentTypes, useGroups, useMembers, type SecurityGroup } from "@/h
 import { useCan } from "@/stores/session";
 import { Avatar, Badge, Button, Card, EmptyState, Field, Input, PageHeader, SwitchField, Textarea } from "@/components/ui/primitives";
 import { Dialog } from "@/components/ui/overlay";
+import { confirm } from "@/components/ui/confirm";
 
 /** Document-type access picker shared by roles and security groups (null = all types). */
 export function TypeScopePicker({ value, onChange }: { value: string[] | null; onChange: (v: string[] | null) => void }) {
@@ -45,7 +46,7 @@ export default function GroupsPage() {
     method: edit?.id ? "PUT" : "POST",
     body: { name: edit?.name, description: edit?.description || null, member_ids: memberIds, document_type_scope: edit?.document_type_scope ?? null },
   }), { ok: "Groupe enregistré", qc, keys: [["groups"]] }).then((r) => r && setEdit(null));
-  const remove = (g: SecurityGroup) => window.confirm(`Supprimer le groupe « ${g.name} » ?`) &&
+  const remove = async (g: SecurityGroup) => (await confirm(`Supprimer le groupe « ${g.name} » ?`)) &&
     act(() => api(`/groups/${g.id}`, { method: "DELETE" }), { ok: "Groupe supprimé", qc, keys: [["groups"]] });
 
   return (

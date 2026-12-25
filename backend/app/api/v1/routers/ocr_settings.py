@@ -53,7 +53,7 @@ def _checked(body: OcrIn, previous: dict[str, Any] | None) -> dict[str, Any]:
 
 
 @router.get("")
-def overview(_: Principal = Depends(require_platform("platform:read")), db: Session = Depends(get_db)) -> dict[str, Any]:
+def overview(_: Principal = Depends(require_platform("platform:read")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     _bypass(db)
     tenants = []
     for t in db.scalars(select(Tenant).order_by(Tenant.name)):
@@ -65,7 +65,7 @@ def overview(_: Principal = Depends(require_platform("platform:read")), db: Sess
 
 
 @router.put("/default")
-def put_default(body: OcrIn, p: Principal = Depends(require_platform("platform:administer")), db: Session = Depends(get_db)) -> dict[str, Any]:
+def put_default(body: OcrIn, p: Principal = Depends(require_platform("platform:administer")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     _bypass(db)
     cfg = _checked(body, svc._get_system(db))
     svc.save_default(db, cfg)
@@ -76,7 +76,7 @@ def put_default(body: OcrIn, p: Principal = Depends(require_platform("platform:a
 
 @router.post("/test")
 def test(body: OcrIn, tenant_id: uuid.UUID | None = None, p: Principal = Depends(require_platform("platform:administer")),
-         db: Session = Depends(get_db)) -> dict[str, Any]:
+         db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     hit(f"ocr-test:{p.user.id}", limit=20, window_seconds=600)
     _bypass(db)
     previous = svc.tenant_override(db, tenant_id) if tenant_id else svc._get_system(db)
@@ -84,7 +84,7 @@ def test(body: OcrIn, tenant_id: uuid.UUID | None = None, p: Principal = Depends
 
 
 @router.get("/tenants/{tenant_id}")
-def get_tenant(tenant_id: uuid.UUID, _: Principal = Depends(require_platform("platform:read")), db: Session = Depends(get_db)) -> dict[str, Any]:
+def get_tenant(tenant_id: uuid.UUID, _: Principal = Depends(require_platform("platform:read")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     t = _tenant(db, tenant_id)
     o = svc.tenant_override(db, t.id)
     return {"tenant": {"id": str(t.id), "name": t.name}, "override": svc.public(o), "default": svc.public(svc.platform_default(db)),
@@ -93,7 +93,7 @@ def get_tenant(tenant_id: uuid.UUID, _: Principal = Depends(require_platform("pl
 
 @router.put("/tenants/{tenant_id}")
 def put_tenant(tenant_id: uuid.UUID, body: OcrIn, p: Principal = Depends(require_platform("platform:administer")),
-               db: Session = Depends(get_db)) -> dict[str, Any]:
+               db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     t = _tenant(db, tenant_id)
     cfg = _checked(body, svc.tenant_override(db, t.id))
     svc.save_tenant(db, t.id, cfg)
@@ -103,7 +103,7 @@ def put_tenant(tenant_id: uuid.UUID, body: OcrIn, p: Principal = Depends(require
 
 
 @router.delete("/tenants/{tenant_id}")
-def reset_tenant(tenant_id: uuid.UUID, p: Principal = Depends(require_platform("platform:administer")), db: Session = Depends(get_db)) -> dict[str, bool]:
+def reset_tenant(tenant_id: uuid.UUID, p: Principal = Depends(require_platform("platform:administer")), db: Session = Depends(get_db, scope="function")) -> dict[str, bool]:
     t = _tenant(db, tenant_id)
     svc.save_tenant(db, t.id, None)
     p.audit(db, "platform.ocr.tenant_reset", resource_type="tenant", resource_id=t.id, details={})

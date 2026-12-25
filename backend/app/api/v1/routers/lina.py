@@ -66,7 +66,7 @@ class LinaStatus(BaseModel):
 
 @router.get("/search", response_model=SearchResponse)
 def hybrid_search(q: str = Query(min_length=2, max_length=300), limit: int = Query(20, ge=1, le=50),
-                  p: Principal = Depends(require("document:read")), db: Session = Depends(get_db)) -> SearchResponse:
+                  p: Principal = Depends(require("document:read")), db: Session = Depends(get_db, scope="function")) -> SearchResponse:
     results, retrieval = knowledge_service.search_documents(db, p.tenant_id, q, limit=limit, user_id=p.user.id,
                                                             key=f"search:{uuid.uuid4()}")
     db.commit()  # usage ledger for the query embedding
@@ -77,7 +77,7 @@ def hybrid_search(q: str = Query(min_length=2, max_length=300), limit: int = Que
 
 
 @router.get("/lina/status", response_model=LinaStatus)
-def lina_status(p: Principal = Depends(require("ai_assistant:read")), db: Session = Depends(get_db)) -> LinaStatus:
+def lina_status(p: Principal = Depends(require("ai_assistant:read")), db: Session = Depends(get_db, scope="function")) -> LinaStatus:
     from app.rag.config import effective as rag_effective
 
     s = knowledge_service.stats(db, p.tenant_id)
@@ -89,7 +89,7 @@ def lina_status(p: Principal = Depends(require("ai_assistant:read")), db: Sessio
 
 @router.get("/lina/conversations")
 def list_conversations(p: Principal = Depends(require("ai_assistant:read")),
-                       db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+                       db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     rows = db.scalars(select(LinaConversation).where(LinaConversation.tenant_id == p.tenant_id,
                                                      LinaConversation.user_id == p.user.id,
                                                      LinaConversation.scope["assistant"].astext.is_(None))
@@ -99,14 +99,14 @@ def list_conversations(p: Principal = Depends(require("ai_assistant:read")),
 
 @router.get("/lina/conversations/{conversation_id}")
 def get_conversation(conversation_id: uuid.UUID, p: Principal = Depends(require("ai_assistant:read")),
-                     db: Session = Depends(get_db)) -> dict[str, Any]:
+                     db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     conv = lina_service.get_conversation(db, p.tenant_id, p.user.id, conversation_id)
     return lina_service.conversation_out(conv, with_messages=True)
 
 
 @router.delete("/lina/conversations/{conversation_id}", response_model=Message)
 def delete_conversation(conversation_id: uuid.UUID, p: Principal = Depends(require("ai_assistant:read")),
-                        db: Session = Depends(get_db)) -> Message:
+                        db: Session = Depends(get_db, scope="function")) -> Message:
     db.delete(lina_service.get_conversation(db, p.tenant_id, p.user.id, conversation_id))
     db.commit()
     return Message(message="Conversation deleted")
@@ -144,7 +144,7 @@ def sse(event: str, data: Any) -> str:
 
 @router.post("/lina/ask/stream", dependencies=[Depends(require_module("lina"))])
 def ask_stream(body: AskIn, p: Principal = Depends(require("ai_assistant:read", "document:read")),
-               db: Session = Depends(get_db)) -> Any:
+               db: Session = Depends(get_db, scope="function")) -> Any:
     """Same as /lina/ask, but the answer arrives progressively (server-sent events: meta, delta…, done | error)."""
     from fastapi.responses import StreamingResponse
 
@@ -209,7 +209,7 @@ def ask_stream(body: AskIn, p: Principal = Depends(require("ai_assistant:read", 
 
 @router.post("/lina/ask", dependencies=[Depends(require_module("lina"))])
 def ask(body: AskIn, p: Principal = Depends(require("ai_assistant:read", "document:read")),
-        db: Session = Depends(get_db)) -> dict[str, Any]:
+        db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     conv = _conversation(db, p, body)
     from app.core.errors import QuotaExceeded
     from app.services.ai_service import AINotConfigured
@@ -237,7 +237,7 @@ class ReindexResult(BaseModel):
 
 
 @router.post("/ai/reindex", response_model=ReindexResult)
-def reindex(p: Principal = Depends(require("processing:administer")), db: Session = Depends(get_db)) -> ReindexResult:
+def reindex(p: Principal = Depends(require("processing:administer")), db: Session = Depends(get_db, scope="function")) -> ReindexResult:
     ids = list(db.scalars(select(Document.id).where(Document.tenant_id == p.tenant_id, Document.deleted_at.is_(None))))
     p.audit(db, "knowledge.reindex_requested", resource_type="tenant", resource_id=p.tenant_id,
             details={"documents": len(ids)})

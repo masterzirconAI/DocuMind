@@ -8,6 +8,7 @@ import { useSessionStore } from "@/stores/session";
 import { timeAgo } from "@/utils/format";
 import { Badge, Button, Card, Field, Input, PageHeader, Select } from "@/components/ui/primitives";
 import { Dialog } from "@/components/ui/overlay";
+import { confirm } from "@/components/ui/confirm";
 
 type Staff = { id: string; email: string; full_name: string; platform_role: string; is_active: boolean; has_password: boolean; last_login_at: string | null };
 const HINTS: Record<string, string> = {
@@ -42,7 +43,7 @@ export default function PlatformStaffPage() {
                 {Object.entries(data?.roles ?? {}).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
               </Select>
             ) : <Badge tone="blue">{data?.roles[m.platform_role] ?? m.platform_role}</Badge>}
-            {admin && m.id !== me && <Button size="icon" variant="ghost" aria-label="Retirer" onClick={() => window.confirm(`Retirer ${m.full_name} de l'équipe plateforme ?`) &&
+            {admin && m.id !== me && <Button size="icon" variant="ghost" aria-label="Retirer" onClick={async () => (await confirm(`Retirer ${m.full_name} de l'équipe plateforme ?`)) &&
               act(() => api(`/platform/staff/${m.id}`, { method: "DELETE" }), { ok: "Retiré de l'équipe", qc, keys })}><Trash2 /></Button>}
           </div>))}
       </Card>

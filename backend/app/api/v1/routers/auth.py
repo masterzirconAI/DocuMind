@@ -43,6 +43,11 @@ def _set_cookie(response: Response, token: str) -> None:
 def _session_payload(db: Session, issued: IssuedTokens) -> SessionOut:
     from app.security.permissions import PLATFORM_CAPABILITIES
 
+    # Commit *before* answering: the request-scoped session is otherwise committed after the response is sent,
+    # and a client that immediately uses the new access token (or rotated refresh token) could find no session
+    # yet and be told "session revoked".
+    db.commit()
+
     memberships = auth_service.active_memberships(db, issued.user.id)
     perms = sorted(load_permissions(db, issued.tenant.id, issued.user.id)) if issued.tenant else []
     role = issued.user.platform_role
@@ -58,7 +63,7 @@ def _session_payload(db: Session, issued: IssuedTokens) -> SessionOut:
 
 
 @router.post("/login", response_model=SessionOut)
-def login(body: LoginRequest, request: Request, response: Response, db: Session = Depends(get_db)) -> SessionOut:
+def login(body: LoginRequest, request: Request, response: Response, db: Session = Depends(get_db, scope="function")) -> SessionOut:
     set_session_tenant(db, None, bypass_rls=True)
     ip, ua = _client(request)
     issued = auth_service.login(db, email=body.email, password=body.password, tenant_slug=body.tenant_slug,
@@ -68,7 +73,7 @@ def login(body: LoginRequest, request: Request, response: Response, db: Session 
 
 
 @router.post("/refresh", response_model=SessionOut)
-def refresh(request: Request, response: Response, db: Session = Depends(get_db),
+def refresh(request: Request, response: Response, db: Session = Depends(get_db, scope="function"),
             refresh_token: str | None = Cookie(default=None, alias=REFRESH_COOKIE)) -> SessionOut:
     if not refresh_token:
         raise Unauthorized("No session", code="no_session")
@@ -81,7 +86,7 @@ def refresh(request: Request, response: Response, db: Session = Depends(get_db),
 
 @router.post("/switch-tenant", response_model=SessionOut)
 def switch_tenant(body: SwitchTenantRequest, request: Request, response: Response,
-                  principal: Principal = Depends(get_principal), db: Session = Depends(get_db)) -> SessionOut:
+                  principal: Principal = Depends(get_principal), db: Session = Depends(get_db, scope="function")) -> SessionOut:
     set_session_tenant(db, None, bypass_rls=True)
     ip, ua = _client(request)
     issued = auth_service.switch_tenant(db, user=principal.user, session_id=principal.session_id,
@@ -91,7 +96,7 @@ def switch_tenant(body: SwitchTenantRequest, request: Request, response: Respons
 
 
 @router.post("/logout", response_model=Message)
-def logout(response: Response, principal: Principal = Depends(get_principal), db: Session = Depends(get_db)) -> Message:
+def logout(response: Response, principal: Principal = Depends(get_principal), db: Session = Depends(get_db, scope="function")) -> Message:
     set_session_tenant(db, None, bypass_rls=True)
     auth_service.logout(db, session_id=principal.session_id)
     audit_service.record(db, action="auth.logout", tenant_id=principal.tenant.id if principal.tenant else None,
@@ -107,7 +112,7 @@ def me(principal: Principal = Depends(get_principal)) -> UserOut:
 
 @router.post("/change-password", response_model=Message)
 def change_password(body: ChangePasswordRequest, principal: Principal = Depends(get_principal),
-                    db: Session = Depends(get_db)) -> Message:
+                    db: Session = Depends(get_db, scope="function")) -> Message:
     from datetime import UTC, datetime
 
     user = principal.user
@@ -135,7 +140,7 @@ class ForgotIn(BaseModel):
 
 
 @router.get("/tokens/{token}")
-def check_token(token: str, request: Request, db: Session = Depends(get_db)) -> dict[str, str]:
+def check_token(token: str, request: Request, db: Session = Depends(get_db, scope="function")) -> dict[str, str]:
     from app.core.rate_limit import hit
     from app.models import User
     from app.services import token_service
@@ -148,7 +153,7 @@ def check_token(token: str, request: Request, db: Session = Depends(get_db)) -> 
 
 
 @router.post("/tokens/accept", response_model=Message)
-def accept_token(body: TokenPassword, request: Request, db: Session = Depends(get_db)) -> Message:
+def accept_token(body: TokenPassword, request: Request, db: Session = Depends(get_db, scope="function")) -> Message:
     from app.core.rate_limit import hit
     from app.services import token_service
 
@@ -162,7 +167,7 @@ def accept_token(body: TokenPassword, request: Request, db: Session = Depends(ge
 
 
 @router.post("/forgot-password", response_model=Message)
-def forgot_password(body: ForgotIn, request: Request, db: Session = Depends(get_db)) -> Message:
+def forgot_password(body: ForgotIn, request: Request, db: Session = Depends(get_db, scope="function")) -> Message:
     from app.core.rate_limit import hit
     from app.services import token_service
 
@@ -189,7 +194,7 @@ def demo_info() -> dict[str, object]:
 
 
 @router.post("/demo-signup", response_model=SessionOut, status_code=201)
-def demo_signup(body: DemoSignupIn, request: Request, response: Response, db: Session = Depends(get_db)) -> SessionOut:
+def demo_signup(body: DemoSignupIn, request: Request, response: Response, db: Session = Depends(get_db, scope="function")) -> SessionOut:
     """Public: create a demo organisation with the visitor as its administrator, then sign them in."""
     from app.services import demo_service
     from app.services.notification_service import email_configured

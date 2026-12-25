@@ -10,6 +10,7 @@ import { InvoiceList, type InvoiceT } from "@/features/billing/InvoiceList";
 import { Dialog } from "@/components/ui/overlay";
 import { BillingTable, REQ_STATUS, type BillingT, type LicenceRequestT } from "@/pages/LicencesPage";
 import { ModuleIcon } from "@/components/ui/moduleIcons";
+import { confirm } from "@/components/ui/confirm";
 
 type Price = { module: string; label: string; billing_mode: "per_user" | "per_tenant"; unit_price_cents: number; currency: string; is_active: boolean; configured: boolean; description: string | null };
 type Tenant = { id: string; name: string };
@@ -87,7 +88,7 @@ export default function PilotCommercePage() {
             <CardHeader title="Factures émises" />
             <InvoiceList invoices={inv?.invoices ?? []} pdfBase="/platform/invoices" showTenant actions={(i) => admin && i.status === "issued" ? <>
               <Button size="sm" variant="ghost" onClick={() => act(() => api(`/platform/invoices/${i.id}/status`, { method: "POST", body: { status: "paid" } }), { ok: "Marquée payée", qc, keys: [["pilot-invoices"]] })}>Payée</Button>
-              <Button size="sm" variant="ghost" onClick={() => window.confirm(`Annuler la facture ${i.number} ? Ses lignes redeviendront facturables.`) && act(() => api(`/platform/invoices/${i.id}/status`, { method: "POST", body: { status: "cancelled" } }), { ok: "Facture annulée", qc, keys: [["pilot-invoices"]] })}>Annuler</Button></> : null} />
+              <Button size="sm" variant="ghost" onClick={async () => (await confirm(`Annuler la facture ${i.number} ? Ses lignes redeviendront facturables.`)) && act(() => api(`/platform/invoices/${i.id}/status`, { method: "POST", body: { status: "cancelled" } }), { ok: "Facture annulée", qc, keys: [["pilot-invoices"]] })}>Annuler</Button></> : null} />
           </Card>
         </div>)}
       <Dialog open={!!seller} onOpenChange={(o) => !o && setSeller(null)} title="Coordonnées de l'émetteur des factures" size="lg"

@@ -35,12 +35,12 @@ class ChoiceIn(BaseModel):
 
 
 @router.get("")
-def overview(p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db)) -> dict[str, Any]:
+def overview(p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     return svc.overview(db, p.tenant_id)
 
 
 @router.post("/profiles", status_code=201)
-def create(body: ProfileIn, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db)) -> dict[str, Any]:
+def create(body: ProfileIn, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     row = svc.create(db, p.tenant_id, name=body.name, provider=body.provider, settings=body.settings,
                      secrets=body.secrets, actor_id=p.user.id)
     p.audit(db, "storage.profile_created", resource_type="storage_profile", resource_id=row.id,
@@ -50,7 +50,7 @@ def create(body: ProfileIn, p: Principal = Depends(require(ADMIN)), db: Session 
 
 @router.patch("/profiles/{profile_id}")
 def update(profile_id: uuid.UUID, body: ProfilePatch, p: Principal = Depends(require(ADMIN)),
-           db: Session = Depends(get_db)) -> dict[str, Any]:
+           db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     row = svc.update(db, p.tenant_id, profile_id, name=body.name, settings=body.settings, secrets=body.secrets)
     p.audit(db, "storage.profile_updated", resource_type="storage_profile", resource_id=row.id,
             details={"secrets_changed": bool(body.secrets)})
@@ -58,7 +58,7 @@ def update(profile_id: uuid.UUID, body: ProfilePatch, p: Principal = Depends(req
 
 
 @router.post("/profiles/{profile_id}/test")
-def test(profile_id: uuid.UUID, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db)) -> dict[str, Any]:
+def test(profile_id: uuid.UUID, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     out = svc.test(db, p.tenant_id, profile_id)
     p.audit(db, "storage.profile_tested", resource_type="storage_profile", resource_id=profile_id,
             outcome="success" if out.get("status") == "CONNECTED" else "failure", details={"status": out.get("status")})
@@ -66,7 +66,7 @@ def test(profile_id: uuid.UUID, p: Principal = Depends(require(ADMIN)), db: Sess
 
 
 @router.post("/choice")
-def choose(body: ChoiceIn, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db)) -> dict[str, Any]:
+def choose(body: ChoiceIn, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     out = svc.choose(db, p.tenant_id, body.profile_id)
     p.audit(db, "storage.choice_changed", resource_type="storage_profile", resource_id=body.profile_id,
             details={"target": str(body.profile_id) if body.profile_id else "platform"})
@@ -74,7 +74,7 @@ def choose(body: ChoiceIn, p: Principal = Depends(require(ADMIN)), db: Session =
 
 
 @router.delete("/profiles/{profile_id}")
-def delete(profile_id: uuid.UUID, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db)) -> dict[str, str]:
+def delete(profile_id: uuid.UUID, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db, scope="function")) -> dict[str, str]:
     name = svc.delete(db, p.tenant_id, profile_id)
     p.audit(db, "storage.profile_deleted", resource_type="storage_profile", resource_id=profile_id, details={"name": name})
     return {"deleted": name}

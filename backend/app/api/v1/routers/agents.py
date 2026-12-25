@@ -78,7 +78,7 @@ def _validate(db: Session, p: Principal, body: AgentIn) -> dict[str, Any]:
 
 
 @router.get("")
-def list_agents(p: Principal = Depends(require("ai_assistant:read")), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+def list_agents(p: Principal = Depends(require("ai_assistant:read")), db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     agent_service.ensure_agents(db, p.tenant_id)
     db.commit()
     admin = ADMIN in p.permissions
@@ -93,7 +93,7 @@ def list_tools(p: Principal = Depends(require("ai_assistant:read"))) -> list[dic
 
 
 @router.post("", status_code=201)
-def create_agent(body: AgentIn, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db)) -> dict[str, Any]:
+def create_agent(body: AgentIn, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     data = _validate(db, p, body)
     if not data.get("code"):
         raise ValidationFailed("code is required", code="code_required")
@@ -108,7 +108,7 @@ def create_agent(body: AgentIn, p: Principal = Depends(require(ADMIN)), db: Sess
 
 
 @router.put("/{agent_id}")
-def update_agent(agent_id: uuid.UUID, body: AgentIn, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db)) -> dict[str, Any]:
+def update_agent(agent_id: uuid.UUID, body: AgentIn, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     agent = _agent(db, p, agent_id)
     data = _validate(db, p, body)
     data.pop("code", None)  # the Agent ID is stable
@@ -121,7 +121,7 @@ def update_agent(agent_id: uuid.UUID, body: AgentIn, p: Principal = Depends(requ
 
 
 @router.delete("/{agent_id}")
-def delete_agent(agent_id: uuid.UUID, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db)) -> dict[str, str]:
+def delete_agent(agent_id: uuid.UUID, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db, scope="function")) -> dict[str, str]:
     agent = _agent(db, p, agent_id)
     if agent.is_system:
         raise Conflict("System agents can be disabled, not deleted", code="system_agent")
@@ -133,7 +133,7 @@ def delete_agent(agent_id: uuid.UUID, p: Principal = Depends(require(ADMIN)), db
 
 @router.get("/{agent_id}/conversations")
 def conversations(agent_id: uuid.UUID, p: Principal = Depends(require("ai_assistant:read")),
-                  db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+                  db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     agent = _agent(db, p, agent_id)
     rows = db.scalars(select(LinaConversation).where(LinaConversation.tenant_id == p.tenant_id, LinaConversation.user_id == p.user.id,
                                                      LinaConversation.agent_id == agent.id)
@@ -143,7 +143,7 @@ def conversations(agent_id: uuid.UUID, p: Principal = Depends(require("ai_assist
 
 @router.get("/{agent_id}/conversations/{conversation_id}")
 def conversation(agent_id: uuid.UUID, conversation_id: uuid.UUID, p: Principal = Depends(require("ai_assistant:read")),
-                 db: Session = Depends(get_db)) -> dict[str, Any]:
+                 db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     conv = lina_service.get_conversation(db, p.tenant_id, p.user.id, conversation_id)
     if conv.agent_id != agent_id:
         raise NotFound("Conversation not found")
@@ -152,7 +152,7 @@ def conversation(agent_id: uuid.UUID, conversation_id: uuid.UUID, p: Principal =
 
 @router.post("/{agent_id}/ask")
 def ask(agent_id: uuid.UUID, body: AskIn, p: Principal = Depends(require("ai_assistant:read")),
-        db: Session = Depends(get_db)) -> dict[str, Any]:
+        db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     agent = _agent(db, p, agent_id)
     ok, why = agent_service.usable(db, p, agent)
     if not ok:
@@ -184,7 +184,7 @@ def ask(agent_id: uuid.UUID, body: AskIn, p: Principal = Depends(require("ai_ass
 
 @router.post("/{agent_id}/messages/{message_id}/actions/{action_id}")
 def resolve_action(agent_id: uuid.UUID, message_id: uuid.UUID, action_id: str, body: ActionIn,
-                   p: Principal = Depends(require("ai_assistant:read")), db: Session = Depends(get_db)) -> dict[str, Any]:
+                   p: Principal = Depends(require("ai_assistant:read")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     agent = _agent(db, p, agent_id)
     msg = db.scalar(select(LinaMessage).join(LinaConversation, LinaConversation.id == LinaMessage.conversation_id).where(
         LinaMessage.id == message_id, LinaConversation.user_id == p.user.id, LinaConversation.agent_id == agent.id,

@@ -1,12 +1,12 @@
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { AlertTriangle, Building2, CheckCircle2, Layers, Package, Pencil, Plus, Trash2, Users } from "lucide-react";
+import { AlertTriangle, Building2, CalendarDays, CheckCircle2, Layers, Package, Pencil, Plus, Search, Trash2, Users } from "lucide-react";
 import { api } from "@/api/client";
 import { useMembers } from "@/hooks/queries";
 import { act } from "@/lib/act";
 import { useCan } from "@/stores/session";
-import { Badge, Button, Card, EmptyState, Field, Input, PageHeader, Skeleton, SwitchField, Textarea } from "@/components/ui/primitives";
+import { Avatar, Badge, Button, Card, EmptyState, Field, Input, PageHeader, Skeleton, SwitchField, Textarea } from "@/components/ui/primitives";
 import { ConfirmDialog, Dialog } from "@/components/ui/overlay";
 import { cn, formatDateTime } from "@/utils/format";
 
@@ -45,11 +45,10 @@ export default function ServicesPage() {
               {services.map((s) => (
                 <li key={s.id}>
                   <button onClick={() => setSelected(s.id)}
-                          className={cn("flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm", current?.id === s.id ? "bg-primary/10 text-primary" : "hover:bg-muted")}>
-                    <Building2 className="size-4 shrink-0" />
-                    <span className="min-w-0 flex-1 truncate">{s.name}</span>
+                          className={cn("flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left text-sm transition", current?.id === s.id ? "bg-primary/10 text-primary ring-1 ring-primary/20" : "hover:bg-muted")}>
+                    <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-lg", current?.id === s.id ? "gradient-brand text-white" : "bg-muted text-muted-foreground")}><Building2 className="size-4" /></span>
+                    <span className="min-w-0 flex-1"><span className="block truncate font-medium">{s.name}</span><span className="block text-[11px] text-muted-foreground">{s.code} · {s.member_ids.length} membre{s.member_ids.length > 1 ? "s" : ""}</span></span>
                     {!s.is_active && <Badge tone="neutral">Inactif</Badge>}
-                    <span className="text-xs text-muted-foreground">{s.member_ids.length}</span>
                   </button>
                 </li>
               ))}
@@ -80,18 +79,20 @@ function ServiceDetail({ service, onEdit, onChanged }: { service: ServiceOut; on
 
   return (
     <div className="space-y-4">
-      <Card className="space-y-2 p-5">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-lg font-semibold">{service.name}</h2>
-          <Badge tone="outline">{service.code}</Badge>
-          {service.is_active ? <Badge tone="green">Actif</Badge> : <Badge tone="neutral">Inactif</Badge>}
-          <div className="ml-auto flex gap-1">
+      <Card className="overflow-hidden">
+        <div className="flex flex-wrap items-center gap-4 bg-gradient-to-r from-primary/10 via-violet-500/5 to-transparent p-5">
+          <span className="flex size-12 items-center justify-center rounded-2xl gradient-brand text-white shadow-sm"><Building2 className="size-6" /></span>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2"><h2 className="text-lg font-semibold">{service.name}</h2><Badge tone="outline">{service.code}</Badge>
+              {service.is_active ? <Badge tone="green">Actif</Badge> : <Badge tone="neutral">Inactif</Badge>}</div>
+            {service.description && <p className="text-sm text-muted-foreground">{service.description}</p>}
+            <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground"><CalendarDays className="size-3" /> Créé le {formatDateTime(service.created_at)}</p>
+          </div>
+          <div className="flex gap-1">
             {can("service:update") && <Button size="sm" variant="outline" onClick={onEdit}><Pencil /> Modifier</Button>}
             {can("service:delete") && <Button size="sm" variant="ghost" aria-label="Supprimer le service" onClick={() => setDeleting(true)}><Trash2 /></Button>}
           </div>
         </div>
-        {service.description && <p className="text-sm text-muted-foreground">{service.description}</p>}
-        <p className="text-xs text-muted-foreground">Créé le {formatDateTime(service.created_at)}</p>
       </Card>
 
       <Card className="space-y-3 p-5">
@@ -99,15 +100,16 @@ function ServiceDetail({ service, onEdit, onChanged }: { service: ServiceOut; on
           {can("service:manage_members") && dirty && <Button size="sm" className="ml-auto" onClick={saveMembers}>Enregistrer</Button>}
         </div>
         <p className="text-xs text-muted-foreground">Seuls les membres affectés peuvent sélectionner ce service dans la barre du haut.</p>
-        <Input placeholder="Filtrer…" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filtrer les membres" />
-        <ul className="grid max-h-64 gap-1 overflow-auto sm:grid-cols-2">
+        <Input icon={Search} placeholder="Rechercher une personne" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filtrer les membres" />
+        <ul className="grid max-h-72 gap-1.5 overflow-auto sm:grid-cols-2">
           {shown.map((m) => (
             <li key={m.user.id}>
-              <label className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted">
-                <input type="checkbox" className="size-4 accent-[hsl(var(--primary))]" disabled={!can("service:manage_members")}
+              <label className={cn("flex cursor-pointer items-center gap-3 rounded-xl border px-3 py-2 text-sm transition", picked.has(m.user.id) ? "border-primary/40 bg-primary/[0.04]" : "border-transparent hover:bg-muted")}>
+                <input type="checkbox" disabled={!can("service:manage_members")}
                        checked={picked.has(m.user.id)}
                        onChange={(e) => setPicked((prev) => { const n = new Set(prev); e.target.checked ? n.add(m.user.id) : n.delete(m.user.id); return n; })} />
-                <span className="min-w-0 flex-1 truncate">{m.user.full_name}<span className="text-xs text-muted-foreground"> · {m.user.email}</span></span>
+                <Avatar name={m.user.full_name} className="size-7 text-[10px]" />
+                <span className="min-w-0 flex-1"><span className="block truncate font-medium">{m.user.full_name}</span><span className="block truncate text-xs text-muted-foreground">{m.user.email}</span></span>
               </label>
             </li>
           ))}
@@ -154,9 +156,9 @@ function Socles({ service }: { service: ServiceOut }) {
         {[...(catalog.data ?? [])].sort((a, b) => a.dependencies.length - b.dependencies.length || a.name.localeCompare(b.name)).map((c) => {
           const inst = done.get(c.code);
           return (
-            <li key={c.code} className="flex flex-col gap-2 rounded-lg border p-3">
-              <div className="flex items-start gap-2">
-                <Layers className="mt-0.5 size-4 shrink-0 text-primary" />
+            <li key={c.code} className={cn("flex flex-col gap-2 rounded-xl border p-4 transition", inst ? "border-emerald-500/30 bg-emerald-500/[0.03]" : "border-border/80 hover:border-primary/30")}>
+              <div className="flex items-start gap-3">
+                <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg", inst ? "bg-emerald-500/15 text-emerald-600" : "bg-primary/10 text-primary")}><Layers className="size-4" /></span>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium">{c.name}</p>
                   <p className="line-clamp-2 text-xs text-muted-foreground">{c.description}</p>
@@ -226,14 +228,14 @@ function ServiceDialog({ service, onClose, onSaved }: { service: ServiceOut | nu
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} title={service ? "Modifier le service" : "Nouveau service"}
             footer={<><Button variant="outline" onClick={onClose}>Annuler</Button><Button disabled={busy || !name.trim() || (!service && !validCode)} onClick={save}>Enregistrer</Button></>}>
-      <div className="space-y-3">
-        <Field label="Nom"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ressources humaines" /></Field>
+      <div className="space-y-4">
+        <Field label="Nom" required><Input icon={Building2} value={name} onChange={(e) => setName(e.target.value)} placeholder="Ressources humaines" /></Field>
         {!service && (
-          <Field label="Code" hint="Majuscules, chiffres et _ ; non modifiable ensuite.">
+          <Field label="Code" required hint="Majuscules, chiffres et _ ; non modifiable ensuite." error={code && !validCode ? "Commencez par une lettre, 2 caractères minimum." : undefined}>
             <Input value={code} onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, ""))} placeholder="RH" />
           </Field>
         )}
-        <Field label="Description"><Textarea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} /></Field>
+        <Field label="Description" optional><Textarea rows={2} placeholder="Périmètre, documents traités…" value={description} onChange={(e) => setDescription(e.target.value)} /></Field>
         {service && <SwitchField checked={active} onChange={setActive} label="Service actif" />}
       </div>
     </Dialog>

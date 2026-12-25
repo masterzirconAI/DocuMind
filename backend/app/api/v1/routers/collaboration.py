@@ -52,7 +52,7 @@ def _comment_out(c: DocumentComment, names: dict[uuid.UUID, str], me: uuid.UUID)
 
 
 @router.get("/documents/{document_id}/comments")
-def comments(document_id: uuid.UUID, p: Principal = Depends(require("document:read")), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+def comments(document_id: uuid.UUID, p: Principal = Depends(require("document:read")), db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     doc = get_owned(db, Document, p.tenant_id, document_id, include_deleted=True, label="Document")
     rows = db.scalars(select(DocumentComment).where(DocumentComment.document_id == doc.id)
                       .order_by(DocumentComment.created_at)).all()
@@ -63,7 +63,7 @@ def comments(document_id: uuid.UUID, p: Principal = Depends(require("document:re
 
 @router.post("/documents/{document_id}/comments", status_code=201)
 def add_comment(document_id: uuid.UUID, body: CommentIn, p: Principal = Depends(require("document:read")),
-                db: Session = Depends(get_db)) -> dict[str, Any]:
+                db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     doc = get_owned(db, Document, p.tenant_id, document_id, label="Document")
     if body.parent_id:
         parent = get_owned(db, DocumentComment, p.tenant_id, body.parent_id, label="Comment")
@@ -88,7 +88,7 @@ def add_comment(document_id: uuid.UUID, body: CommentIn, p: Principal = Depends(
 
 @router.delete("/documents/{document_id}/comments/{comment_id}", response_model=Message)
 def delete_comment(document_id: uuid.UUID, comment_id: uuid.UUID, p: Principal = Depends(require("document:read")),
-                   db: Session = Depends(get_db)) -> Message:
+                   db: Session = Depends(get_db, scope="function")) -> Message:
     c = get_owned(db, DocumentComment, p.tenant_id, comment_id, label="Comment")
     if c.author_id != p.user.id and "tenant_settings:administer" not in p.permissions:
         raise Forbidden("Only the author or an administrator can delete this comment")
@@ -98,7 +98,7 @@ def delete_comment(document_id: uuid.UUID, comment_id: uuid.UUID, p: Principal =
 
 
 @router.get("/documents/{document_id}/history")
-def history(document_id: uuid.UUID, p: Principal = Depends(require("document:read")), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+def history(document_id: uuid.UUID, p: Principal = Depends(require("document:read")), db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     """Who did what on the document (from the tamper-evident audit trail)."""
     doc = get_owned(db, Document, p.tenant_id, document_id, include_deleted=True, label="Document")
     rows = db.scalars(select(AuditLog).where(AuditLog.tenant_id == p.tenant_id, AuditLog.resource_id == str(doc.id))
@@ -112,7 +112,7 @@ class OwnerIn(BaseModel):
 
 @router.put("/documents/{document_id}/owner")
 def change_owner(document_id: uuid.UUID, body: OwnerIn, p: Principal = Depends(require("document:update", "user:read")),
-                 db: Session = Depends(get_db)) -> dict[str, str]:
+                 db: Session = Depends(get_db, scope="function")) -> dict[str, str]:
     doc = get_owned(db, Document, p.tenant_id, document_id, label="Document")
     if not db.scalar(select(UserTenant.id).where(UserTenant.tenant_id == p.tenant_id, UserTenant.user_id == body.user_id)):
         raise ValidationFailed("The new owner must be a member of the organisation")
@@ -204,7 +204,7 @@ def log_sources(_: Principal = Depends(require("audit:read"))) -> dict[str, Any]
 @router.get("/logs")
 def tenant_logs(source: str = "audit", frm: datetime | None = Query(default=None, alias="from"), to: datetime | None = None,
                 q: str | None = Query(default=None, max_length=100), limit: int = Query(200, ge=1, le=1000),
-                p: Principal = Depends(require("audit:read")), db: Session = Depends(get_db)) -> dict[str, Any]:
+                p: Principal = Depends(require("audit:read")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     if source not in SOURCES:
         raise ValidationFailed("Unknown source")
     return {"source": source, "items": _rows(db, source, p.tenant_id, frm, to, q, limit)}
@@ -212,7 +212,7 @@ def tenant_logs(source: str = "audit", frm: datetime | None = Query(default=None
 
 @router.delete("/logs/{source}")
 def tenant_purge(source: str, before: datetime, p: Principal = Depends(require("tenant_settings:administer")),
-                 db: Session = Depends(get_db)) -> dict[str, Any]:
+                 db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     n = _purge(db, source, p.tenant_id, before)
     p.audit(db, "logs.purged", resource_type="logs", resource_id=source, details={"before": before.isoformat(), "deleted": n})
     db.commit()
@@ -223,7 +223,7 @@ def tenant_purge(source: str, before: datetime, p: Principal = Depends(require("
 def platform_logs(source: str = "audit", tenant_id: uuid.UUID | None = None,
                   frm: datetime | None = Query(default=None, alias="from"), to: datetime | None = None,
                   q: str | None = Query(default=None, max_length=100), limit: int = Query(300, ge=1, le=2000),
-                  _: Principal = Depends(require_platform("platform:read")), db: Session = Depends(get_db)) -> dict[str, Any]:
+                  _: Principal = Depends(require_platform("platform:read")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     set_session_tenant(db, None, bypass_rls=True)
     if source not in SOURCES:
         raise ValidationFailed("Unknown source")
@@ -239,7 +239,7 @@ def platform_logs(source: str = "audit", tenant_id: uuid.UUID | None = None,
 
 @router.delete("/platform/logs/{source}")
 def platform_purge(source: str, before: datetime, tenant_id: uuid.UUID | None = None,
-                   p: Principal = Depends(require_platform("platform:administer")), db: Session = Depends(get_db)) -> dict[str, Any]:
+                   p: Principal = Depends(require_platform("platform:administer")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     set_session_tenant(db, None, bypass_rls=True)
     n = _purge(db, source, tenant_id, before)
     p.audit(db, "platform.logs_purged", tenant_id=None, resource_type="logs", resource_id=source,

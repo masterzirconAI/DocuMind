@@ -59,12 +59,12 @@ def _apply(db: Session, p: Principal, g: Group, body: GroupIn) -> None:
 
 
 @router.get("")
-def list_groups(p: Principal = Depends(require("group:read")), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+def list_groups(p: Principal = Depends(require("group:read")), db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     return [_out(db, g) for g in db.scalars(select(Group).where(Group.tenant_id == p.tenant_id).order_by(Group.name))]
 
 
 @router.post("", status_code=201)
-def create_group(body: GroupIn, p: Principal = Depends(require("group:create")), db: Session = Depends(get_db)) -> dict[str, Any]:
+def create_group(body: GroupIn, p: Principal = Depends(require("group:create")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     if db.scalar(select(Group.id).where(Group.tenant_id == p.tenant_id, Group.name == body.name.strip())):
         raise Conflict("A group with this name already exists", code="group_exists")
     g = Group(tenant_id=p.tenant_id, name=body.name.strip())
@@ -78,7 +78,7 @@ def create_group(body: GroupIn, p: Principal = Depends(require("group:create")),
 
 @router.put("/{group_id}")
 def update_group(group_id: uuid.UUID, body: GroupIn, p: Principal = Depends(require("group:update")),
-                 db: Session = Depends(get_db)) -> dict[str, Any]:
+                 db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     g = get_owned(db, Group, p.tenant_id, group_id, label="Group")
     _apply(db, p, g, body)
     p.audit(db, "group.updated", resource_type="group", resource_id=g.id,
@@ -88,7 +88,7 @@ def update_group(group_id: uuid.UUID, body: GroupIn, p: Principal = Depends(requ
 
 
 @router.delete("/{group_id}", response_model=Message)
-def delete_group(group_id: uuid.UUID, p: Principal = Depends(require("group:delete")), db: Session = Depends(get_db)) -> Message:
+def delete_group(group_id: uuid.UUID, p: Principal = Depends(require("group:delete")), db: Session = Depends(get_db, scope="function")) -> Message:
     db.delete(get_owned(db, Group, p.tenant_id, group_id, label="Group"))
     p.audit(db, "group.deleted", resource_type="group", resource_id=group_id)
     db.commit()

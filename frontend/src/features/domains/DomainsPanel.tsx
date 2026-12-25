@@ -7,6 +7,7 @@ import { act } from "@/lib/act";
 import { Badge, Button, Input } from "@/components/ui/primitives";
 import { cn, formatDateTime } from "@/utils/format";
 import { t } from "@/i18n";
+import { confirm } from "@/components/ui/confirm";
 
 type Domain = { id: string; domain: string; status: "pending" | "verified"; verified_at: string | null; verified_by: string | null;
                 accounts: number; members: number; txt_name: string; txt_value: string };
@@ -100,7 +101,7 @@ export function DomainsPanel({ mode, tenantId, canManage }: { mode: "tenant" | "
                   )}
                   {canManage && (
                     <Button size="sm" variant="ghost" aria-label={t("Retirer le domaine")}
-                            onClick={() => window.confirm(t("Retirer ce domaine ? Ses personnes restent membres, mais d'autres organisations pourront de nouveau les ajouter.")) &&
+                            onClick={async () => (await confirm(t("Retirer ce domaine ? Ses personnes restent membres, mais d'autres organisations pourront de nouveau les ajouter."))) &&
                               run(() => api(`${base}/${d.id}`, { method: "DELETE" }), "Domaine retiré")}>
                       <Trash2 className="size-4 text-destructive" />
                     </Button>

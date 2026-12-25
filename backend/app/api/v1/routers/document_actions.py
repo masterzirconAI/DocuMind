@@ -57,7 +57,7 @@ def _decorate(db: Session, rows: list[DocumentRequest], me: uuid.UUID) -> list[d
 
 @router.post("/documents/{document_id}/requests", status_code=201)
 def send_request(document_id: uuid.UUID, body: RequestIn, p: Principal = Depends(require("document:read")),
-                 db: Session = Depends(get_db)) -> dict[str, Any]:
+                 db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     doc = get_owned(db, Document, p.tenant_id, document_id, label="Document")
     if body.to_user_id == p.user.id:
         raise ValidationFailed("Choose someone else")
@@ -83,7 +83,7 @@ def send_request(document_id: uuid.UUID, body: RequestIn, p: Principal = Depends
 
 @router.get("/documents/{document_id}/requests")
 def document_requests(document_id: uuid.UUID, p: Principal = Depends(require("document:read")),
-                      db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+                      db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     doc = get_owned(db, Document, p.tenant_id, document_id, label="Document")
     rows = list(db.scalars(select(DocumentRequest).where(DocumentRequest.document_id == doc.id)
                            .order_by(DocumentRequest.created_at.desc())))
@@ -92,7 +92,7 @@ def document_requests(document_id: uuid.UUID, p: Principal = Depends(require("do
 
 @router.get("/requests")
 def my_requests(box: Literal["inbox", "outbox"] = "inbox", status: Literal["open", "all"] = "open",
-                p: Principal = Depends(require("document:read")), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+                p: Principal = Depends(require("document:read")), db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     col = DocumentRequest.to_user_id if box == "inbox" else DocumentRequest.from_user_id
     stmt = select(DocumentRequest).where(DocumentRequest.tenant_id == p.tenant_id, col == p.user.id)
     if status == "open":
@@ -103,7 +103,7 @@ def my_requests(box: Literal["inbox", "outbox"] = "inbox", status: Literal["open
 
 @router.post("/requests/{request_id}/reply")
 def reply(request_id: uuid.UUID, body: ReplyIn, p: Principal = Depends(require("document:read")),
-          db: Session = Depends(get_db)) -> dict[str, Any]:
+          db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     r = get_owned(db, DocumentRequest, p.tenant_id, request_id, label="Request")
     if r.to_user_id != p.user.id:
         raise Forbidden("Only the recipient can answer")
@@ -121,7 +121,7 @@ def reply(request_id: uuid.UUID, body: ReplyIn, p: Principal = Depends(require("
 
 @router.post("/requests/{request_id}/close")
 def close_request(request_id: uuid.UUID, p: Principal = Depends(require("document:read")),
-                  db: Session = Depends(get_db)) -> dict[str, Any]:
+                  db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     r = get_owned(db, DocumentRequest, p.tenant_id, request_id, label="Request")
     if p.user.id not in (r.from_user_id, r.to_user_id):
         raise Forbidden("Not your request")
@@ -150,7 +150,7 @@ def _current_template(db: Session, doc: Document) -> tuple[dict[str, str] | None
 
 @router.get("/documents/mail-draft")
 def mail_draft(ids: str = Query(..., max_length=4000), p: Principal = Depends(require("document:read")),
-               db: Session = Depends(get_db)) -> dict[str, Any]:
+               db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     doc_ids = [uuid.UUID(i) for i in ids.split(",") if i.strip()][:50]
     docs = [get_owned(db, Document, p.tenant_id, i, label="Document") for i in doc_ids]
     if not docs:
@@ -204,7 +204,7 @@ class MailIn(BaseModel):
 
 
 @router.post("/documents/send-mail")
-def send_mail(body: MailIn, p: Principal = Depends(require("document:read")), db: Session = Depends(get_db)) -> dict[str, Any]:
+def send_mail(body: MailIn, p: Principal = Depends(require("document:read")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     docs = [get_owned(db, Document, p.tenant_id, i, label="Document") for i in dict.fromkeys(body.document_ids)]
     links: list[dict[str, str]] = []
     if body.mode == "attachment":
@@ -253,13 +253,13 @@ class FollowUpIn(BaseModel):
 
 
 @router.get("/documents/follow-up-rule")
-def get_follow_up(p: Principal = Depends(require("document:read")), db: Session = Depends(get_db)) -> dict[str, Any]:
+def get_follow_up(p: Principal = Depends(require("document:read")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     return document_service.follow_up_rule(db, p.tenant_id)
 
 
 @router.put("/documents/follow-up-rule")
 def put_follow_up(body: FollowUpIn, p: Principal = Depends(require("tenant_settings:administer")),
-                  db: Session = Depends(get_db)) -> dict[str, Any]:
+                  db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     row = db.scalar(select(TenantSetting).where(TenantSetting.tenant_id == p.tenant_id, TenantSetting.key == "documents.follow_up"))
     if row is None:
         row = TenantSetting(tenant_id=p.tenant_id, key="documents.follow_up", value=body.model_dump())

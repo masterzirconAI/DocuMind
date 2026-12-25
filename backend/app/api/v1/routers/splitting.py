@@ -70,13 +70,13 @@ def _state(db: Session, doc: Document) -> SplitState:
 
 @router.get("/{document_id}/split", response_model=SplitState)
 def get_split(document_id: uuid.UUID, p: Principal = Depends(require("document:read")),
-              db: Session = Depends(get_db)) -> SplitState:
+              db: Session = Depends(get_db, scope="function")) -> SplitState:
     return _state(db, get_owned(db, Document, p.tenant_id, document_id, label="Document"))
 
 
 @router.post("/{document_id}/split/detect", response_model=SplitState)
 def detect_split(document_id: uuid.UUID, use_ai: bool = True, p: Principal = Depends(require("document:update")),
-                 db: Session = Depends(get_db)) -> SplitState:
+                 db: Session = Depends(get_db, scope="function")) -> SplitState:
     doc = get_owned(db, Document, p.tenant_id, document_id, label="Document")
     if not split_service.is_splittable(doc):
         raise ValidationFailed("Only PDF documents with more than one page can be split", code="not_splittable")
@@ -94,7 +94,7 @@ def detect_split(document_id: uuid.UUID, use_ai: bool = True, p: Principal = Dep
 @router.post("/{document_id}/split/apply", response_model=SplitResult, status_code=201)
 def apply_split(document_id: uuid.UUID, body: ApplySplit,
                 p: Principal = Depends(require("document:create", "document:update")),
-                db: Session = Depends(get_db)) -> SplitResult:
+                db: Session = Depends(get_db, scope="function")) -> SplitResult:
     doc = get_owned(db, Document, p.tenant_id, document_id, label="Document")
     proposal = split_service.current_proposal(db, doc)
     if body.proposal_id and (proposal is None or proposal.id != body.proposal_id):
@@ -120,7 +120,7 @@ def apply_split(document_id: uuid.UUID, body: ApplySplit,
 
 @router.post("/{document_id}/split/dismiss", response_model=SplitState)
 def dismiss_split(document_id: uuid.UUID, p: Principal = Depends(require("document:update")),
-                  db: Session = Depends(get_db)) -> SplitState:
+                  db: Session = Depends(get_db, scope="function")) -> SplitState:
     doc = get_owned(db, Document, p.tenant_id, document_id, label="Document")
     proposal = split_service.dismiss(db, doc, user_id=p.user.id)
     if proposal is None:
@@ -135,7 +135,7 @@ def dismiss_split(document_id: uuid.UUID, p: Principal = Depends(require("docume
 
 @router.get("/{document_id}/pages/{page_number}/thumbnail")
 def page_thumbnail(document_id: uuid.UUID, page_number: int, width: int = Query(220, ge=80, le=1200),
-                   p: Principal = Depends(require("document:read")), db: Session = Depends(get_db)) -> Response:
+                   p: Principal = Depends(require("document:read")), db: Session = Depends(get_db, scope="function")) -> Response:
     doc = get_owned(db, Document, p.tenant_id, document_id, include_deleted=True, label="Document")
     if doc.mime_type != "application/pdf" or not 1 <= page_number <= (doc.page_count or 0):
         raise NotFound("Page not found")

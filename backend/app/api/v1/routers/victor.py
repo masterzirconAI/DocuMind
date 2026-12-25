@@ -28,7 +28,7 @@ class AskIn(BaseModel):
 
 
 @router.get("/conversations")
-def conversations(p: Principal = Depends(require("ai_assistant:read")), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+def conversations(p: Principal = Depends(require("ai_assistant:read")), db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     rows = db.scalars(select(LinaConversation).where(LinaConversation.tenant_id == p.tenant_id,
                                                      LinaConversation.user_id == p.user.id,
                                                      LinaConversation.scope["assistant"].astext == "victor")
@@ -38,13 +38,13 @@ def conversations(p: Principal = Depends(require("ai_assistant:read")), db: Sess
 
 @router.get("/conversations/{conversation_id}")
 def conversation(conversation_id: uuid.UUID, p: Principal = Depends(require("ai_assistant:read")),
-                 db: Session = Depends(get_db)) -> dict[str, Any]:
+                 db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     conv = lina_service.get_conversation(db, p.tenant_id, p.user.id, conversation_id)
     return lina_service.conversation_out(conv, with_messages=True)
 
 
 @router.post("/ask", dependencies=[Depends(require_module("victor"))])
-def ask(body: AskIn, p: Principal = Depends(require("ai_assistant:read")), db: Session = Depends(get_db)) -> dict[str, Any]:
+def ask(body: AskIn, p: Principal = Depends(require("ai_assistant:read")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     if ai_service.active_provider(db, p.tenant_id) is None:
         raise Conflict("Victor needs an AI provider: configure one in Administration → Intelligence IA",
                        code="ai_not_configured")
@@ -67,7 +67,7 @@ def ask(body: AskIn, p: Principal = Depends(require("ai_assistant:read")), db: S
 
 
 @router.post("/ask/stream", dependencies=[Depends(require_module("victor"))])
-def ask_stream(body: AskIn, p: Principal = Depends(require("ai_assistant:read")), db: Session = Depends(get_db)) -> Any:
+def ask_stream(body: AskIn, p: Principal = Depends(require("ai_assistant:read")), db: Session = Depends(get_db, scope="function")) -> Any:
     """Victor's actions arrive as they happen (server-sent events: meta, thinking, step…, done | error)."""
     from types import SimpleNamespace
 

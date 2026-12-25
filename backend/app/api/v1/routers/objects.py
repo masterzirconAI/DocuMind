@@ -46,7 +46,7 @@ def _type_out(db: Session, t: ObjectType) -> ObjectTypeOut:
 
 
 @router.get("/object-types", response_model=list[ObjectTypeOut])
-def list_types(p: Principal = Depends(require("object_type:read")), db: Session = Depends(get_db)) -> list:
+def list_types(p: Principal = Depends(require("object_type:read")), db: Session = Depends(get_db, scope="function")) -> list:
     from app.security.service_scope import visible_in_service
 
     return [_type_out(db, t) for t in db.scalars(
@@ -57,7 +57,7 @@ def list_types(p: Principal = Depends(require("object_type:read")), db: Session 
 
 @router.post("/object-types", response_model=ObjectTypeOut, status_code=201)
 def create_type(body: ObjectTypeIn, p: Principal = Depends(require("object_type:create")),
-                db: Session = Depends(get_db)) -> ObjectTypeOut:
+                db: Session = Depends(get_db, scope="function")) -> ObjectTypeOut:
     schema_designer.validate_fields(db, p.tenant_id, body.fields)
     if object_service.object_type_by_code(db, p.tenant_id, body.code):
         raise Conflict("An object type with this code already exists")
@@ -74,7 +74,7 @@ def create_type(body: ObjectTypeIn, p: Principal = Depends(require("object_type:
 
 @router.put("/object-types/{type_id}", response_model=ObjectTypeOut)
 def update_type(type_id: uuid.UUID, body: ObjectTypeIn, p: Principal = Depends(require("object_type:update")),
-                db: Session = Depends(get_db)) -> ObjectTypeOut:
+                db: Session = Depends(get_db, scope="function")) -> ObjectTypeOut:
     schema_designer.validate_fields(db, p.tenant_id, body.fields)
     t = get_owned(db, ObjectType, p.tenant_id, type_id, label="Object type")
     other = object_service.object_type_by_code(db, p.tenant_id, body.code)
@@ -99,7 +99,7 @@ def update_type(type_id: uuid.UUID, body: ObjectTypeIn, p: Principal = Depends(r
 
 @router.delete("/object-types/{type_id}", response_model=Message)
 def delete_type(type_id: uuid.UUID, p: Principal = Depends(require("object_type:delete")),
-                db: Session = Depends(get_db)) -> Message:
+                db: Session = Depends(get_db, scope="function")) -> Message:
     t = get_owned(db, ObjectType, p.tenant_id, type_id, label="Object type")
     count = db.scalar(select(func.count()).select_from(BusinessObject).where(BusinessObject.object_type_id == t.id)) or 0
     if count:
@@ -117,7 +117,7 @@ def _obj_out(obj: BusinessObject, count: int = 0) -> BusinessObjectOut:
 
 
 @router.get("/objects", response_model=Page[BusinessObjectOut])
-def list_objects(p: Principal = Depends(require("business_object:read")), db: Session = Depends(get_db),
+def list_objects(p: Principal = Depends(require("business_object:read")), db: Session = Depends(get_db, scope="function"),
                  object_type_id: uuid.UUID | None = None, type_code: str | None = None,
                  q: str | None = Query(default=None, max_length=200), status: ObjectStatus | None = None,
                  page: int = Query(1, ge=1), page_size: int = Query(25, ge=1, le=200)) -> Page[BusinessObjectOut]:
@@ -134,7 +134,7 @@ def list_objects(p: Principal = Depends(require("business_object:read")), db: Se
 
 @router.get("/objects/{object_id}", response_model=BusinessObjectOut)
 def get_object(object_id: uuid.UUID, p: Principal = Depends(require("business_object:read")),
-               db: Session = Depends(get_db)) -> BusinessObjectOut:
+               db: Session = Depends(get_db, scope="function")) -> BusinessObjectOut:
     obj = get_owned(db, BusinessObject, p.tenant_id, object_id, label="Object")
     if event_rules.dispatch_object(db, p.tenant_id, "object.opened", obj):
         db.commit()
@@ -143,7 +143,7 @@ def get_object(object_id: uuid.UUID, p: Principal = Depends(require("business_ob
 
 @router.post("/objects", response_model=BusinessObjectOut, status_code=201)
 def create_object(body: BusinessObjectIn, p: Principal = Depends(require("business_object:create")),
-                  db: Session = Depends(get_db)) -> BusinessObjectOut:
+                  db: Session = Depends(get_db, scope="function")) -> BusinessObjectOut:
     obj = object_service.save_object(db, p.tenant_id, p.user.id, object_id=None, **body.model_dump())
     p.audit(db, "object.created", resource_type="business_object", resource_id=obj.id,
             details={"type": obj.object_type.code, "code": obj.code})
@@ -154,7 +154,7 @@ def create_object(body: BusinessObjectIn, p: Principal = Depends(require("busine
 @router.put("/objects/{object_id}", response_model=BusinessObjectOut)
 def update_object(object_id: uuid.UUID, body: BusinessObjectIn,
                   p: Principal = Depends(require("business_object:update")),
-                  db: Session = Depends(get_db)) -> BusinessObjectOut:
+                  db: Session = Depends(get_db, scope="function")) -> BusinessObjectOut:
     obj = object_service.save_object(db, p.tenant_id, p.user.id, object_id=object_id, **body.model_dump())
     p.audit(db, "object.updated", resource_type="business_object", resource_id=obj.id)
     event_rules.dispatch_object(db, p.tenant_id, "object.updated", obj)
@@ -163,7 +163,7 @@ def update_object(object_id: uuid.UUID, body: BusinessObjectIn,
 
 @router.delete("/objects/{object_id}", response_model=Message)
 def delete_object(object_id: uuid.UUID, p: Principal = Depends(require("business_object:delete")),
-                  db: Session = Depends(get_db)) -> Message:
+                  db: Session = Depends(get_db, scope="function")) -> Message:
     target = get_owned(db, BusinessObject, p.tenant_id, object_id, label="Object")
     event_rules.dispatch_object(db, p.tenant_id, "object.deleted", target)
     linked = object_service.delete_object(db, p.tenant_id, object_id)
@@ -177,7 +177,7 @@ def delete_object(object_id: uuid.UUID, p: Principal = Depends(require("business
 # ------------------------------------------------- document ↔ object links
 @router.get("/documents/{document_id}/objects", response_model=list[ObjectLinkOut])
 def document_objects(document_id: uuid.UUID, p: Principal = Depends(require("document:read", "business_object:read")),
-                     db: Session = Depends(get_db)) -> list[ObjectLinkOut]:
+                     db: Session = Depends(get_db, scope="function")) -> list[ObjectLinkOut]:
     links = object_service.links_of_document(db, p.tenant_id, document_id)
     counts = object_service.document_counts(db, [lk.object_id for lk in links])
     return [ObjectLinkOut(id=lk.id, role=lk.role, object=_obj_out(lk.object, counts.get(lk.object_id, 0)))
@@ -187,7 +187,7 @@ def document_objects(document_id: uuid.UUID, p: Principal = Depends(require("doc
 @router.post("/documents/{document_id}/objects", response_model=Message, status_code=201)
 def link_object(document_id: uuid.UUID, body: ObjectLinkIn,
                 p: Principal = Depends(require("document:update", "business_object:read")),
-                db: Session = Depends(get_db)) -> Message:
+                db: Session = Depends(get_db, scope="function")) -> Message:
     lk = object_service.link(db, p.tenant_id, document_id, body.object_id, body.role, p.user.id)
     p.audit(db, "document.object_linked", resource_type="document", resource_id=document_id,
             details={"object_id": str(body.object_id), "role": body.role, "link_id": str(lk.id)})
@@ -196,7 +196,7 @@ def link_object(document_id: uuid.UUID, body: ObjectLinkIn,
 
 @router.delete("/documents/{document_id}/objects/{link_id}", response_model=Message)
 def unlink_object(document_id: uuid.UUID, link_id: uuid.UUID, p: Principal = Depends(require("document:update")),
-                  db: Session = Depends(get_db)) -> Message:
+                  db: Session = Depends(get_db, scope="function")) -> Message:
     object_service.unlink(db, p.tenant_id, document_id, link_id)
     p.audit(db, "document.object_unlinked", resource_type="document", resource_id=document_id,
             details={"link_id": str(link_id)})
@@ -206,7 +206,7 @@ def unlink_object(document_id: uuid.UUID, link_id: uuid.UUID, p: Principal = Dep
 @router.post("/documents/{document_id}/apply-object", response_model=ApplyObjectOut)
 def apply_object(document_id: uuid.UUID, body: ApplyObjectIn,
                  p: Principal = Depends(require("metadata:update", "business_object:read")),
-                 db: Session = Depends(get_db)) -> ApplyObjectOut:
+                 db: Session = Depends(get_db, scope="function")) -> ApplyObjectOut:
     filled, skipped = object_service.apply_to_document(db, p.tenant_id, document_id, body.object_id, p.user.id,
                                                        overwrite=body.overwrite, mapping=body.mapping)
     p.audit(db, "document.metadata_filled_from_object", resource_type="document", resource_id=document_id,

@@ -7,6 +7,7 @@ import { Badge, Button, Card, Field, Input, PageHeader } from "@/components/ui/p
 import { Dialog } from "@/components/ui/overlay";
 import { AwsMark, AzureMark, CloudflareMark } from "@/features/storage/StorageLogos";
 import { cn, formatDateTime } from "@/utils/format";
+import { confirm } from "@/components/ui/confirm";
 
 type Provider = "r2" | "s3" | "azure_blob" | "azure_files";
 type Profile = { id: string; name: string; provider: Provider; provider_label: string; settings: Record<string, string>; secret_hint: string | null;
@@ -122,7 +123,7 @@ export default function StorageSettingsPage() {
                               <Button size="sm" variant="outline" loading={busy === `t-${p.id}`} onClick={() => test(p)}><PlugZap className="size-4" /> Tester</Button>
                               {!p.is_active && <Button size="sm" disabled={!p.tested} loading={busy === `c-${p.id}`} onClick={() => choose(p.id, p.name)} title={p.tested ? undefined : "Testez d'abord"}>Utiliser ce stockage</Button>}
                               <Button size="sm" variant="ghost" aria-label="Modifier" onClick={() => setEditing({ provider: p.provider, profile: p })}><Pencil className="size-4" /></Button>
-                              {!p.is_active && <Button size="sm" variant="ghost" aria-label="Supprimer" onClick={() => window.confirm(`Supprimer « ${p.name} » ?`) &&
+                              {!p.is_active && <Button size="sm" variant="ghost" aria-label="Supprimer" onClick={async () => (await confirm(`Supprimer « ${p.name} » ?`)) &&
                                 run(`d-${p.id}`, () => api(`/tenant/storage/profiles/${p.id}`, { method: "DELETE" }), "Stockage supprimé")}><Trash2 className="size-4 text-destructive" /></Button>}
                             </div>} />
             );

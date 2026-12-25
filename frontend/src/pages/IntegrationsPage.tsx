@@ -1,14 +1,15 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, KeyRound, Mail, Play, Plus, Trash2, Webhook } from "lucide-react";
+import { Cloud, Copy, FolderInput, HardDrive, KeyRound, Mail, Play, Plug, Plus, Server, Share2, Trash2, Webhook, CheckCircle2, AlertCircle, Settings2, FolderTree } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/api/client";
 import { act } from "@/lib/act";
 import { useDocumentTypes, useFolders } from "@/hooks/queries";
 import { useCan } from "@/stores/session";
-import { formatDateTime, timeAgo } from "@/utils/format";
-import { Badge, Button, Card, CardHeader, Field, Input, PageHeader, Select, SwitchField, Textarea } from "@/components/ui/primitives";
+import { cn, formatDateTime, timeAgo } from "@/utils/format";
+import { Badge, Button, Card, CardHeader, EmptyState, Field, FormSection, Input, PageHeader, Select, StatCard, SwitchField, Tabs, Textarea } from "@/components/ui/primitives";
 import { Dialog } from "@/components/ui/overlay";
+import { confirm } from "@/components/ui/confirm";
 
 type Key = { id: string; name: string; prefix: string; scopes: string[]; status: string; expires_at: string | null; last_used_at: string | null; key?: string | null };
 type Hook = { id: string; url: string; description: string | null; events: string[]; is_active: boolean; last_status: string | null; last_delivery_at: string | null; secret?: string };
@@ -37,6 +38,9 @@ const HELP: Record<string, string> = {
   sftp: "L'empreinte est obligatoire : obtenez-la avec « ssh-keyscan serveur | ssh-keygen -lf - ». Une clé serveur différente bloque l'import.",
 };
 const BOOL = new Set(["use_ssl", "mark_seen", "require_review"]);
+const KIND_ICON: Record<string, typeof Mail> = { imap: Mail, sharepoint: Share2, watched_folder: FolderInput, s3: Cloud, azure_blob: Cloud, google_drive: HardDrive, sftp: Server };
+const KIND_TINT: Record<string, string> = { imap: "from-blue-500 to-indigo-600", sharepoint: "from-teal-500 to-cyan-600", watched_folder: "from-amber-500 to-orange-600",
+  s3: "from-orange-500 to-amber-600", azure_blob: "from-sky-500 to-blue-600", google_drive: "from-emerald-500 to-green-600", sftp: "from-slate-500 to-slate-700" };
 
 export default function IntegrationsPage() {
   const can = useCan();
@@ -64,27 +68,42 @@ export default function IntegrationsPage() {
             document_type_id: conn.document_type_id || null, tags: conn.tags ?? [], poll_minutes: conn.poll_minutes ?? 15, is_active: conn.is_active ?? true },
   }), { ok: "Connecteur enregistré", qc, keys: [["connectors"]] }).then((r) => r && setConn(null));
   const k = conn?.kind ? kinds[conn.kind] : undefined;
+  const [tab, setTab] = useState<"connectors" | "keys" | "hooks">("connectors");
+  const failing = conns.filter((c) => c.last_status === "error").length + hooks.filter((h) => h.last_status === "failed").length;
 
   return (
     <div className="space-y-5">
       <PageHeader title="Intégrations" description="Connecteurs d'import (boîte e-mail, SharePoint, dossier surveillé), API et webhooks." />
-      <Card>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Connecteurs actifs" value={conns.filter((c) => c.is_active).length} icon={Plug} tone="violet" hint={`${conns.length} au total`} />
+        <StatCard label="Documents importés" value={conns.reduce((n, c) => n + (c.last_imported || 0), 0)} icon={FolderInput} tone="blue" hint="Au dernier passage de chaque connecteur" />
+        <StatCard label="Clés API actives" value={keys.filter((x) => x.status === "active").length} icon={KeyRound} tone="cyan" hint={`${hooks.length} webhook(s)`} />
+        <StatCard label="En erreur" value={failing} icon={AlertCircle} tone={failing ? "rose" : "emerald"} hint={failing ? "À vérifier" : "Tout fonctionne"} />
+      </div>
+      <Tabs value={tab} onChange={setTab} items={[{ value: "connectors", label: "Connecteurs d'import", icon: Plug, count: conns.length },
+                                                  { value: "keys", label: "Clés API", icon: KeyRound, count: keys.length }, { value: "hooks", label: "Webhooks", icon: Webhook, count: hooks.length }]} />
+      {tab === "connectors" && <Card>
         <CardHeader title="Connecteurs d'import" description="La boîte e-mail par défaut : les mails d'expéditeurs autorisés sont importés, lus en OCR, pré-classés et attendent la validation."
                     actions={admin && <Button size="sm" onClick={() => setConn({ kind: "imap", name: "Boîte de réception", config: { port: 993, use_ssl: true, mailbox: "INBOX", mark_seen: true, require_review: true }, poll_minutes: 15, is_active: true, tags: [] })}><Plus /> Ajouter</Button>} />
-        <div className="divide-y">{conns.map((c) => (
-          <div key={c.id} className="flex flex-wrap items-center gap-3 px-5 py-3 text-sm">
-            <Mail className="size-4 text-muted-foreground" />
+        <div className="divide-y divide-border/60">{conns.map((c) => {
+          const Icon = KIND_ICON[c.kind] ?? Plug;
+          return (
+          <div key={c.id} className="flex flex-wrap items-center gap-3 px-5 py-3.5 text-sm">
+            <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-sm", KIND_TINT[c.kind] ?? "from-primary to-violet-600")}><Icon className="size-5" /></span>
             <div className="min-w-0 flex-1"><div className="font-medium">{c.name} <span className="font-normal text-muted-foreground">· {c.kind_label}</span></div>
-              <div className="text-xs text-muted-foreground">{c.last_run_at ? `Dernier passage ${timeAgo(c.last_run_at)} · ${c.last_imported} importé(s)` : "Jamais exécuté"}{c.last_error ? ` · ${c.last_error}` : ""}</div></div>
-            <Badge tone={c.last_status === "error" ? "red" : c.is_active ? "green" : "neutral"}>{c.last_status === "error" ? "Erreur" : c.is_active ? "Actif" : "Inactif"}</Badge>
+              <div className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+                <span>{c.last_run_at ? `Dernier passage ${timeAgo(c.last_run_at)} · ${c.last_imported} importé(s)` : "Jamais exécuté"}</span>
+                <span>toutes les {c.poll_minutes} min</span>
+                {c.last_error && <span className="text-destructive">{c.last_error}</span>}</div></div>
+            <Badge tone={c.last_status === "error" ? "red" : c.is_active ? "green" : "neutral"}>{c.last_status === "error" ? <><AlertCircle className="size-3" /> Erreur</> : c.is_active ? <><CheckCircle2 className="size-3" /> Actif</> : "Inactif"}</Badge>
             {admin && <>
               <Button size="sm" variant="ghost" onClick={() => act(() => api(`/integrations/connectors/${c.id}/run`, { method: "POST" }), { ok: "Exécution terminée", qc, keys: [["connectors"]] })}><Play /> Lancer</Button>
               <Button size="sm" variant="outline" onClick={() => setConn({ ...c, secrets: {} })}>Modifier</Button>
-              <Button size="icon" variant="ghost" onClick={() => window.confirm("Supprimer ce connecteur ?") && act(() => api(`/integrations/connectors/${c.id}`, { method: "DELETE" }), { qc, keys: [["connectors"]] })}><Trash2 /></Button></>}
-          </div>))}
-          {!conns.length && <p className="px-5 py-4 text-sm text-muted-foreground">Aucun connecteur.</p>}</div>
-      </Card>
-      <Card>
+              <Button size="icon" variant="ghost" aria-label="Supprimer" onClick={async () => (await confirm(`Supprimer le connecteur « ${c.name} » ?`)) && act(() => api(`/integrations/connectors/${c.id}`, { method: "DELETE" }), { qc, keys: [["connectors"]] })}><Trash2 /></Button></>}
+          </div>); })}
+          {!conns.length && <EmptyState icon={Plug} title="Aucun connecteur" description="Importez automatiquement les documents d'une boîte e-mail, de SharePoint, d'un stockage cloud ou d'un serveur SFTP." />}</div>
+      </Card>}
+      {tab === "keys" && <Card>
         <CardHeader title="Clés API" description="Accès programmatique (en-tête Authorization: Bearer dmk_… ou X-API-Key)." actions={admin && <Button size="sm" onClick={() => setKeyForm({ name: "", scopes: "document:read" })}><KeyRound /> Nouvelle clé</Button>} />
         <div className="divide-y">{keys.map((x) => (
           <div key={x.id} className="flex flex-wrap items-center gap-3 px-5 py-3 text-sm">
@@ -92,9 +111,9 @@ export default function IntegrationsPage() {
               <div className="text-xs text-muted-foreground">{x.scopes.join(", ")} · {x.last_used_at ? `utilisée ${timeAgo(x.last_used_at)}` : "jamais utilisée"}{x.expires_at ? ` · expire le ${formatDateTime(x.expires_at)}` : ""}</div></div>
             <Badge tone={x.status === "active" ? "green" : "neutral"}>{x.status}</Badge>
             {admin && x.status === "active" && <Button size="sm" variant="outline" onClick={() => act(() => api(`/integrations/api-keys/${x.id}/revoke`, { method: "POST" }), { ok: "Clé révoquée", qc, keys: [["api-keys"]] })}>Révoquer</Button>}
-          </div>))}{!keys.length && <p className="px-5 py-4 text-sm text-muted-foreground">Aucune clé.</p>}</div>
-      </Card>
-      <Card>
+          </div>))}{!keys.length && <EmptyState icon={KeyRound} title="Aucune clé API" description="Créez une clé pour connecter un logiciel tiers à vos documents, avec des permissions limitées." />}</div>
+      </Card>}
+      {tab === "hooks" && <Card>
         <CardHeader title="Webhooks" description="Notifications HTTP signées (HMAC) vers vos systèmes." actions={admin && <Button size="sm" onClick={() => setHookForm({ url: "https://", description: "", events: ["document.published"] })}><Webhook /> Nouveau webhook</Button>} />
         <div className="divide-y">{hooks.map((h) => (
           <div key={h.id} className="flex flex-wrap items-center gap-3 px-5 py-3 text-sm">
@@ -102,9 +121,9 @@ export default function IntegrationsPage() {
             <Badge tone={h.last_status === "failed" ? "red" : "green"}>{h.last_status ?? "—"}</Badge>
             {admin && <>
               <Button size="sm" variant="ghost" onClick={() => act(() => api(`/integrations/webhooks/${h.id}/test`, { method: "POST" }), { ok: "Événement de test envoyé", qc, keys: [["webhooks"]] })}>Tester</Button>
-              <Button size="icon" variant="ghost" onClick={() => window.confirm("Supprimer ce webhook ?") && act(() => api(`/integrations/webhooks/${h.id}`, { method: "DELETE" }), { qc, keys: [["webhooks"]] })}><Trash2 /></Button></>}
-          </div>))}{!hooks.length && <p className="px-5 py-4 text-sm text-muted-foreground">Aucun webhook.</p>}</div>
-      </Card>
+              <Button size="icon" variant="ghost" aria-label="Supprimer" onClick={async () => (await confirm("Supprimer ce webhook ?")) && act(() => api(`/integrations/webhooks/${h.id}`, { method: "DELETE" }), { qc, keys: [["webhooks"]] })}><Trash2 /></Button></>}
+          </div>))}{!hooks.length && <EmptyState icon={Webhook} title="Aucun webhook" description="Prévenez vos systèmes en temps réel (document publié, validé, partagé…) par des appels HTTP signés." />}</div>
+      </Card>}
 
       <Dialog open={!!keyForm} onOpenChange={(o) => !o && setKeyForm(null)} title="Nouvelle clé API" footer={<Button onClick={createKey} disabled={!keyForm?.name}>Créer</Button>}>
         {keyForm && <div className="space-y-3"><Field label="Nom"><Input value={keyForm.name} onChange={(e) => setKeyForm({ ...keyForm, name: e.target.value })} /></Field>
@@ -116,29 +135,46 @@ export default function IntegrationsPage() {
           <Field label="Événements"><div className="grid max-h-56 gap-1 overflow-y-auto rounded-md border p-2 sm:grid-cols-2">{Object.entries(events).map(([e, l]) => (
             <label key={e} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={hookForm.events.includes(e)} onChange={() => setHookForm({ ...hookForm, events: hookForm.events.includes(e) ? hookForm.events.filter((x) => x !== e) : [...hookForm.events, e] })} />{l}</label>))}</div></Field></div>}
       </Dialog>
-      <Dialog open={!!conn} onOpenChange={(o) => !o && setConn(null)} title={conn?.id ? "Modifier le connecteur" : "Nouveau connecteur"} size="lg"
+      <Dialog open={!!conn} onOpenChange={(o) => !o && setConn(null)} title={conn?.id ? "Modifier le connecteur" : "Nouveau connecteur"} size="xl"
               footer={<><Button variant="outline" onClick={() => setConn(null)}>Annuler</Button><Button onClick={saveConn} disabled={!conn?.name}>Enregistrer</Button></>}>
         {conn && (
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Nom"><Input value={conn.name ?? ""} onChange={(e) => setConn({ ...conn, name: e.target.value })} /></Field>
-            <Field label="Type"><Select value={conn.kind} disabled={!!conn.id} onChange={(e) => setConn({ ...conn, kind: e.target.value, config: {} })}>{Object.entries(kinds).map(([k2, v]) => <option key={k2} value={k2}>{v.label}</option>)}</Select></Field>
-            {conn.kind && HELP[conn.kind] && <p className="rounded-md bg-muted/60 p-2 text-xs text-muted-foreground sm:col-span-2">{HELP[conn.kind]}</p>}
-            {k?.config.map((f) => BOOL.has(f) ? (
-              <div key={f} className="flex items-end"><SwitchField checked={!!conn.config?.[f]} onChange={(v) => setConn({ ...conn, config: { ...conn.config, [f]: v } })} label={label(conn.kind, f)} /></div>
-            ) : (
-              <Field key={f} label={label(conn.kind, f)}><Input value={Array.isArray(conn.config?.[f]) ? (conn.config?.[f] as string[]).join(", ") : String(conn.config?.[f] ?? "")}
-                onChange={(e) => setConn({ ...conn, config: { ...conn.config, [f]: f === "port" ? Number(e.target.value) : f === "allowed_senders" ? e.target.value.split(",").map((s) => s.trim()).filter(Boolean) : e.target.value } })} /></Field>))}
-            {k?.secrets.map((f) => (
-              <Field key={f} label={label(conn.kind, f)} hint={conn.secrets_set?.[f] ? "Déjà enregistré — laissez vide pour le conserver." : "Chiffré, jamais réaffiché."}>
-                {MULTILINE.has(f)
-                  ? <Textarea rows={4} className="font-mono text-xs sm:col-span-2" spellCheck={false} value={conn.secrets?.[f] ?? ""}
-                              onChange={(e) => setConn({ ...conn, secrets: { ...conn.secrets, [f]: e.target.value } })} />
-                  : <Input type="password" value={conn.secrets?.[f] ?? ""} onChange={(e) => setConn({ ...conn, secrets: { ...conn.secrets, [f]: e.target.value } })} autoComplete="new-password" />}
-              </Field>))}
-            <Field label="Dossier de destination"><Select value={conn.target_folder_id ?? ""} onChange={(e) => setConn({ ...conn, target_folder_id: e.target.value || null })}><option value="">—</option>{folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</Select></Field>
-            <Field label="Type de document par défaut"><Select value={conn.document_type_id ?? ""} onChange={(e) => setConn({ ...conn, document_type_id: e.target.value || null })}><option value="">Classification automatique</option>{types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select></Field>
-            <Field label="Fréquence (minutes)"><Input type="number" min={5} value={conn.poll_minutes ?? 15} onChange={(e) => setConn({ ...conn, poll_minutes: Number(e.target.value) })} /></Field>
-            <div className="flex items-end"><SwitchField checked={conn.is_active ?? true} onChange={(v) => setConn({ ...conn, is_active: v })} label="Actif" /></div>
+          <div className="space-y-6">
+            <FormSection title="Général" icon={Settings2}>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Nom" required><Input value={conn.name ?? ""} onChange={(e) => setConn({ ...conn, name: e.target.value })} /></Field>
+                <Field label="Type"><Select value={conn.kind} disabled={!!conn.id} onChange={(e) => setConn({ ...conn, kind: e.target.value, config: {} })}>{Object.entries(kinds).map(([k2, v]) => <option key={k2} value={k2}>{v.label}</option>)}</Select></Field>
+              </div>
+              {conn.kind && HELP[conn.kind] && <p className="rounded-lg border border-primary/20 bg-primary/[0.04] p-3 text-xs text-muted-foreground">{HELP[conn.kind]}</p>}
+            </FormSection>
+            {!!k?.config.length && (
+              <FormSection title="Connexion" icon={Plug}>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {k.config.map((f) => BOOL.has(f) ? (
+                    <div key={f} className="flex items-end"><SwitchField checked={!!conn.config?.[f]} onChange={(v) => setConn({ ...conn, config: { ...conn.config, [f]: v } })} label={label(conn.kind, f)} /></div>
+                  ) : (
+                    <Field key={f} label={label(conn.kind, f)} className={f === "allowed_senders" ? "sm:col-span-2" : undefined}><Input value={Array.isArray(conn.config?.[f]) ? (conn.config?.[f] as string[]).join(", ") : String(conn.config?.[f] ?? "")}
+                      onChange={(e) => setConn({ ...conn, config: { ...conn.config, [f]: f === "port" ? Number(e.target.value) : f === "allowed_senders" ? e.target.value.split(",").map((x) => x.trim()).filter(Boolean) : e.target.value } })} /></Field>))}
+                </div>
+              </FormSection>)}
+            {!!k?.secrets.length && (
+              <FormSection title="Identifiants" description="Chiffrés sur le serveur, jamais réaffichés." icon={KeyRound}>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {k.secrets.map((f) => (
+                    <Field key={f} label={label(conn.kind, f)} className={MULTILINE.has(f) ? "sm:col-span-2" : undefined} hint={conn.secrets_set?.[f] ? "Déjà enregistré — laissez vide pour le conserver." : undefined}>
+                      {MULTILINE.has(f)
+                        ? <Textarea rows={4} className="font-mono text-xs" spellCheck={false} value={conn.secrets?.[f] ?? ""} onChange={(e) => setConn({ ...conn, secrets: { ...conn.secrets, [f]: e.target.value } })} />
+                        : <Input icon={KeyRound} type="password" value={conn.secrets?.[f] ?? ""} onChange={(e) => setConn({ ...conn, secrets: { ...conn.secrets, [f]: e.target.value } })} autoComplete="new-password" placeholder={conn.secrets_set?.[f] ? "••••••••" : ""} />}
+                    </Field>))}
+                </div>
+              </FormSection>)}
+            <FormSection title="Classement des documents importés" icon={FolderTree}>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Dossier de destination" optional><Select value={conn.target_folder_id ?? ""} onChange={(e) => setConn({ ...conn, target_folder_id: e.target.value || null })}><option value="">Racine</option>{folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</Select></Field>
+                <Field label="Type de document"><Select value={conn.document_type_id ?? ""} onChange={(e) => setConn({ ...conn, document_type_id: e.target.value || null })}><option value="">Classification automatique</option>{types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select></Field>
+                <Field label="Fréquence de relève"><Input type="number" min={5} value={conn.poll_minutes ?? 15} suffix="min" onChange={(e) => setConn({ ...conn, poll_minutes: Number(e.target.value) })} /></Field>
+                <div className="flex items-end"><SwitchField checked={conn.is_active ?? true} onChange={(v) => setConn({ ...conn, is_active: v })} label="Connecteur actif" /></div>
+              </div>
+            </FormSection>
           </div>)}
       </Dialog>
       <Dialog open={!!secret} onOpenChange={(o) => !o && setSecret(null)} title={secret?.title ?? ""}>

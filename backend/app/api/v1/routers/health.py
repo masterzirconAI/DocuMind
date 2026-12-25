@@ -20,7 +20,7 @@ def live() -> dict:
 
 
 @router.get("/health/ready")
-def ready(db: Session = Depends(get_db)) -> dict:
+def ready(db: Session = Depends(get_db, scope="function")) -> dict:
     db.execute(text("SELECT 1"))
     settings = get_settings()
     redis_ok = False

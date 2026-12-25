@@ -37,7 +37,7 @@ def _out(db: Session, dt: DocumentType) -> DocumentTypeOut:
 
 
 @router.get("", response_model=list[DocumentTypeOut])
-def list_types(p: Principal = Depends(require("document_type:read")), db: Session = Depends(get_db)) -> list:
+def list_types(p: Principal = Depends(require("document_type:read")), db: Session = Depends(get_db, scope="function")) -> list:
     from app.security.service_scope import visible_in_service
 
     return [_out(db, t) for t in db.scalars(
@@ -48,13 +48,13 @@ def list_types(p: Principal = Depends(require("document_type:read")), db: Sessio
 
 @router.get("/{type_id}", response_model=DocumentTypeOut)
 def get_type(type_id: uuid.UUID, p: Principal = Depends(require("document_type:read")),
-             db: Session = Depends(get_db)) -> DocumentTypeOut:
+             db: Session = Depends(get_db, scope="function")) -> DocumentTypeOut:
     return _out(db, get_owned(db, DocumentType, p.tenant_id, type_id, label="Document type"))
 
 
 @router.post("", response_model=DocumentTypeOut, status_code=201)
 def create_type(body: DocumentTypeIn, p: Principal = Depends(require("document_type:create")),
-                db: Session = Depends(get_db)) -> DocumentTypeOut:
+                db: Session = Depends(get_db, scope="function")) -> DocumentTypeOut:
     schema_designer.validate_fields(db, p.tenant_id, body.fields)
     if db.scalar(select(DocumentType.id).where(DocumentType.tenant_id == p.tenant_id, DocumentType.code == body.code)):
         raise Conflict("A document type with this code already exists")
@@ -70,7 +70,7 @@ def create_type(body: DocumentTypeIn, p: Principal = Depends(require("document_t
 
 @router.put("/{type_id}", response_model=DocumentTypeOut)
 def update_type(type_id: uuid.UUID, body: DocumentTypeIn, p: Principal = Depends(require("document_type:update")),
-                db: Session = Depends(get_db)) -> DocumentTypeOut:
+                db: Session = Depends(get_db, scope="function")) -> DocumentTypeOut:
     schema_designer.validate_fields(db, p.tenant_id, body.fields)
     dt = get_owned(db, DocumentType, p.tenant_id, type_id, label="Document type")
     if body.code != dt.code and db.scalar(select(DocumentType.id).where(
@@ -110,7 +110,7 @@ def update_type(type_id: uuid.UUID, body: DocumentTypeIn, p: Principal = Depends
 
 @router.delete("/{type_id}", response_model=Message)
 def delete_type(type_id: uuid.UUID, p: Principal = Depends(require("document_type:delete")),
-                db: Session = Depends(get_db)) -> Message:
+                db: Session = Depends(get_db, scope="function")) -> Message:
     dt = get_owned(db, DocumentType, p.tenant_id, type_id, label="Document type")
     service_id = db.info.get("service_id")
     doc_scope = Document.service_id.is_(None) if service_id is None else (

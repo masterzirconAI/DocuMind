@@ -122,7 +122,7 @@ def _manage(p: Principal, a: Announcement) -> None:
 
 
 @router.get("/announcements/audience")
-def audience_directory(p: Principal = Depends(require()), db: Session = Depends(get_db)) -> dict[str, Any]:
+def audience_directory(p: Principal = Depends(require()), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     """People, groups and services one can address (names only: a directory, not the administration data)."""
     tid = p.tenant_id
     people = db.execute(select(User.id, User.full_name, User.email, UserTenant.department, UserTenant.job_title)
@@ -143,14 +143,14 @@ def audience_directory(p: Principal = Depends(require()), db: Session = Depends(
 
 
 @router.post("/announcements/preview")
-def preview(body: Audience, p: Principal = Depends(require()), db: Session = Depends(get_db)) -> dict[str, int]:
+def preview(body: Audience, p: Principal = Depends(require()), db: Session = Depends(get_db, scope="function")) -> dict[str, int]:
     if body.all and not p.can(ADMIN):
         raise Forbidden("Seul un administrateur peut écrire à toute l'organisation", code="announcement_all_forbidden")
     return {"recipients": len(_resolve(db, p.tenant_id, body) - {p.user.id})}
 
 
 @router.post("/announcements", status_code=201)
-def create(body: AnnouncementIn, p: Principal = Depends(require()), db: Session = Depends(get_db)) -> dict[str, Any]:
+def create(body: AnnouncementIn, p: Principal = Depends(require()), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     if body.audience.all and not p.can(ADMIN):
         raise Forbidden("Seul un administrateur peut écrire à toute l'organisation", code="announcement_all_forbidden")
     if body.expires_at and body.expires_at <= datetime.now(UTC):
@@ -181,7 +181,7 @@ def create(body: AnnouncementIn, p: Principal = Depends(require()), db: Session 
 
 
 @router.get("/announcements/inbox")
-def inbox(p: Principal = Depends(require()), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+def inbox(p: Principal = Depends(require()), db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     """Announcements still waiting for the current user: what the pop-up shows."""
     now = datetime.now(UTC)
     rows = db.execute(select(Announcement, AnnouncementRecipient).join(AnnouncementRecipient)
@@ -203,7 +203,7 @@ def inbox(p: Principal = Depends(require()), db: Session = Depends(get_db)) -> l
 
 
 @router.post("/announcements/{announcement_id}/ack")
-def acknowledge(announcement_id: uuid.UUID, body: AckIn, p: Principal = Depends(require()), db: Session = Depends(get_db)) -> dict[str, bool]:
+def acknowledge(announcement_id: uuid.UUID, body: AckIn, p: Principal = Depends(require()), db: Session = Depends(get_db, scope="function")) -> dict[str, bool]:
     a = _get(db, p, announcement_id)
     r = db.scalar(select(AnnouncementRecipient).where(AnnouncementRecipient.announcement_id == a.id,
                                                       AnnouncementRecipient.user_id == p.user.id))
@@ -226,7 +226,7 @@ def acknowledge(announcement_id: uuid.UUID, body: AckIn, p: Principal = Depends(
 
 
 @router.get("/announcements/received")
-def received(p: Principal = Depends(require()), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+def received(p: Principal = Depends(require()), db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     rows = db.execute(select(Announcement, AnnouncementRecipient).join(AnnouncementRecipient)
                       .where(AnnouncementRecipient.tenant_id == p.tenant_id, AnnouncementRecipient.user_id == p.user.id)
                       .order_by(Announcement.created_at.desc()).limit(200)).all()
@@ -236,7 +236,7 @@ def received(p: Principal = Depends(require()), db: Session = Depends(get_db)) -
 
 
 @router.get("/announcements/sent")
-def sent(p: Principal = Depends(require()), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+def sent(p: Principal = Depends(require()), db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     stmt = select(Announcement).where(Announcement.tenant_id == p.tenant_id)
     if not p.can(ADMIN):
         stmt = stmt.where(Announcement.author_id == p.user.id)
@@ -247,7 +247,7 @@ def sent(p: Principal = Depends(require()), db: Session = Depends(get_db)) -> li
 
 
 @router.get("/announcements/{announcement_id}")
-def detail(announcement_id: uuid.UUID, p: Principal = Depends(require()), db: Session = Depends(get_db)) -> dict[str, Any]:
+def detail(announcement_id: uuid.UUID, p: Principal = Depends(require()), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     a = _get(db, p, announcement_id)
     _manage(p, a)
     recs = list(db.scalars(select(AnnouncementRecipient).where(AnnouncementRecipient.announcement_id == a.id)))
@@ -261,7 +261,7 @@ def detail(announcement_id: uuid.UUID, p: Principal = Depends(require()), db: Se
 
 
 @router.post("/announcements/{announcement_id}/close")
-def close(announcement_id: uuid.UUID, p: Principal = Depends(require()), db: Session = Depends(get_db)) -> dict[str, Any]:
+def close(announcement_id: uuid.UUID, p: Principal = Depends(require()), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     a = _get(db, p, announcement_id)
     _manage(p, a)
     if a.status != "closed":

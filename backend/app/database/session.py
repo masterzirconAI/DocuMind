@@ -98,7 +98,11 @@ def session_scope(*, tenant_id: UUID | None = None, bypass_rls: bool = False) ->
 
 
 def get_db() -> Iterator[Session]:
-    """FastAPI dependency: a request-scoped session with no tenant bound yet."""
+    """FastAPI dependency: a request-scoped session with no tenant bound yet.
+
+    Always declared as ``Depends(get_db, scope="function")``: the commit then happens *before* the response is
+    sent, so a client acting on the answer (new token, created item) never races an uncommitted transaction.
+    Streaming responses open their own session (``session_scope``) inside the generator."""
     session = new_session()
     try:
         yield session

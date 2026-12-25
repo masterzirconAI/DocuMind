@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "react-router-dom";
 import { Toaster } from "sonner";
+import { ConfirmHost } from "@/components/ui/confirm";
 import "@fontsource-variable/inter";
 import "@/styles/globals.css";
 import { router } from "@/routes";
@@ -28,6 +29,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
       <Toaster richColors position="top-right" offset={72} closeButton />
+      <ConfirmHost />
     </QueryClientProvider>
   </React.StrictMode>,
 );

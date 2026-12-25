@@ -55,7 +55,7 @@ def _parse_csv(value: str | None) -> list[str]:
 
 @router.get("", response_model=Page[DocumentOut])
 def list_documents(
-    p: Principal = Depends(require("document:read")), db: Session = Depends(get_db),
+    p: Principal = Depends(require("document:read")), db: Session = Depends(get_db, scope="function"),
     q: str | None = Query(default=None, max_length=300), folder_id: uuid.UUID | None = None,
     recursive: bool = False, document_type_id: uuid.UUID | None = None, status: DocumentStatus | None = None,
     tag: str | None = None, owner_id: uuid.UUID | None = None, created_from: datetime | None = None,
@@ -81,7 +81,7 @@ def upload(
     file: UploadFile = File(...), folder_id: uuid.UUID | None = Form(default=None),
     document_type_id: uuid.UUID | None = Form(default=None), title: str | None = Form(default=None, max_length=500),
     tags: str | None = Form(default=None), p: Principal = Depends(require("document:create")),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ) -> DocumentDetail:
     outcome = document_service.upload_document(
         db, tenant_id=p.tenant_id, user_id=p.user.id, stream=file.file, filename=file.filename or "document",
@@ -105,7 +105,7 @@ def upload(
 
 @router.get("/{document_id}", response_model=DocumentDetail)
 def get_document(document_id: uuid.UUID, p: Principal = Depends(require("document:read")),
-                 db: Session = Depends(get_db)) -> DocumentDetail:
+                 db: Session = Depends(get_db, scope="function")) -> DocumentDetail:
     doc = get_owned(db, Document, p.tenant_id, document_id, include_deleted=True, label="Document")
     p.audit(db, "document.viewed", resource_type="document", resource_id=doc.id)
     from app.services.event_rules import dispatch
@@ -116,7 +116,7 @@ def get_document(document_id: uuid.UUID, p: Principal = Depends(require("documen
 
 @router.patch("/{document_id}", response_model=DocumentDetail)
 def update_document(document_id: uuid.UUID, body: DocumentUpdate, p: Principal = Depends(require("document:update")),
-                    db: Session = Depends(get_db)) -> DocumentDetail:
+                    db: Session = Depends(get_db, scope="function")) -> DocumentDetail:
     doc = document_service.update_document(db, p.tenant_id, document_id, **body.model_dump())
     p.audit(db, "document.updated", resource_type="document", resource_id=doc.id,
             details=body.model_dump(exclude_none=True, mode="json"))
@@ -128,7 +128,7 @@ def update_document(document_id: uuid.UUID, body: DocumentUpdate, p: Principal =
 
 @router.put("/{document_id}/metadata", response_model=DocumentDetail)
 def update_metadata(document_id: uuid.UUID, body: MetadataPatch, p: Principal = Depends(require("metadata:update")),
-                    db: Session = Depends(get_db)) -> DocumentDetail:
+                    db: Session = Depends(get_db, scope="function")) -> DocumentDetail:
     doc = document_service.set_metadata(db, p.tenant_id, document_id, p.user.id, body.values, body.validate_fields,
                                         can_validate=p.can("metadata:validate"))
     p.audit(db, "document.metadata_updated", resource_type="document", resource_id=doc.id,
@@ -147,7 +147,7 @@ class ReasonIn(BaseModel):
 
 @router.post("/{document_id}/reject", response_model=DocumentDetail)
 def reject(document_id: uuid.UUID, body: ReasonIn, p: Principal = Depends(require("document:validate")),
-           db: Session = Depends(get_db)) -> DocumentDetail:
+           db: Session = Depends(get_db, scope="function")) -> DocumentDetail:
     doc = document_service.reject_document(db, p.tenant_id, document_id, reason=body.reason, user_id=p.user.id)
     p.audit(db, "document.rejected", resource_type="document", resource_id=doc.id, details={"reason": doc.status_reason})
     return _detail(db, doc)
@@ -155,7 +155,7 @@ def reject(document_id: uuid.UUID, body: ReasonIn, p: Principal = Depends(requir
 
 @router.post("/{document_id}/hold", response_model=DocumentDetail)
 def hold(document_id: uuid.UUID, body: ReasonIn, p: Principal = Depends(require("document:update")),
-         db: Session = Depends(get_db)) -> DocumentDetail:
+         db: Session = Depends(get_db, scope="function")) -> DocumentDetail:
     doc = document_service.hold_document(db, p.tenant_id, document_id, reason=body.reason, user_id=p.user.id,
                                          follow_up_days=body.follow_up_days)
     p.audit(db, "document.on_hold", resource_type="document", resource_id=doc.id, details={"reason": doc.status_reason})
@@ -164,7 +164,7 @@ def hold(document_id: uuid.UUID, body: ReasonIn, p: Principal = Depends(require(
 
 @router.post("/{document_id}/release", response_model=DocumentDetail)
 def release(document_id: uuid.UUID, p: Principal = Depends(require("document:update")),
-            db: Session = Depends(get_db)) -> DocumentDetail:
+            db: Session = Depends(get_db, scope="function")) -> DocumentDetail:
     doc = document_service.release_document(db, p.tenant_id, document_id)
     p.audit(db, "document.released", resource_type="document", resource_id=doc.id)
     return _detail(db, doc)
@@ -172,7 +172,7 @@ def release(document_id: uuid.UUID, p: Principal = Depends(require("document:upd
 
 @router.get("/{document_id}/download")
 def download(document_id: uuid.UUID, version: int | None = None, inline: bool = False,
-             p: Principal = Depends(require("document:download")), db: Session = Depends(get_db)) -> StreamingResponse:
+             p: Principal = Depends(require("document:download")), db: Session = Depends(get_db, scope="function")) -> StreamingResponse:
     doc = get_owned(db, Document, p.tenant_id, document_id, include_deleted=True, label="Document")
     if doc.scan_status == StepStatus.failed:
         raise Forbidden("This file was quarantined by the antivirus", code="quarantined")
@@ -203,7 +203,7 @@ def _previewable_version(db: Session, p: Principal, document_id: uuid.UUID, vers
 
 @router.get("/{document_id}/preview")
 def preview(document_id: uuid.UUID, version: int | None = None,
-            p: Principal = Depends(require("document:download")), db: Session = Depends(get_db)) -> dict:
+            p: Principal = Depends(require("document:download")), db: Session = Depends(get_db, scope="function")) -> dict:
     """Server-side rendering for TIFF, Word, Excel and PowerPoint (formats browsers cannot show)."""
     from app.services import preview_service
 
@@ -218,7 +218,7 @@ def preview(document_id: uuid.UUID, version: int | None = None,
 
 @router.get("/{document_id}/preview/pages/{page}")
 def preview_page(document_id: uuid.UUID, page: int, version: int | None = None,
-                 p: Principal = Depends(require("document:download")), db: Session = Depends(get_db)):
+                 p: Principal = Depends(require("document:download")), db: Session = Depends(get_db, scope="function")):
     from fastapi.responses import FileResponse
 
     from app.services import preview_service
@@ -236,7 +236,7 @@ def preview_page(document_id: uuid.UUID, page: int, version: int | None = None,
 
 @router.get("/{document_id}/versions", response_model=list[VersionOut])
 def versions(document_id: uuid.UUID, p: Principal = Depends(require("document:read")),
-             db: Session = Depends(get_db)) -> list:
+             db: Session = Depends(get_db, scope="function")) -> list:
     from app.models import DocumentVersion
 
     get_owned(db, Document, p.tenant_id, document_id, include_deleted=True, label="Document")
@@ -247,7 +247,7 @@ def versions(document_id: uuid.UUID, p: Principal = Depends(require("document:re
 
 @router.post("/{document_id}/versions/{number}/restore", response_model=DocumentDetail, status_code=201)
 def restore_version(document_id: uuid.UUID, number: int, p: Principal = Depends(require("document:update")),
-                    db: Session = Depends(get_db)) -> DocumentDetail:
+                    db: Session = Depends(get_db, scope="function")) -> DocumentDetail:
     doc = document_service.restore_version(db, tenant_id=p.tenant_id, user_id=p.user.id, document_id=document_id,
                                            number=number)
     p.audit(db, "document.version_restored", resource_type="document", resource_id=doc.id,
@@ -260,7 +260,7 @@ def restore_version(document_id: uuid.UUID, number: int, p: Principal = Depends(
 
 @router.get("/{document_id}/versions/{number}/download-url")
 def download_url(document_id: uuid.UUID, number: int, p: Principal = Depends(require("document:download")),
-                 db: Session = Depends(get_db)) -> dict:
+                 db: Session = Depends(get_db, scope="function")) -> dict:
     """Short-lived link for one version. Object stores that support it (Cloudflare R2) get a presigned URL valid
     5 minutes; others get the authenticated streaming endpoint. Authorisation is always decided here, from the
     verified document — never from an object key sent by the client."""
@@ -282,7 +282,7 @@ def download_url(document_id: uuid.UUID, number: int, p: Principal = Depends(req
 @router.post("/{document_id}/versions", response_model=DocumentDetail, status_code=201)
 def new_version(document_id: uuid.UUID, file: UploadFile = File(...), comment: str | None = Form(default=None),
                 change_reason: str | None = Form(default=None), p: Principal = Depends(require("document:update")),
-                db: Session = Depends(get_db)) -> DocumentDetail:
+                db: Session = Depends(get_db, scope="function")) -> DocumentDetail:
     doc = document_service.add_version(db, tenant_id=p.tenant_id, user_id=p.user.id, document_id=document_id,
                                        stream=file.file, filename=file.filename or "document", comment=comment,
                                        change_reason=change_reason)
@@ -296,7 +296,7 @@ def new_version(document_id: uuid.UUID, file: UploadFile = File(...), comment: s
 
 @router.get("/{document_id}/pages", response_model=list[OcrPageOut])
 def pages(document_id: uuid.UUID, p: Principal = Depends(require("document:read")),
-          db: Session = Depends(get_db)) -> list:
+          db: Session = Depends(get_db, scope="function")) -> list:
     doc = get_owned(db, Document, p.tenant_id, document_id, include_deleted=True, label="Document")
     return list(db.scalars(select(OcrPage).where(OcrPage.document_id == doc.id, OcrPage.tenant_id == p.tenant_id,
                                                  OcrPage.version_number == doc.current_version)
@@ -305,7 +305,7 @@ def pages(document_id: uuid.UUID, p: Principal = Depends(require("document:read"
 
 @router.get("/{document_id}/jobs", response_model=list[JobOut])
 def jobs(document_id: uuid.UUID, p: Principal = Depends(require("document:read")),
-         db: Session = Depends(get_db)) -> list:
+         db: Session = Depends(get_db, scope="function")) -> list:
     doc = get_owned(db, Document, p.tenant_id, document_id, include_deleted=True, label="Document")
     from app.workers.pipeline import STEPS
 
@@ -316,7 +316,7 @@ def jobs(document_id: uuid.UUID, p: Principal = Depends(require("document:read")
 
 @router.post("/{document_id}/reprocess", response_model=Message)
 def reprocess(document_id: uuid.UUID, p: Principal = Depends(require("processing:administer")),
-              db: Session = Depends(get_db)) -> Message:
+              db: Session = Depends(get_db, scope="function")) -> Message:
     doc = get_owned(db, Document, p.tenant_id, document_id, label="Document")
     p.audit(db, "document.reprocess_requested", resource_type="document", resource_id=doc.id)
     db.commit()
@@ -326,7 +326,7 @@ def reprocess(document_id: uuid.UUID, p: Principal = Depends(require("processing
 
 @router.post("/{document_id}/checkout", response_model=DocumentDetail)
 def checkout(document_id: uuid.UUID, p: Principal = Depends(require("document:update")),
-             db: Session = Depends(get_db)) -> DocumentDetail:
+             db: Session = Depends(get_db, scope="function")) -> DocumentDetail:
     doc = document_service.checkout(db, p.tenant_id, document_id, p.user.id)
     p.audit(db, "document.checked_out", resource_type="document", resource_id=doc.id)
     return _detail(db, doc)
@@ -334,7 +334,7 @@ def checkout(document_id: uuid.UUID, p: Principal = Depends(require("document:up
 
 @router.post("/{document_id}/checkin", response_model=DocumentDetail)
 def checkin(document_id: uuid.UUID, force: bool = False, p: Principal = Depends(require("document:update")),
-            db: Session = Depends(get_db)) -> DocumentDetail:
+            db: Session = Depends(get_db, scope="function")) -> DocumentDetail:
     if force and not p.can("tenant_settings:administer"):
         raise Forbidden("Force check-in requires administrator rights")
     doc = document_service.checkin(db, p.tenant_id, document_id, p.user.id, force=force)
@@ -344,7 +344,7 @@ def checkin(document_id: uuid.UUID, force: bool = False, p: Principal = Depends(
 
 @router.post("/{document_id}/copy", response_model=DocumentDetail, status_code=201)
 def copy(document_id: uuid.UUID, body: CopyRequest, p: Principal = Depends(require("document:create", "document:read")),
-         db: Session = Depends(get_db)) -> DocumentDetail:
+         db: Session = Depends(get_db, scope="function")) -> DocumentDetail:
     doc = document_service.copy_document(db, p.tenant_id, document_id, p.user.id, body.folder_id)
     p.audit(db, "document.copied", resource_type="document", resource_id=doc.id, details={"source": str(document_id)})
     return _detail(db, doc)
@@ -352,7 +352,7 @@ def copy(document_id: uuid.UUID, body: CopyRequest, p: Principal = Depends(requi
 
 @router.delete("/{document_id}", response_model=Message)
 def trash(document_id: uuid.UUID, p: Principal = Depends(require("document:delete")),
-          db: Session = Depends(get_db)) -> Message:
+          db: Session = Depends(get_db, scope="function")) -> Message:
     from app.services.event_rules import dispatch
 
     doc = document_service.trash(db, p.tenant_id, document_id, p.user.id)
@@ -363,7 +363,7 @@ def trash(document_id: uuid.UUID, p: Principal = Depends(require("document:delet
 
 @router.post("/{document_id}/restore", response_model=DocumentDetail)
 def restore(document_id: uuid.UUID, p: Principal = Depends(require("document:delete")),
-            db: Session = Depends(get_db)) -> DocumentDetail:
+            db: Session = Depends(get_db, scope="function")) -> DocumentDetail:
     doc = document_service.restore(db, p.tenant_id, document_id)
     p.audit(db, "document.restored", resource_type="document", resource_id=doc.id)
     return _detail(db, doc)
@@ -371,7 +371,7 @@ def restore(document_id: uuid.UUID, p: Principal = Depends(require("document:del
 
 @router.delete("/{document_id}/purge", response_model=Message)
 def purge(document_id: uuid.UUID, p: Principal = Depends(require("document:delete", "tenant_settings:administer")),
-          db: Session = Depends(get_db)) -> Message:
+          db: Session = Depends(get_db, scope="function")) -> Message:
     doc = get_owned(db, Document, p.tenant_id, document_id, include_deleted=True, label="Document")
     provider = doc.storage_provider
     keys = document_service.purge(db, p.tenant_id, document_id)
@@ -388,14 +388,14 @@ def purge(document_id: uuid.UUID, p: Principal = Depends(require("document:delet
 
 @router.get("/{document_id}/relations", response_model=list[RelationOut])
 def relations(document_id: uuid.UUID, p: Principal = Depends(require("document:read")),
-              db: Session = Depends(get_db)) -> list[RelationOut]:
+              db: Session = Depends(get_db, scope="function")) -> list[RelationOut]:
     return [RelationOut(id=r.id, relation_type=r.relation_type, direction=d, document=DocumentOut.model_validate(o))
             for r, d, o in document_service.list_relations(db, p.tenant_id, document_id)]
 
 
 @router.post("/{document_id}/relations", response_model=Message, status_code=201)
 def add_relation(document_id: uuid.UUID, body: RelationIn, p: Principal = Depends(require("document:update")),
-                 db: Session = Depends(get_db)) -> Message:
+                 db: Session = Depends(get_db, scope="function")) -> Message:
     rel = document_service.add_relation(db, p.tenant_id, document_id, body.target_document_id, body.relation_type,
                                         p.user.id)
     p.audit(db, "document.relation_added", resource_type="document", resource_id=document_id,
@@ -405,7 +405,7 @@ def add_relation(document_id: uuid.UUID, body: RelationIn, p: Principal = Depend
 
 @router.get("/binders/list", tags=["Documents"])
 def binders(document_type_id: uuid.UUID | None = None, p: Principal = Depends(require("document:read")),
-            db: Session = Depends(get_db)) -> list[dict]:
+            db: Session = Depends(get_db, scope="function")) -> list[dict]:
     """Binders (classeurs) built by the document types' naming rules, with their document counts."""
     from sqlalchemy import func
 

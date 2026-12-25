@@ -81,7 +81,7 @@ class Decision(BaseModel):
 
 
 @router.get("/licences/catalogue")
-def catalogue(p: Principal = Depends(require()), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+def catalogue(p: Principal = Depends(require()), db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     prices = {x.module: x for x in db.scalars(select(ModulePrice).where(ModulePrice.is_active.is_(True)))}
     enabled = license_service.enabled_modules(db, p.tenant_id)
     out = []
@@ -93,7 +93,7 @@ def catalogue(p: Principal = Depends(require()), db: Session = Depends(get_db)) 
 
 
 @router.post("/licences/requests", status_code=201)
-def create_request(body: RequestIn, p: Principal = Depends(require()), db: Session = Depends(get_db)) -> dict[str, Any]:
+def create_request(body: RequestIn, p: Principal = Depends(require()), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     price = db.scalar(select(ModulePrice).where(ModulePrice.module == body.module, ModulePrice.is_active.is_(True)))
     if price is None:
         raise ValidationFailed("This module has no price: it cannot be requested yet", code="module_not_for_sale")
@@ -113,7 +113,7 @@ def create_request(body: RequestIn, p: Principal = Depends(require()), db: Sessi
 
 
 @router.get("/licences/requests")
-def list_requests(p: Principal = Depends(require()), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+def list_requests(p: Principal = Depends(require()), db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     rows = list(db.scalars(select(LicenceRequest).where(LicenceRequest.tenant_id == p.tenant_id)
                            .order_by(LicenceRequest.created_at.desc()).limit(300)))
     names = _names(db, rows)
@@ -122,7 +122,7 @@ def list_requests(p: Principal = Depends(require()), db: Session = Depends(get_d
 
 @router.post("/licences/requests/{request_id}/admin-decision")
 def admin_decision(request_id: uuid.UUID, body: Decision, p: Principal = Depends(require(TENANT_ADMIN)),
-                   db: Session = Depends(get_db)) -> dict[str, Any]:
+                   db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     r = get_owned(db, LicenceRequest, p.tenant_id, request_id, label="Request")
     if r.status != "pending_admin":
         raise Conflict("This request is not waiting for the administrator", code="request_closed")
@@ -138,7 +138,7 @@ def admin_decision(request_id: uuid.UUID, body: Decision, p: Principal = Depends
 
 
 @router.get("/licences/billing")
-def tenant_billing(p: Principal = Depends(require(TENANT_ADMIN)), db: Session = Depends(get_db)) -> dict[str, Any]:
+def tenant_billing(p: Principal = Depends(require(TENANT_ADMIN)), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     return _billing(db, p.tenant_id)
 
 
@@ -173,14 +173,14 @@ class PriceIn(BaseModel):
 
 
 @router.get("/platform/prices")
-def list_prices(_: Principal = Depends(PILOT_READ), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+def list_prices(_: Principal = Depends(PILOT_READ), db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     set_session_tenant(db, None, bypass_rls=True)
     prices = {x.module: x for x in db.scalars(select(ModulePrice))}
     return [_price_out(prices.get(code), code) for code in ["users", *license_service.MODULES]]
 
 
 @router.put("/platform/prices/{module}")
-def set_price(module: str, body: PriceIn, p: Principal = Depends(PILOT_ADMIN), db: Session = Depends(get_db)) -> dict[str, Any]:
+def set_price(module: str, body: PriceIn, p: Principal = Depends(PILOT_ADMIN), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     if module != "users" and module not in license_service.MODULES:
         raise NotFound("Unknown module")
     set_session_tenant(db, None, bypass_rls=True)
@@ -198,7 +198,7 @@ def set_price(module: str, body: PriceIn, p: Principal = Depends(PILOT_ADMIN), d
 
 @router.get("/platform/licence-requests")
 def pilot_requests(status: str | None = None, _: Principal = Depends(PILOT_READ),
-                   db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+                   db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     set_session_tenant(db, None, bypass_rls=True)
     stmt = select(LicenceRequest).order_by(LicenceRequest.created_at.desc())
     if status:
@@ -211,7 +211,7 @@ def pilot_requests(status: str | None = None, _: Principal = Depends(PILOT_READ)
 
 @router.post("/platform/licence-requests/{request_id}/decision")
 def pilot_decision(request_id: uuid.UUID, body: Decision, p: Principal = Depends(PILOT_ADMIN),
-                   db: Session = Depends(get_db)) -> dict[str, Any]:
+                   db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     set_session_tenant(db, None, bypass_rls=True)
     r = db.get(LicenceRequest, request_id)
     if r is None:
@@ -245,7 +245,7 @@ def pilot_decision(request_id: uuid.UUID, body: Decision, p: Principal = Depends
 
 @router.get("/platform/billing")
 def pilot_billing(tenant_id: uuid.UUID | None = None, _: Principal = Depends(PILOT_READ),
-                  db: Session = Depends(get_db)) -> dict[str, Any]:
+                  db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     set_session_tenant(db, None, bypass_rls=True)
     out = _billing(db, tenant_id)
     out["pending_requests"] = db.scalar(select(func.count()).select_from(LicenceRequest)
@@ -293,14 +293,14 @@ def _pdf_response(inv: Any) -> Any:
 
 
 @router.get("/licences/billing-profile")
-def get_buyer(p: Principal = Depends(require(TENANT_ADMIN)), db: Session = Depends(get_db)) -> dict[str, Any]:
+def get_buyer(p: Principal = Depends(require(TENANT_ADMIN)), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     from app.services.invoice_service import buyer
 
     return buyer(db, p.tenant_id)
 
 
 @router.put("/licences/billing-profile")
-def put_buyer(body: BuyerIn, p: Principal = Depends(require(TENANT_ADMIN)), db: Session = Depends(get_db)) -> dict[str, Any]:
+def put_buyer(body: BuyerIn, p: Principal = Depends(require(TENANT_ADMIN)), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     from app.services.invoice_service import set_buyer
 
     out = set_buyer(db, p.tenant_id, body.model_dump())
@@ -310,7 +310,7 @@ def put_buyer(body: BuyerIn, p: Principal = Depends(require(TENANT_ADMIN)), db: 
 
 
 @router.get("/licences/invoices")
-def tenant_invoices(p: Principal = Depends(require(TENANT_ADMIN)), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+def tenant_invoices(p: Principal = Depends(require(TENANT_ADMIN)), db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     from app.models import Invoice
     from app.services.invoice_service import out
 
@@ -318,14 +318,14 @@ def tenant_invoices(p: Principal = Depends(require(TENANT_ADMIN)), db: Session =
 
 
 @router.get("/licences/invoices/{invoice_id}/pdf")
-def tenant_invoice_pdf(invoice_id: uuid.UUID, p: Principal = Depends(require(TENANT_ADMIN)), db: Session = Depends(get_db)) -> Any:
+def tenant_invoice_pdf(invoice_id: uuid.UUID, p: Principal = Depends(require(TENANT_ADMIN)), db: Session = Depends(get_db, scope="function")) -> Any:
     from app.models import Invoice
 
     return _pdf_response(get_owned(db, Invoice, p.tenant_id, invoice_id, label="Invoice"))
 
 
 @router.get("/platform/billing/seller")
-def get_seller(_: Principal = Depends(PILOT_READ), db: Session = Depends(get_db)) -> dict[str, Any]:
+def get_seller(_: Principal = Depends(PILOT_READ), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     from app.services.invoice_service import seller
 
     set_session_tenant(db, None, bypass_rls=True)
@@ -333,7 +333,7 @@ def get_seller(_: Principal = Depends(PILOT_READ), db: Session = Depends(get_db)
 
 
 @router.put("/platform/billing/seller")
-def put_seller(body: SellerIn, p: Principal = Depends(PILOT_ADMIN), db: Session = Depends(get_db)) -> dict[str, Any]:
+def put_seller(body: SellerIn, p: Principal = Depends(PILOT_ADMIN), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     from app.services.invoice_service import set_seller
 
     set_session_tenant(db, None, bypass_rls=True)
@@ -343,7 +343,7 @@ def put_seller(body: SellerIn, p: Principal = Depends(PILOT_ADMIN), db: Session 
 
 
 @router.get("/platform/invoices")
-def pilot_invoices(tenant_id: uuid.UUID | None = None, _: Principal = Depends(PILOT_READ), db: Session = Depends(get_db)) -> dict[str, Any]:
+def pilot_invoices(tenant_id: uuid.UUID | None = None, _: Principal = Depends(PILOT_READ), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     from app.models import BillingEntry, Invoice
     from app.services.invoice_service import out
 
@@ -359,7 +359,7 @@ def pilot_invoices(tenant_id: uuid.UUID | None = None, _: Principal = Depends(PI
 
 
 @router.post("/platform/invoices", status_code=201)
-def pilot_issue(body: IssueIn, p: Principal = Depends(PILOT_ADMIN), db: Session = Depends(get_db)) -> dict[str, Any]:
+def pilot_issue(body: IssueIn, p: Principal = Depends(PILOT_ADMIN), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     from app.services.invoice_service import issue, out
 
     set_session_tenant(db, None, bypass_rls=True)
@@ -377,7 +377,7 @@ def pilot_issue(body: IssueIn, p: Principal = Depends(PILOT_ADMIN), db: Session 
 
 @router.post("/platform/invoices/{invoice_id}/status")
 def pilot_invoice_status(invoice_id: uuid.UUID, body: InvoiceStatusIn, p: Principal = Depends(PILOT_ADMIN),
-                         db: Session = Depends(get_db)) -> dict[str, Any]:
+                         db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     from app.models import Invoice
     from app.services.invoice_service import out, set_status
 
@@ -392,7 +392,7 @@ def pilot_invoice_status(invoice_id: uuid.UUID, body: InvoiceStatusIn, p: Princi
 
 
 @router.get("/platform/invoices/{invoice_id}/pdf")
-def pilot_invoice_pdf(invoice_id: uuid.UUID, _: Principal = Depends(PILOT_READ), db: Session = Depends(get_db)) -> Any:
+def pilot_invoice_pdf(invoice_id: uuid.UUID, _: Principal = Depends(PILOT_READ), db: Session = Depends(get_db, scope="function")) -> Any:
     from app.models import Invoice
 
     set_session_tenant(db, None, bypass_rls=True)

@@ -40,7 +40,7 @@ def _member_out(m, roles, **extra) -> MemberOut:  # type: ignore[no-untyped-def]
 
 
 @router.get("/users", response_model=list[MemberOut])
-def list_users(p: Principal = Depends(require("user:read")), db: Session = Depends(get_db)) -> list[MemberOut]:
+def list_users(p: Principal = Depends(require("user:read")), db: Session = Depends(get_db, scope="function")) -> list[MemberOut]:
     from datetime import UTC, datetime
 
     from app.services import user_admin_service
@@ -55,7 +55,7 @@ def list_users(p: Principal = Depends(require("user:read")), db: Session = Depen
 
 @router.post("/users", response_model=MemberOut, status_code=201)
 def create_user(body: MemberCreate, p: Principal = Depends(require("user:create")),
-                db: Session = Depends(get_db)) -> MemberOut:
+                db: Session = Depends(get_db, scope="function")) -> MemberOut:
     _assert_can_grant(db, p, body.role_codes)
     m = user_service.add_member(db, p.tenant_id, email=body.email, full_name=body.full_name, password=body.password,
                                 department=body.department, job_title=body.job_title, role_codes=body.role_codes)
@@ -71,7 +71,7 @@ def create_user(body: MemberCreate, p: Principal = Depends(require("user:create"
 
 
 @router.post("/users/{user_id}/invite")
-def resend_invitation(user_id: uuid.UUID, p: Principal = Depends(require("user:create")), db: Session = Depends(get_db)) -> dict:
+def resend_invitation(user_id: uuid.UUID, p: Principal = Depends(require("user:create")), db: Session = Depends(get_db, scope="function")) -> dict:
     from app.services import token_service
 
     m = user_service.get_member(db, p.tenant_id, user_id)
@@ -85,7 +85,7 @@ def resend_invitation(user_id: uuid.UUID, p: Principal = Depends(require("user:c
 
 @router.patch("/users/{user_id}", response_model=MemberOut)
 def update_user(user_id: uuid.UUID, body: MemberUpdate, p: Principal = Depends(require("user:update")),
-                db: Session = Depends(get_db)) -> MemberOut:
+                db: Session = Depends(get_db, scope="function")) -> MemberOut:
     if body.role_codes is not None:
         _assert_can_grant(db, p, body.role_codes)
     if body.email is not None and not p.can("user:administer"):
@@ -108,7 +108,7 @@ class SetPassword(BaseModel):
 
 @router.post("/users/{user_id}/password", response_model=Message)
 def set_password(user_id: uuid.UUID, body: SetPassword, p: Principal = Depends(require("user:administer")),
-                 db: Session = Depends(get_db)) -> Message:
+                 db: Session = Depends(get_db, scope="function")) -> Message:
     user_service.set_member_password(db, p.tenant_id, user_id, body.password)
     p.audit(db, "user.password_set_by_admin", resource_type="user", resource_id=user_id)
     return Message(message="Password updated")
@@ -116,7 +116,7 @@ def set_password(user_id: uuid.UUID, body: SetPassword, p: Principal = Depends(r
 
 @router.post("/users/{user_id}/reset-password")
 def reset_password(user_id: uuid.UUID, p: Principal = Depends(require("user:administer")),
-                   db: Session = Depends(get_db)) -> dict[str, str]:
+                   db: Session = Depends(get_db, scope="function")) -> dict[str, str]:
     """Generate a temporary password (shown once), force a change at next login and close every session."""
     from app.services import access_service
 
@@ -131,7 +131,7 @@ def reset_password(user_id: uuid.UUID, p: Principal = Depends(require("user:admi
 
 @router.delete("/users/{user_id}", response_model=Message)
 def remove_user(user_id: uuid.UUID, p: Principal = Depends(require("user:delete")),
-                db: Session = Depends(get_db)) -> Message:
+                db: Session = Depends(get_db, scope="function")) -> Message:
     user_service.remove_member(db, p.tenant_id, user_id, p.user.id)
     p.audit(db, "user.removed", resource_type="user", resource_id=user_id)
     return Message(message="User removed from the organisation")
@@ -152,19 +152,19 @@ def _role_out(role: Role) -> RoleOut:
 
 
 @router.get("/roles", response_model=list[RoleOut])
-def list_roles(p: Principal = Depends(require("role:read")), db: Session = Depends(get_db)) -> list[RoleOut]:
+def list_roles(p: Principal = Depends(require("role:read")), db: Session = Depends(get_db, scope="function")) -> list[RoleOut]:
     return [_role_out(r) for r in db.scalars(select(Role).where(Role.tenant_id == p.tenant_id).order_by(Role.name))]
 
 
 @router.get("/permissions")
-def list_permissions(p: Principal = Depends(require("role:read")), db: Session = Depends(get_db)) -> list[dict]:
+def list_permissions(p: Principal = Depends(require("role:read")), db: Session = Depends(get_db, scope="function")) -> list[dict]:
     return [{"code": x.code, "resource": x.resource, "action": x.action}
             for x in db.scalars(select(Permission).order_by(Permission.resource, Permission.action))]
 
 
 @router.post("/roles", response_model=RoleOut, status_code=201)
 def create_role(body: RoleUpsert, p: Principal = Depends(require("role:create")),
-                db: Session = Depends(get_db)) -> RoleOut:
+                db: Session = Depends(get_db, scope="function")) -> RoleOut:
     _assert_subset(p, body.permissions)
     role = user_service.upsert_role(db, p.tenant_id, role_id=None, code=body.code, name=body.name,
                                     description=body.description, permissions=body.permissions)
@@ -175,7 +175,7 @@ def create_role(body: RoleUpsert, p: Principal = Depends(require("role:create"))
 
 @router.put("/roles/{role_id}", response_model=RoleOut)
 def update_role(role_id: uuid.UUID, body: RoleUpsert, p: Principal = Depends(require("role:update")),
-                db: Session = Depends(get_db)) -> RoleOut:
+                db: Session = Depends(get_db, scope="function")) -> RoleOut:
     _assert_subset(p, body.permissions)
     role = user_service.upsert_role(db, p.tenant_id, role_id=role_id, code=body.code, name=body.name,
                                     description=body.description, permissions=body.permissions)
@@ -208,7 +208,7 @@ def _apply_scope(db: Session, p: Principal, role: Role, scope: list[str] | None)
 
 @router.delete("/roles/{role_id}", response_model=Message)
 def delete_role(role_id: uuid.UUID, p: Principal = Depends(require("role:delete")),
-                db: Session = Depends(get_db)) -> Message:
+                db: Session = Depends(get_db, scope="function")) -> Message:
     user_service.delete_role(db, p.tenant_id, role_id)
     p.audit(db, "role.deleted", resource_type="role", resource_id=role_id)
     return Message(message="Role deleted")
@@ -221,14 +221,14 @@ class LicencesIn(BaseModel):
 
 
 @router.get("/users/{user_id}/sessions")
-def user_sessions(user_id: uuid.UUID, p: Principal = Depends(require("user:update")), db: Session = Depends(get_db)) -> list[dict]:
+def user_sessions(user_id: uuid.UUID, p: Principal = Depends(require("user:update")), db: Session = Depends(get_db, scope="function")) -> list[dict]:
     from app.services import user_admin_service
 
     return user_admin_service.sessions(db, p.tenant_id, user_id)
 
 
 @router.delete("/users/{user_id}/sessions")
-def close_all_sessions(user_id: uuid.UUID, p: Principal = Depends(require("user:update")), db: Session = Depends(get_db)) -> dict:
+def close_all_sessions(user_id: uuid.UUID, p: Principal = Depends(require("user:update")), db: Session = Depends(get_db, scope="function")) -> dict:
     from app.services import user_admin_service
 
     n = user_admin_service.revoke(db, p.tenant_id, user_id, None)
@@ -238,7 +238,7 @@ def close_all_sessions(user_id: uuid.UUID, p: Principal = Depends(require("user:
 
 @router.delete("/users/{user_id}/sessions/{session_id}")
 def close_session(user_id: uuid.UUID, session_id: uuid.UUID, p: Principal = Depends(require("user:update")),
-                  db: Session = Depends(get_db)) -> dict:
+                  db: Session = Depends(get_db, scope="function")) -> dict:
     from app.services import user_admin_service
 
     n = user_admin_service.revoke(db, p.tenant_id, user_id, session_id)
@@ -247,7 +247,7 @@ def close_session(user_id: uuid.UUID, session_id: uuid.UUID, p: Principal = Depe
 
 
 @router.post("/users/{user_id}/unlock")
-def unlock_user(user_id: uuid.UUID, p: Principal = Depends(require("user:update")), db: Session = Depends(get_db)) -> dict:
+def unlock_user(user_id: uuid.UUID, p: Principal = Depends(require("user:update")), db: Session = Depends(get_db, scope="function")) -> dict:
     from app.services import user_admin_service
 
     user = user_admin_service.unlock(db, p.tenant_id, user_id)
@@ -256,7 +256,7 @@ def unlock_user(user_id: uuid.UUID, p: Principal = Depends(require("user:update"
 
 
 @router.get("/licences/seats")
-def licence_seats(p: Principal = Depends(require("user:read")), db: Session = Depends(get_db)) -> list[dict]:
+def licence_seats(p: Principal = Depends(require("user:read")), db: Session = Depends(get_db, scope="function")) -> list[dict]:
     from app.services import user_admin_service
 
     return user_admin_service.seats(db, p.tenant_id)
@@ -264,7 +264,7 @@ def licence_seats(p: Principal = Depends(require("user:read")), db: Session = De
 
 @router.put("/users/{user_id}/licences")
 def put_user_licences(user_id: uuid.UUID, body: LicencesIn, p: Principal = Depends(require("user:update")),
-                      db: Session = Depends(get_db)) -> dict:
+                      db: Session = Depends(get_db, scope="function")) -> dict:
     from app.services import user_admin_service
 
     mods = user_admin_service.set_licences(db, p.tenant_id, user_id, body.modules, p.user.id)
@@ -284,7 +284,7 @@ def _grantable(db: Session, p: Principal) -> tuple[list, set[str]]:
 
 
 @router.get("/users/import/template")
-def import_template(p: Principal = Depends(require("user:create")), db: Session = Depends(get_db)) -> Response:
+def import_template(p: Principal = Depends(require("user:create")), db: Session = Depends(get_db, scope="function")) -> Response:
     from app.services import user_import_service
 
     roles, ok = _grantable(db, p)
@@ -295,7 +295,7 @@ def import_template(p: Principal = Depends(require("user:create")), db: Session 
 
 @router.post("/users/import", status_code=202)
 async def import_users(background: BackgroundTasks, file: UploadFile = File(...), send_invitations: bool = Form(True),
-                       p: Principal = Depends(require("user:create")), db: Session = Depends(get_db)) -> dict:
+                       p: Principal = Depends(require("user:create")), db: Session = Depends(get_db, scope="function")) -> dict:
     from app.models import UserImportJob
     from app.services import user_import_service
 
@@ -328,7 +328,7 @@ def _job(db: Session, p: Principal, job_id: uuid.UUID):  # type: ignore[no-untyp
 
 @router.post("/users/import/jobs/{job_id}/confirm", status_code=202)
 def confirm_import(job_id: uuid.UUID, background: BackgroundTasks, p: Principal = Depends(require("user:create")),
-                   db: Session = Depends(get_db)) -> dict:
+                   db: Session = Depends(get_db, scope="function")) -> dict:
     """The administrator reviewed the planned actions: run them in the background."""
     from app.core.errors import Conflict
     from app.services import user_import_service
@@ -345,7 +345,7 @@ def confirm_import(job_id: uuid.UUID, background: BackgroundTasks, p: Principal 
 
 
 @router.post("/users/import/jobs/{job_id}/cancel")
-def cancel_import(job_id: uuid.UUID, p: Principal = Depends(require("user:create")), db: Session = Depends(get_db)) -> dict:
+def cancel_import(job_id: uuid.UUID, p: Principal = Depends(require("user:create")), db: Session = Depends(get_db, scope="function")) -> dict:
     from app.core.errors import Conflict
     from app.services import user_import_service
 
@@ -358,7 +358,7 @@ def cancel_import(job_id: uuid.UUID, p: Principal = Depends(require("user:create
 
 
 @router.get("/users/import/jobs")
-def import_jobs(p: Principal = Depends(require("user:create")), db: Session = Depends(get_db)) -> list[dict]:
+def import_jobs(p: Principal = Depends(require("user:create")), db: Session = Depends(get_db, scope="function")) -> list[dict]:
     from sqlalchemy import select
 
     from app.models import UserImportJob
@@ -370,7 +370,7 @@ def import_jobs(p: Principal = Depends(require("user:create")), db: Session = De
 
 
 @router.get("/users/import/jobs/{job_id}")
-def import_job(job_id: uuid.UUID, p: Principal = Depends(require("user:create")), db: Session = Depends(get_db)) -> dict:
+def import_job(job_id: uuid.UUID, p: Principal = Depends(require("user:create")), db: Session = Depends(get_db, scope="function")) -> dict:
     from app.services import user_import_service
 
     job = _job(db, p, job_id)

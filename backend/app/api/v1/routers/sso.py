@@ -28,7 +28,7 @@ def _login_url(**params: str) -> str:
 
 
 @router.get("/auth/sso/providers")
-def providers(email: str | None = None, db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+def providers(email: str | None = None, db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     """Public: which external sign-ins the login page can offer (with an e-mail: the organisation's own, if any).
     Answers the same shape for every address, so it does not reveal whether an account exists."""
     set_session_tenant(db, None, bypass_rls=True)
@@ -36,7 +36,7 @@ def providers(email: str | None = None, db: Session = Depends(get_db)) -> list[d
 
 
 @router.get("/auth/sso/{provider}/start")
-def start(provider: str, email: str | None = None, db: Session = Depends(get_db)) -> RedirectResponse:
+def start(provider: str, email: str | None = None, db: Session = Depends(get_db, scope="function")) -> RedirectResponse:
     set_session_tenant(db, None, bypass_rls=True)
     try:
         url, state = sso_service.start(db, provider, (email or "").strip().lower()[:320] or None)
@@ -55,7 +55,7 @@ def start(provider: str, email: str | None = None, db: Session = Depends(get_db)
 
 @router.get("/auth/sso/{provider}/callback")
 def callback(provider: str, request: Request, code: str | None = None, state: str | None = None,
-             error: str | None = None, db: Session = Depends(get_db),
+             error: str | None = None, db: Session = Depends(get_db, scope="function"),
              flow: str | None = Cookie(default=None, alias=STATE_COOKIE)) -> RedirectResponse:
     from app.api.v1.routers.auth import _set_cookie
 
@@ -93,14 +93,14 @@ class ProviderIn(BaseModel):
 
 
 @router.get("/platform/sso")
-def list_config(_: Principal = Depends(require_platform("platform:read")), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+def list_config(_: Principal = Depends(require_platform("platform:read")), db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     set_session_tenant(db, None, bypass_rls=True)
     return [sso_service.view(p, sso_service.get(db, p)) for p in sso_service.SPECS]
 
 
 @router.put("/platform/sso/{provider}")
 def save_config(provider: str, body: ProviderIn, p: Principal = Depends(require_platform("platform:administer")),
-                db: Session = Depends(get_db)) -> dict[str, Any]:
+                db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     set_session_tenant(db, None, bypass_rls=True)
     cfg = sso_service.save(db, provider, client_id=body.client_id, client_secret=body.client_secret,
                            directory=body.directory, enabled=body.enabled, auto_provision=body.auto_provision,
@@ -113,7 +113,7 @@ def save_config(provider: str, body: ProviderIn, p: Principal = Depends(require_
 
 @router.post("/platform/sso/{provider}/test")
 def test_config(provider: str, _: Principal = Depends(require_platform("platform:administer")),
-                db: Session = Depends(get_db)) -> dict[str, Any]:
+                db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     set_session_tenant(db, None, bypass_rls=True)
     sso_service._spec(provider)
     return sso_service.test(db, provider)
@@ -137,31 +137,31 @@ def _tenant_save(db: Session, tenant_id: uuid.UUID, provider: str, body: TenantP
 
 
 @router.get("/tenant/sso")
-def tenant_list(p: Principal = Depends(require("tenant_settings:administer")), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+def tenant_list(p: Principal = Depends(require("tenant_settings:administer")), db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     return sso_service.tenant_views(db, p.tenant_id)
 
 
 @router.put("/tenant/sso/{provider}")
 def tenant_save(provider: str, body: TenantProviderIn, p: Principal = Depends(require("tenant_settings:administer")),
-                db: Session = Depends(get_db)) -> dict[str, Any]:
+                db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     return _tenant_save(db, p.tenant_id, provider, body, p, by_platform=False)
 
 
 @router.post("/tenant/sso/{provider}/test")
-def tenant_test(provider: str, p: Principal = Depends(require("tenant_settings:administer")), db: Session = Depends(get_db)) -> dict[str, Any]:
+def tenant_test(provider: str, p: Principal = Depends(require("tenant_settings:administer")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     return sso_service.test(db, provider, sso_service.get_tenant(db, p.tenant_id, provider))
 
 
 @router.get("/platform/tenants/{tenant_id}/sso")
 def pilot_tenant_list(tenant_id: uuid.UUID, _: Principal = Depends(require_platform("platform:read")),
-                      db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+                      db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     set_session_tenant(db, None, bypass_rls=True)
     return sso_service.tenant_views(db, tenant_id)
 
 
 @router.put("/platform/tenants/{tenant_id}/sso/{provider}")
 def pilot_tenant_save(tenant_id: uuid.UUID, provider: str, body: TenantProviderIn,
-                      p: Principal = Depends(require_platform("platform:administer")), db: Session = Depends(get_db)) -> dict[str, Any]:
+                      p: Principal = Depends(require_platform("platform:administer")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     from app.core.errors import NotFound
     from app.models import Tenant
 
@@ -173,6 +173,6 @@ def pilot_tenant_save(tenant_id: uuid.UUID, provider: str, body: TenantProviderI
 
 @router.post("/platform/tenants/{tenant_id}/sso/{provider}/test")
 def pilot_tenant_test(tenant_id: uuid.UUID, provider: str, _: Principal = Depends(require_platform("platform:administer")),
-                      db: Session = Depends(get_db)) -> dict[str, Any]:
+                      db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     set_session_tenant(db, None, bypass_rls=True)
     return sso_service.test(db, provider, sso_service.get_tenant(db, tenant_id, provider))

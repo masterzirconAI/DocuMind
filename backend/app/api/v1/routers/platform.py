@@ -25,7 +25,7 @@ def _platform_db(db: Session) -> Session:
 
 
 @router.get("/plans", response_model=list[PlanOut])
-def list_plans(_: Principal = Depends(require_platform("platform:read")), db: Session = Depends(get_db)) -> list:
+def list_plans(_: Principal = Depends(require_platform("platform:read")), db: Session = Depends(get_db, scope="function")) -> list:
     from app.models import SubscriptionPlan
 
     _platform_db(db)
@@ -34,7 +34,7 @@ def list_plans(_: Principal = Depends(require_platform("platform:read")), db: Se
 
 @router.get("/tenants", response_model=list[TenantOut])
 def list_tenants(
-    _: Principal = Depends(require_platform("platform:read")), db: Session = Depends(get_db),
+    _: Principal = Depends(require_platform("platform:read")), db: Session = Depends(get_db, scope="function"),
     status: TenantStatus | None = None, q: str | None = Query(default=None, max_length=100),
 ) -> list:
     _platform_db(db)
@@ -48,7 +48,7 @@ def list_tenants(
 
 @router.post("/tenants", response_model=TenantDetail, status_code=201)
 def create_tenant(body: TenantCreate, principal: Principal = Depends(require_platform("platform:administer")),
-                  db: Session = Depends(get_db)) -> TenantDetail:
+                  db: Session = Depends(get_db, scope="function")) -> TenantDetail:
     _platform_db(db)
     result = tenant_service.provision_tenant(
         db, name=body.name, slug=body.slug, plan_code=body.plan_code, admin_email=body.admin_email,
@@ -63,7 +63,7 @@ def create_tenant(body: TenantCreate, principal: Principal = Depends(require_pla
 
 @router.get("/tenants/{tenant_id}", response_model=TenantDetail)
 def get_tenant(tenant_id: uuid.UUID, _: Principal = Depends(require_platform("platform:read")),
-               db: Session = Depends(get_db)) -> TenantDetail:
+               db: Session = Depends(get_db, scope="function")) -> TenantDetail:
     _platform_db(db)
     tenant = db.get(Tenant, tenant_id)
     if tenant is None:
@@ -74,7 +74,7 @@ def get_tenant(tenant_id: uuid.UUID, _: Principal = Depends(require_platform("pl
 @router.post("/tenants/{tenant_id}/status", response_model=TenantDetail)
 def change_status(tenant_id: uuid.UUID, body: TenantStatusChange,
                   principal: Principal = Depends(require_platform("platform:administer")),
-                  db: Session = Depends(get_db)) -> TenantDetail:
+                  db: Session = Depends(get_db, scope="function")) -> TenantDetail:
     _platform_db(db)
     tenant = tenant_service.set_status(db, tenant_id, body.status)
     principal.audit(db, f"platform.tenant_{body.status.value}", tenant_id=None, resource_type="tenant",
@@ -90,7 +90,7 @@ class TrialChange(BaseModel):
 @router.post("/tenants/{tenant_id}/trial", response_model=TenantDetail)
 def change_trial(tenant_id: uuid.UUID, body: TrialChange,
                  principal: Principal = Depends(require_platform("platform:administer")),
-                 db: Session = Depends(get_db)) -> TenantDetail:
+                 db: Session = Depends(get_db, scope="function")) -> TenantDetail:
     """Extend a free demo or convert it into a regular customer on a paid plan."""
     from app.services import demo_service
 
@@ -103,7 +103,7 @@ def change_trial(tenant_id: uuid.UUID, body: TrialChange,
 
 
 @router.get("/metrics")
-def platform_metrics(_: Principal = Depends(require_platform("platform:read")), db: Session = Depends(get_db)) -> dict:
+def platform_metrics(_: Principal = Depends(require_platform("platform:read")), db: Session = Depends(get_db, scope="function")) -> dict:
     _platform_db(db)
     by_status = dict(db.execute(select(Tenant.status, func.count()).group_by(Tenant.status)).all())
     return {
@@ -116,7 +116,7 @@ def platform_metrics(_: Principal = Depends(require_platform("platform:read")), 
 
 @router.get("/audit/verify")
 def verify_audit_chain(tenant_id: uuid.UUID | None = None,
-                       _: Principal = Depends(require_platform("platform:read")), db: Session = Depends(get_db)) -> dict:
+                       _: Principal = Depends(require_platform("platform:read")), db: Session = Depends(get_db, scope="function")) -> dict:
     _platform_db(db)
     return audit_service.verify_chain(db, tenant_id)
 

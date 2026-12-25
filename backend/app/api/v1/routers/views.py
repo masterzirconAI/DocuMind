@@ -39,7 +39,7 @@ def _set_audience(db: Session, p: Principal, view: DocumentView, audience: list 
 
 
 @router.get("", response_model=ViewsResponse)
-def list_views(p: Principal = Depends(require("document:read")), db: Session = Depends(get_db)) -> ViewsResponse:
+def list_views(p: Principal = Depends(require("document:read")), db: Session = Depends(get_db, scope="function")) -> ViewsResponse:
     views = view_service.visible_views(db, p.tenant_id, p.user.id)
     default_id, source = view_service.resolve_default(db, p.tenant_id, p.user.id, views)
     return ViewsResponse(views=[_out(v, p) for v in views], default_view_id=default_id, default_source=source)
@@ -47,7 +47,7 @@ def list_views(p: Principal = Depends(require("document:read")), db: Session = D
 
 @router.post("", response_model=DocumentViewOut, status_code=201)
 def create_view(body: DocumentViewIn, p: Principal = Depends(require("document:read")),
-                db: Session = Depends(get_db)) -> DocumentViewOut:
+                db: Session = Depends(get_db, scope="function")) -> DocumentViewOut:
     view = view_service.create_view(db, p.tenant_id, p.user.id, p.can(ADMIN),
                                     **body.model_dump(exclude={"filters", "audience"}), filters=body.filters)
     _set_audience(db, p, view, body.audience)
@@ -58,7 +58,7 @@ def create_view(body: DocumentViewIn, p: Principal = Depends(require("document:r
 
 @router.put("/{view_id}", response_model=DocumentViewOut)
 def update_view(view_id: uuid.UUID, body: DocumentViewIn, p: Principal = Depends(require("document:read")),
-                db: Session = Depends(get_db)) -> DocumentViewOut:
+                db: Session = Depends(get_db, scope="function")) -> DocumentViewOut:
     view = view_service.update_view(db, p.tenant_id, p.user.id, p.can(ADMIN), view_id,
                                     **body.model_dump(exclude={"filters", "audience"}), filters=body.filters)
     _set_audience(db, p, view, body.audience)
@@ -69,7 +69,7 @@ def update_view(view_id: uuid.UUID, body: DocumentViewIn, p: Principal = Depends
 
 @router.delete("/{view_id}", response_model=Message)
 def delete_view(view_id: uuid.UUID, p: Principal = Depends(require("document:read")),
-                db: Session = Depends(get_db)) -> Message:
+                db: Session = Depends(get_db, scope="function")) -> Message:
     view_service.delete_view(db, p.tenant_id, p.user.id, p.can(ADMIN), view_id)
     p.audit(db, "document_view.deleted", resource_type="document_view", resource_id=view_id)
     return Message(message="View deleted")
@@ -77,12 +77,12 @@ def delete_view(view_id: uuid.UUID, p: Principal = Depends(require("document:rea
 
 @router.put("/me/default", response_model=Message)
 def set_my_default(body: DefaultViewIn, p: Principal = Depends(require("document:read")),
-                   db: Session = Depends(get_db)) -> Message:
+                   db: Session = Depends(get_db, scope="function")) -> Message:
     view_service.set_user_default(db, p.tenant_id, p.user.id, body.view_id)
     return Message(message="Default view saved")
 
 
 @router.delete("/me/default", response_model=Message)
-def reset_my_default(p: Principal = Depends(require("document:read")), db: Session = Depends(get_db)) -> Message:
+def reset_my_default(p: Principal = Depends(require("document:read")), db: Session = Depends(get_db, scope="function")) -> Message:
     view_service.set_user_default(db, p.tenant_id, p.user.id, None, reset=True)
     return Message(message="Back to the organisation default")

@@ -14,6 +14,7 @@ import { formatBytes, formatDate, timeAgo } from "@/utils/format";
 import { Badge, Button, Input, Select, Switch, Tabs } from "@/components/ui/primitives";
 import { Dialog } from "@/components/ui/overlay";
 import { ModuleIcon } from "@/components/ui/moduleIcons";
+import { confirm } from "@/components/ui/confirm";
 
 type Catalogue = { modules: Record<string, { label: string; group?: string; parent?: string }>; metrics: Record<string, string> };
 type LicenceView = { plan: { code: string; name: string } | null; metrics: { metric: string; label: string; included: number; limit: number; extra: number; used: number | null }[];
@@ -75,7 +76,7 @@ export function TenantManager({ tenant, canAdmin, onClose }: { tenant: { id: str
   const [grant, setGrant] = useState({ metric: "users", quantity: 5, reason: "", expires_at: "" });
   const keys = [["pilot-lic", tenant.id], ["pilot-mods", tenant.id], ["pilot-users", tenant.id], ["pilot-conns", tenant.id], ["platform-tenant"]];
 
-  const setPlan = (plan_code: string) => window.confirm("Changer de pack réinitialise les modules sur ceux du pack. Continuer ?") &&
+  const setPlan = async (plan_code: string) => (await confirm("Changer de pack réinitialise les modules sur ceux du pack. Continuer ?")) &&
     act(() => api(`/platform/tenants/${tenant.id}/plan`, { method: "PUT", body: { plan_code, reset_modules: true } }), { ok: "Pack mis à jour", qc, keys });
   const addGrant = () => act(() => api(`/platform/tenants/${tenant.id}/licenses`, { method: "POST", body: {
     metric: grant.metric, quantity: grant.quantity, reason: grant.reason || null, expires_at: grant.expires_at ? `${grant.expires_at}T23:59:59Z` : null } }),
@@ -111,7 +112,7 @@ export function TenantManager({ tenant, canAdmin, onClose }: { tenant: { id: str
                   <Select value={convertTo} onChange={(e) => setConvertTo(e.target.value)} aria-label="Pack de conversion" className="h-8 w-36">
                     {plans.filter((p) => p.code !== "demo").map((p) => <option key={p.id} value={p.code}>{p.name}</option>)}
                   </Select>
-                  <Button size="sm" onClick={() => window.confirm(`Convertir « ${tenant.name} » en client sur ce pack ? La date de fin de démo sera supprimée.`) &&
+                  <Button size="sm" onClick={async () => (await confirm(`Convertir « ${tenant.name} » en client sur ce pack ? La date de fin de démo sera supprimée.`)) &&
                     act(() => api<{ trial_ends_at: string | null }>(`/platform/tenants/${tenant.id}/trial`, { method: "POST", body: { convert_plan: convertTo } }), { qc, keys, ok: "Démo convertie en client" })
                       .then((r) => r && setTrialEnd(r.trial_ends_at))}>Convertir en client</Button>
                 </div>
@@ -239,7 +240,7 @@ export function TenantManager({ tenant, canAdmin, onClose }: { tenant: { id: str
             </div>
             {canAdmin && <div className="-ml-2 flex flex-wrap gap-0.5">
               {u.is_tenant_admin
-                ? <Button size="sm" variant="ghost" onClick={() => window.confirm(`Retirer le rôle administrateur à ${u.full_name} ?`) && act(() => api(`/platform/tenants/${tenant.id}/admins/${u.id}`, { method: "DELETE" }), { ok: "Rôle administrateur retiré", qc, keys: [["pilot-users", tenant.id]] })}><ShieldOff /> Retirer admin</Button>
+                ? <Button size="sm" variant="ghost" onClick={async () => (await confirm(`Retirer le rôle administrateur à ${u.full_name} ?`)) && act(() => api(`/platform/tenants/${tenant.id}/admins/${u.id}`, { method: "DELETE" }), { ok: "Rôle administrateur retiré", qc, keys: [["pilot-users", tenant.id]] })}><ShieldOff /> Retirer admin</Button>
                 : <Button size="sm" variant="ghost" onClick={() => act(() => api(`/platform/tenants/${tenant.id}/admins`, { method: "POST", body: { email: u.email, full_name: u.full_name } }), { ok: "Promu administrateur", qc, keys: [["pilot-users", tenant.id]] })}><ShieldCheck /> Rendre admin</Button>}
               {u.status === "disabled"
                 ? <Button size="sm" variant="ghost" onClick={() => act(() => api(`/platform/tenants/${tenant.id}/users/${u.id}/access`, { method: "PUT", body: { status: "active" } }), { ok: "Accès réactivé", qc, keys })}><Play /> Réactiver</Button>
@@ -260,7 +261,7 @@ export function TenantManager({ tenant, canAdmin, onClose }: { tenant: { id: str
             <Badge tone={c.last_status === "error" ? "red" : "green"}>{c.last_status ?? "—"}</Badge>
             {canAdmin && <>
               <Button size="sm" variant="ghost" onClick={() => act(() => api(`/platform/tenants/${tenant.id}/connectors/${c.id}/run`, { method: "POST" }), { ok: "Exécuté", qc, keys })}><Play /></Button>
-              <Button size="sm" variant="ghost" onClick={() => window.confirm("Supprimer ?") && act(() => api(`/platform/tenants/${tenant.id}/connectors/${c.id}`, { method: "DELETE" }), { qc, keys })}><Trash2 /></Button></>}
+              <Button size="sm" variant="ghost" onClick={async () => (await confirm("Supprimer ?")) && act(() => api(`/platform/tenants/${tenant.id}/connectors/${c.id}`, { method: "DELETE" }), { qc, keys })}><Trash2 /></Button></>}
           </li>))}
           {conns.data?.length === 0 && <li className="p-4 text-muted-foreground">Aucun connecteur. Configurez-en depuis « Licences & facturation › Connecteurs ».</li>}</ul>)}
     </Dialog>

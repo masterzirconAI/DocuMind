@@ -34,7 +34,7 @@ class DecisionIn(BaseModel):
 
 
 @router.post("/documents/{document_id}/legal-hold")
-def hold(document_id: uuid.UUID, body: HoldIn, p: Principal = Depends(ADMIN), db: Session = Depends(get_db)) -> dict[str, Any]:
+def hold(document_id: uuid.UUID, body: HoldIn, p: Principal = Depends(ADMIN), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     doc = get_owned(db, Document, p.tenant_id, document_id, include_deleted=True, label="Document")
     retention_service.set_hold(db, doc, reason=body.reason, user_id=p.user.id)
     p.audit(db, "document.legal_hold_set", resource_type="document", resource_id=doc.id, details={"reason": doc.legal_hold_reason})
@@ -43,7 +43,7 @@ def hold(document_id: uuid.UUID, body: HoldIn, p: Principal = Depends(ADMIN), db
 
 
 @router.delete("/documents/{document_id}/legal-hold")
-def lift(document_id: uuid.UUID, p: Principal = Depends(ADMIN), db: Session = Depends(get_db)) -> dict[str, Any]:
+def lift(document_id: uuid.UUID, p: Principal = Depends(ADMIN), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     doc = get_owned(db, Document, p.tenant_id, document_id, include_deleted=True, label="Document")
     retention_service.lift_hold(db, doc)
     p.audit(db, "document.legal_hold_lifted", resource_type="document", resource_id=doc.id)
@@ -52,7 +52,7 @@ def lift(document_id: uuid.UUID, p: Principal = Depends(ADMIN), db: Session = De
 
 
 @router.get("/retention/queue")
-def disposition_queue(p: Principal = Depends(ADMIN), db: Session = Depends(get_db)) -> dict[str, Any]:
+def disposition_queue(p: Principal = Depends(ADMIN), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     docs = retention_service.queue(db, p.tenant_id)
     return {"actions": retention_service.ACTIONS, "items": [
         {"id": str(d.id), "title": d.title, "document_type": d.document_type.name if d.document_type else None,
@@ -61,7 +61,7 @@ def disposition_queue(p: Principal = Depends(ADMIN), db: Session = Depends(get_d
 
 
 @router.post("/retention/decide")
-def decide(body: DecisionIn, p: Principal = Depends(ADMIN), db: Session = Depends(get_db)) -> dict[str, Any]:
+def decide(body: DecisionIn, p: Principal = Depends(ADMIN), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     done, skipped, files = 0, [], []
     for doc_id in dict.fromkeys(body.document_ids):
         doc = get_owned(db, Document, p.tenant_id, doc_id, label="Document")

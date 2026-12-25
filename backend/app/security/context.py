@@ -172,7 +172,7 @@ def _resolve_service(request: Request, db: Session, tenant_id: uuid.UUID, user_i
 def get_principal(
     request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ) -> Principal:
     api_key = request.headers.get("x-api-key")
     if api_key or (credentials is not None and credentials.credentials.startswith(API_KEY_PREFIX)):

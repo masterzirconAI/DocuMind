@@ -70,7 +70,7 @@ def _support_users(db: Session) -> list[uuid.UUID]:
 
 # ------------------------------------------------------------------ tenant side
 @router.post("/support/tickets", status_code=201, dependencies=[Depends(require_module("support"))])
-def create_ticket(body: TicketIn, p: Principal = Depends(require()), db: Session = Depends(get_db)) -> dict[str, Any]:
+def create_ticket(body: TicketIn, p: Principal = Depends(require()), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     number = (db.scalar(select(func.max(SupportTicket.number)).where(SupportTicket.tenant_id == p.tenant_id)) or 0) + 1
     t = SupportTicket(tenant_id=p.tenant_id, number=number, created_by=p.user.id, module=body.module, title=body.title,
                       description=body.description, context=[c[:1000] for c in body.context], priority=body.priority)
@@ -89,7 +89,7 @@ def _visible(p: Principal, t: SupportTicket) -> None:
 
 
 @router.get("/support/tickets")
-def my_tickets(p: Principal = Depends(require()), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+def my_tickets(p: Principal = Depends(require()), db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     stmt = select(SupportTicket).where(SupportTicket.tenant_id == p.tenant_id)
     if "tenant_settings:administer" not in p.permissions:
         stmt = stmt.where(SupportTicket.created_by == p.user.id)
@@ -97,14 +97,14 @@ def my_tickets(p: Principal = Depends(require()), db: Session = Depends(get_db))
 
 
 @router.get("/support/tickets/{ticket_id}")
-def get_ticket(ticket_id: uuid.UUID, p: Principal = Depends(require()), db: Session = Depends(get_db)) -> dict[str, Any]:
+def get_ticket(ticket_id: uuid.UUID, p: Principal = Depends(require()), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     t = get_owned(db, SupportTicket, p.tenant_id, ticket_id, label="Ticket")
     _visible(p, t)
     return _out(db, t, messages=True)
 
 
 @router.post("/support/tickets/{ticket_id}/messages")
-def reply(ticket_id: uuid.UUID, body: MessageIn, p: Principal = Depends(require()), db: Session = Depends(get_db)) -> dict[str, Any]:
+def reply(ticket_id: uuid.UUID, body: MessageIn, p: Principal = Depends(require()), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     t = get_owned(db, SupportTicket, p.tenant_id, ticket_id, label="Ticket")
     _visible(p, t)
     db.add(SupportMessage(tenant_id=t.tenant_id, ticket_id=t.id, author_id=p.user.id, from_support=False, body=body.body))
@@ -117,7 +117,7 @@ def reply(ticket_id: uuid.UUID, body: MessageIn, p: Principal = Depends(require(
 
 
 @router.post("/support/tickets/{ticket_id}/close")
-def close(ticket_id: uuid.UUID, p: Principal = Depends(require()), db: Session = Depends(get_db)) -> dict[str, Any]:
+def close(ticket_id: uuid.UUID, p: Principal = Depends(require()), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     t = get_owned(db, SupportTicket, p.tenant_id, ticket_id, label="Ticket")
     _visible(p, t)
     t.status, t.closed_at = "closed", datetime.now(UTC)
@@ -136,7 +136,7 @@ def _platform(db: Session) -> Session:
 
 @router.get("/platform/support/tickets")
 def support_queue(state: Literal["open", "closed", "all"] = "open", tenant_id: uuid.UUID | None = None,
-                  _: Principal = Depends(SUPPORT), db: Session = Depends(get_db)) -> dict[str, Any]:
+                  _: Principal = Depends(SUPPORT), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     _platform(db)
     stmt = select(SupportTicket)
     if state == "open":
@@ -161,7 +161,7 @@ def _ticket(db: Session, ticket_id: uuid.UUID) -> SupportTicket:
 
 
 @router.get("/platform/support/tickets/{ticket_id}")
-def support_ticket(ticket_id: uuid.UUID, _: Principal = Depends(SUPPORT), db: Session = Depends(get_db)) -> dict[str, Any]:
+def support_ticket(ticket_id: uuid.UUID, _: Principal = Depends(SUPPORT), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     _platform(db)
     t = _ticket(db, ticket_id)
     tenant = db.get(Tenant, t.tenant_id)
@@ -170,7 +170,7 @@ def support_ticket(ticket_id: uuid.UUID, _: Principal = Depends(SUPPORT), db: Se
 
 @router.post("/platform/support/tickets/{ticket_id}/messages")
 def support_reply(ticket_id: uuid.UUID, body: MessageIn, p: Principal = Depends(SUPPORT),
-                  db: Session = Depends(get_db)) -> dict[str, Any]:
+                  db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     _platform(db)
     t = _ticket(db, ticket_id)
     db.add(SupportMessage(tenant_id=t.tenant_id, ticket_id=t.id, author_id=p.user.id, from_support=True, body=body.body))
@@ -187,7 +187,7 @@ def support_reply(ticket_id: uuid.UUID, body: MessageIn, p: Principal = Depends(
 
 @router.put("/platform/support/tickets/{ticket_id}")
 def support_update(ticket_id: uuid.UUID, body: TicketUpdate, p: Principal = Depends(SUPPORT),
-                   db: Session = Depends(get_db)) -> dict[str, Any]:
+                   db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     _platform(db)
     t = _ticket(db, ticket_id)
     if body.assigned_to and body.assigned_to not in _support_users(db):
@@ -210,7 +210,7 @@ def support_update(ticket_id: uuid.UUID, body: TicketUpdate, p: Principal = Depe
 
 @router.get("/platform/support/tenants/{tenant_id}/documents")
 def support_tenant_documents(tenant_id: uuid.UUID, q: str | None = Query(default=None, max_length=100),
-                             p: Principal = Depends(SUPPORT), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+                             p: Principal = Depends(SUPPORT), db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     """Read-only list of a tenant's documents for investigation — only if that tenant enabled support. Audited."""
     _platform(db)
     if db.get(Tenant, tenant_id) is None:

@@ -80,13 +80,13 @@ def _apply_provider(db: Session, p: AIProvider, body: ProviderIn, tenant_id: uui
 
 
 @router.get("/ai/providers", response_model=list[ProviderOut])
-def list_providers(p: Principal = Depends(require("prompt:read")), db: Session = Depends(get_db)) -> list:
+def list_providers(p: Principal = Depends(require("prompt:read")), db: Session = Depends(get_db, scope="function")) -> list:
     rows = db.scalars(select(AIProvider).where(AIProvider.tenant_id == p.tenant_id).order_by(AIProvider.name))
     return [_provider_out(x) for x in rows]
 
 
 @router.post("/ai/providers", response_model=ProviderOut, status_code=201, dependencies=[Depends(require_module("ai"))])
-def create_provider(body: ProviderIn, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db)) -> ProviderOut:
+def create_provider(body: ProviderIn, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db, scope="function")) -> ProviderOut:
     if db.scalar(select(AIProvider.id).where(AIProvider.tenant_id == p.tenant_id, AIProvider.name == body.name)):
         raise Conflict("A provider with this name already exists")
     prov = AIProvider(tenant_id=p.tenant_id, name=body.name, kind=body.kind, default_model=body.default_model)
@@ -102,7 +102,7 @@ def create_provider(body: ProviderIn, p: Principal = Depends(require(ADMIN)), db
 
 @router.put("/ai/providers/{provider_id}", response_model=ProviderOut)
 def update_provider(provider_id: uuid.UUID, body: ProviderIn, p: Principal = Depends(require(ADMIN)),
-                    db: Session = Depends(get_db)) -> ProviderOut:
+                    db: Session = Depends(get_db, scope="function")) -> ProviderOut:
     prov = get_owned(db, AIProvider, p.tenant_id, provider_id, label="Provider")
     _apply_provider(db, prov, body, p.tenant_id)
     db.flush()
@@ -112,7 +112,7 @@ def update_provider(provider_id: uuid.UUID, body: ProviderIn, p: Principal = Dep
 
 
 @router.delete("/ai/providers/{provider_id}", response_model=Message)
-def delete_provider(provider_id: uuid.UUID, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db)) -> Message:
+def delete_provider(provider_id: uuid.UUID, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db, scope="function")) -> Message:
     prov = get_owned(db, AIProvider, p.tenant_id, provider_id, label="Provider")
     db.delete(prov)
     p.audit(db, "ai.provider_deleted", resource_type="ai_provider", resource_id=provider_id)
@@ -120,7 +120,7 @@ def delete_provider(provider_id: uuid.UUID, p: Principal = Depends(require(ADMIN
 
 
 @router.post("/ai/providers/{provider_id}/test", response_model=ProviderOut)
-def test_provider(provider_id: uuid.UUID, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db)) -> ProviderOut:
+def test_provider(provider_id: uuid.UUID, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db, scope="function")) -> ProviderOut:
     """Real round-trip to the provider with a tiny prompt (counted in the consumption ledger)."""
     prov = get_owned(db, AIProvider, p.tenant_id, provider_id, label="Provider")
     ai_service.check_quota(db, p.tenant_id)
@@ -156,7 +156,7 @@ def _prompt_out(db: Session, prompt: AIPrompt, tenant_id: uuid.UUID) -> PromptOu
 
 
 @router.get("/ai/prompts", response_model=list[PromptOut])
-def list_prompts(p: Principal = Depends(require("prompt:read")), db: Session = Depends(get_db)) -> list[PromptOut]:
+def list_prompts(p: Principal = Depends(require("prompt:read")), db: Session = Depends(get_db, scope="function")) -> list[PromptOut]:
     rows = db.scalars(select(AIPrompt).where((AIPrompt.tenant_id.is_(None)) | (AIPrompt.tenant_id == p.tenant_id))
                       .order_by(AIPrompt.code, AIPrompt.tenant_id.nulls_first()))
     return [_prompt_out(db, x, p.tenant_id) for x in rows]
@@ -164,7 +164,7 @@ def list_prompts(p: Principal = Depends(require("prompt:read")), db: Session = D
 
 @router.post("/ai/prompts/{code}/versions", response_model=PromptOut, status_code=201)
 def create_version(code: str, body: PromptVersionIn, p: Principal = Depends(require("prompt:create")),
-                   db: Session = Depends(get_db)) -> PromptOut:
+                   db: Session = Depends(get_db, scope="function")) -> PromptOut:
     variables = ai_service.validate_prompt_template(body.system_prompt, body.user_template)
     prompt = db.scalar(select(AIPrompt).where(AIPrompt.tenant_id == p.tenant_id, AIPrompt.code == code))
     if prompt is None:
@@ -189,7 +189,7 @@ def create_version(code: str, body: PromptVersionIn, p: Principal = Depends(requ
 
 @router.post("/ai/prompts/versions/{version_id}/publish", response_model=PromptOut)
 def publish_version(version_id: uuid.UUID, force: bool = False, p: Principal = Depends(require("prompt:administer")),
-                    db: Session = Depends(get_db)) -> PromptOut:
+                    db: Session = Depends(get_db, scope="function")) -> PromptOut:
     version = db.scalar(select(AIPromptVersion).where(AIPromptVersion.id == version_id,
                                                       AIPromptVersion.tenant_id == p.tenant_id))
     if version is None:
@@ -213,7 +213,7 @@ def publish_version(version_id: uuid.UUID, force: bool = False, p: Principal = D
 
 @router.post("/ai/prompts/{prompt_id}/reset", response_model=PromptOut)
 def reset_to_platform(prompt_id: uuid.UUID, p: Principal = Depends(require("prompt:administer")),
-                      db: Session = Depends(get_db)) -> PromptOut:
+                      db: Session = Depends(get_db, scope="function")) -> PromptOut:
     prompt = db.scalar(select(AIPrompt).where(AIPrompt.id == prompt_id, AIPrompt.tenant_id == p.tenant_id))
     if prompt is None:
         raise NotFound("Prompt not found")
@@ -228,7 +228,7 @@ def reset_to_platform(prompt_id: uuid.UUID, p: Principal = Depends(require("prom
 
 @router.post("/ai/prompts/test", response_model=PromptTestOut)
 def test_prompt(body: PromptTestIn, p: Principal = Depends(require("prompt:update", "document:read")),
-                db: Session = Depends(get_db)) -> PromptTestOut:
+                db: Session = Depends(get_db, scope="function")) -> PromptTestOut:
     from app.ai.document_ai import all_variables
 
     version = db.scalar(select(AIPromptVersion).where(
@@ -267,7 +267,7 @@ def test_prompt(body: PromptTestIn, p: Principal = Depends(require("prompt:updat
 
 @router.get("/ai/prompts/versions/{version_id}/tests", response_model=list[PromptTestOut])
 def version_tests(version_id: uuid.UUID, p: Principal = Depends(require("prompt:read")),
-                  db: Session = Depends(get_db)) -> list[PromptTestOut]:
+                  db: Session = Depends(get_db, scope="function")) -> list[PromptTestOut]:
     rows = db.scalars(select(AIPromptTest).where(AIPromptTest.prompt_version_id == version_id,
                                                  AIPromptTest.tenant_id == p.tenant_id)
                       .order_by(AIPromptTest.created_at.desc()).limit(20))
@@ -279,7 +279,7 @@ def version_tests(version_id: uuid.UUID, p: Principal = Depends(require("prompt:
 
 # ------------------------------------------------------------------- usage
 @router.get("/ai/usage")
-def usage(p: Principal = Depends(require("report:read")), db: Session = Depends(get_db),
+def usage(p: Principal = Depends(require("report:read")), db: Session = Depends(get_db, scope="function"),
           days: int = Query(30, ge=1, le=366)) -> dict:
     tid = p.tenant_id
     since = datetime.now(UTC) - timedelta(days=days - 1)
@@ -318,14 +318,14 @@ def usage(p: Principal = Depends(require("report:read")), db: Session = Depends(
 
 # ------------------------------------------------------------------ prices
 @router.get("/ai/prices", response_model=list[PriceOut])
-def list_prices(_: Principal = Depends(require("prompt:read")), db: Session = Depends(get_db)) -> list:
+def list_prices(_: Principal = Depends(require("prompt:read")), db: Session = Depends(get_db, scope="function")) -> list:
     return list(db.scalars(select(AIModelPrice).order_by(AIModelPrice.provider_kind, AIModelPrice.model,
                                                          AIModelPrice.effective_from.desc())))
 
 
 @router.post("/platform/ai/prices", response_model=PriceOut, status_code=201)
 def add_price(body: PriceIn, p: Principal = Depends(require_platform("platform:administer")),
-              db: Session = Depends(get_db)) -> AIModelPrice:
+              db: Session = Depends(get_db, scope="function")) -> AIModelPrice:
     set_session_tenant(db, None, bypass_rls=True)
     price = AIModelPrice(provider_kind=body.provider_kind.value, model=body.model, input_per_mtok=body.input_per_mtok,
                          output_per_mtok=body.output_per_mtok, effective_from=body.effective_from or datetime.now(UTC))
@@ -339,7 +339,7 @@ def add_price(body: PriceIn, p: Principal = Depends(require_platform("platform:a
 # --------------------------------------------------------- document actions
 @router.post("/documents/{document_id}/ai/analyze", response_model=Message)
 def analyze_document(document_id: uuid.UUID, p: Principal = Depends(require("metadata:update")),
-                     db: Session = Depends(get_db)) -> Message:
+                     db: Session = Depends(get_db, scope="function")) -> Message:
     doc = get_owned(db, Document, p.tenant_id, document_id, label="Document")
     if ai_service.active_provider(db, p.tenant_id) is None:
         raise ValidationFailed("No active AI provider configured", code="ai_not_configured")
@@ -352,7 +352,7 @@ def analyze_document(document_id: uuid.UUID, p: Principal = Depends(require("met
 
 @router.post("/documents/{document_id}/ai/summary")
 def summarize_document(document_id: uuid.UUID, p: Principal = Depends(require("document:read", "ai_assistant:read")),
-                       db: Session = Depends(get_db)) -> dict:
+                       db: Session = Depends(get_db, scope="function")) -> dict:
     from app.ai.document_ai import summarize
 
     doc = get_owned(db, Document, p.tenant_id, document_id, label="Document")

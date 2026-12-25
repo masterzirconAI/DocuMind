@@ -22,7 +22,7 @@ router = APIRouter(tags=["Insights"])
 
 
 @router.get("/dashboard")
-def dashboard(p: Principal = Depends(require("document:read")), db: Session = Depends(get_db)) -> dict:
+def dashboard(p: Principal = Depends(require("document:read")), db: Session = Depends(get_db, scope="function")) -> dict:
     tid = p.tenant_id
     live = and_(Document.tenant_id == tid, Document.deleted_at.is_(None))
     by_status = dict(db.execute(select(Document.status, func.count()).where(live).group_by(Document.status)).all())
@@ -63,7 +63,7 @@ def dashboard(p: Principal = Depends(require("document:read")), db: Session = De
 
 @router.get("/processing/jobs")
 def processing_jobs(
-    p: Principal = Depends(require("processing:read")), db: Session = Depends(get_db),
+    p: Principal = Depends(require("processing:read")), db: Session = Depends(get_db, scope="function"),
     status: StepStatus | None = None, step: str | None = None,
     page: int = Query(1, ge=1), page_size: int = Query(50, ge=1, le=200),
 ) -> dict:
@@ -105,7 +105,7 @@ def _audit_query(p: Principal, action: str | None, actor: uuid.UUID | None, reso
 
 @router.get("/audit", response_model=Page[dict])
 def audit_logs(
-    p: Principal = Depends(require("audit:read")), db: Session = Depends(get_db),
+    p: Principal = Depends(require("audit:read")), db: Session = Depends(get_db, scope="function"),
     action: str | None = None, actor: uuid.UUID | None = None, resource_id: str | None = None,
     date_from: datetime | None = None, date_to: datetime | None = None,
     page: int = Query(1, ge=1), page_size: int = Query(50, ge=1, le=500),
@@ -120,7 +120,7 @@ def audit_logs(
 
 
 @router.get("/audit/export.csv")
-def audit_export(p: Principal = Depends(require("audit:read")), db: Session = Depends(get_db),
+def audit_export(p: Principal = Depends(require("audit:read")), db: Session = Depends(get_db, scope="function"),
                  action: str | None = None, date_from: datetime | None = None,
                  date_to: datetime | None = None) -> StreamingResponse:
     rows = db.scalars(_audit_query(p, action, None, None, date_from, date_to).limit(100_000)).all()
@@ -136,12 +136,12 @@ def audit_export(p: Principal = Depends(require("audit:read")), db: Session = De
 
 
 @router.get("/audit/verify")
-def audit_verify(p: Principal = Depends(require("audit:read")), db: Session = Depends(get_db)) -> dict:
+def audit_verify(p: Principal = Depends(require("audit:read")), db: Session = Depends(get_db, scope="function")) -> dict:
     return audit_service.verify_chain(db, p.tenant_id)
 
 
 @router.get("/tenant/features")
-def tenant_features(p: Principal = Depends(require()), db: Session = Depends(get_db)) -> dict:
+def tenant_features(p: Principal = Depends(require()), db: Session = Depends(get_db, scope="function")) -> dict:
     """Modules enabled by the Pilot for the caller's organisation (the UI hides what is not included)."""
     from app.services.license_service import enabled_modules
 

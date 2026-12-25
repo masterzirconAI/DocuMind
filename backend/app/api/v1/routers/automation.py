@@ -41,7 +41,7 @@ def catalogue(p: Principal = Depends(require(ADMIN))) -> dict[str, Any]:
 
 
 @router.get("/rules")
-def list_rules(p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+def list_rules(p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     rows = db.scalars(select(EventRule).where(
         EventRule.tenant_id == p.tenant_id,
         EventRule.service_id.is_(None) if p.service_id is None else
@@ -51,7 +51,7 @@ def list_rules(p: Principal = Depends(require(ADMIN)), db: Session = Depends(get
 
 
 @router.post("/rules", status_code=201)
-def create_rule(body: RuleIn, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db)) -> dict[str, Any]:
+def create_rule(body: RuleIn, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     cond, actions = event_rules.validate(db, p.tenant_id, body.event, body.conditions, body.actions)
     r = EventRule(tenant_id=p.tenant_id, service_id=p.service_id, name=body.name.strip(), event=body.event, conditions=cond, actions=actions,
                   position=body.position, is_active=body.is_active, created_by=p.user.id)
@@ -63,7 +63,7 @@ def create_rule(body: RuleIn, p: Principal = Depends(require(ADMIN)), db: Sessio
 
 
 @router.put("/rules/{rule_id}")
-def update_rule(rule_id: uuid.UUID, body: RuleIn, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db)) -> dict[str, Any]:
+def update_rule(rule_id: uuid.UUID, body: RuleIn, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     r = get_owned(db, EventRule, p.tenant_id, rule_id, label="Rule")
     r.conditions, r.actions = event_rules.validate(db, p.tenant_id, body.event, body.conditions, body.actions)
     r.name, r.event, r.position, r.is_active = body.name.strip(), body.event, body.position, body.is_active
@@ -73,7 +73,7 @@ def update_rule(rule_id: uuid.UUID, body: RuleIn, p: Principal = Depends(require
 
 
 @router.delete("/rules/{rule_id}", response_model=Message)
-def delete_rule(rule_id: uuid.UUID, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db)) -> Message:
+def delete_rule(rule_id: uuid.UUID, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db, scope="function")) -> Message:
     db.delete(get_owned(db, EventRule, p.tenant_id, rule_id, label="Rule"))
     p.audit(db, "automation.rule_deleted", resource_type="event_rule", resource_id=rule_id)
     db.commit()
@@ -81,7 +81,7 @@ def delete_rule(rule_id: uuid.UUID, p: Principal = Depends(require(ADMIN)), db: 
 
 
 @router.get("/rules/{rule_id}/runs")
-def runs(rule_id: uuid.UUID, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+def runs(rule_id: uuid.UUID, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     r = get_owned(db, EventRule, p.tenant_id, rule_id, label="Rule")
     rows = db.scalars(select(EventRuleRun).where(EventRuleRun.rule_id == r.id).order_by(EventRuleRun.created_at.desc()).limit(100))
     return [{"document_id": str(x.document_id) if x.document_id else None, "event": x.event, "status": x.status,

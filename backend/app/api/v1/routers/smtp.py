@@ -34,14 +34,14 @@ class TestIn(BaseModel):
 
 
 @router.get("")
-def get_smtp(_: Principal = Depends(require_platform("platform:read")), db: Session = Depends(get_db)) -> dict[str, Any]:
+def get_smtp(_: Principal = Depends(require_platform("platform:read")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     set_session_tenant(db, None, bypass_rls=True)
     return smtp_service.view(db)
 
 
 @router.put("")
 def put_smtp(body: SmtpIn, p: Principal = Depends(require_platform("platform:administer")),
-             db: Session = Depends(get_db)) -> dict[str, Any]:
+             db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     set_session_tenant(db, None, bypass_rls=True)
     out = smtp_service.save(db, data=body.model_dump(), actor_id=p.user.id)
     p.audit(db, "platform.smtp_configured", tenant_id=None, resource_type="system_setting",
@@ -52,7 +52,7 @@ def put_smtp(body: SmtpIn, p: Principal = Depends(require_platform("platform:adm
 
 @router.post("/test")
 def test_smtp(body: TestIn, p: Principal = Depends(require_platform("platform:administer")),
-              db: Session = Depends(get_db)) -> dict[str, Any]:
+              db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     hit(f"smtp_test:{p.user.id}", 10)
     set_session_tenant(db, None, bypass_rls=True)
     result = smtp_service.send_test(db, str(body.to))

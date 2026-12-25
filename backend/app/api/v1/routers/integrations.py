@@ -40,13 +40,13 @@ def _key_out(k: ApiKey, raw: str | None = None) -> dict[str, Any]:
 
 
 @router.get("/api-keys")
-def list_keys(p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+def list_keys(p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     rows = db.scalars(select(ApiKey).where(ApiKey.tenant_id == p.tenant_id).order_by(ApiKey.created_at.desc()))
     return [_key_out(k) for k in rows]
 
 
 @router.post("/api-keys", status_code=201, dependencies=[Depends(require_module("api"))])
-def create_key(body: ApiKeyIn, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db)) -> dict[str, Any]:
+def create_key(body: ApiKeyIn, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     if p.api_key_id is not None:
         raise ValidationFailed("An API key cannot create other API keys", code="api_key_forbidden")
     extra = set(body.scopes) - p.permissions
@@ -66,7 +66,7 @@ def create_key(body: ApiKeyIn, p: Principal = Depends(require(ADMIN)), db: Sessi
 
 
 @router.post("/api-keys/{key_id}/revoke")
-def revoke_key(key_id: uuid.UUID, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db)) -> dict[str, Any]:
+def revoke_key(key_id: uuid.UUID, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     key = get_owned(db, ApiKey, p.tenant_id, key_id, label="API key")
     if key.revoked_at is None:
         key.revoked_at = datetime.now(UTC)
@@ -96,14 +96,14 @@ def webhook_events(p: Principal = Depends(require(ADMIN))) -> dict[str, str]:
 
 
 @router.get("/webhooks")
-def list_webhooks(p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+def list_webhooks(p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     rows = db.scalars(select(WebhookEndpoint).where(WebhookEndpoint.tenant_id == p.tenant_id)
                       .order_by(WebhookEndpoint.created_at))
     return [webhook_service.endpoint_out(e) for e in rows]
 
 
 @router.post("/webhooks", status_code=201, dependencies=[Depends(require_module("webhooks"))])
-def create_webhook(body: WebhookIn, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db)) -> dict[str, Any]:
+def create_webhook(body: WebhookIn, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     secret = webhook_service.new_secret()
     ep = WebhookEndpoint(tenant_id=p.tenant_id, url=webhook_service.validate_url(body.url), description=body.description,
                          events=_check_events(body.events), is_active=body.is_active, created_by=p.user.id,
@@ -117,7 +117,7 @@ def create_webhook(body: WebhookIn, p: Principal = Depends(require(ADMIN)), db: 
 
 @router.put("/webhooks/{webhook_id}")
 def update_webhook(webhook_id: uuid.UUID, body: WebhookIn, p: Principal = Depends(require(ADMIN)),
-                   db: Session = Depends(get_db)) -> dict[str, Any]:
+                   db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     ep = get_owned(db, WebhookEndpoint, p.tenant_id, webhook_id, label="Webhook")
     ep.url, ep.description = webhook_service.validate_url(body.url), body.description
     ep.events, ep.is_active = _check_events(body.events), body.is_active
@@ -127,7 +127,7 @@ def update_webhook(webhook_id: uuid.UUID, body: WebhookIn, p: Principal = Depend
 
 
 @router.delete("/webhooks/{webhook_id}", response_model=Message)
-def delete_webhook(webhook_id: uuid.UUID, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db)) -> Message:
+def delete_webhook(webhook_id: uuid.UUID, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db, scope="function")) -> Message:
     ep = get_owned(db, WebhookEndpoint, p.tenant_id, webhook_id, label="Webhook")
     db.delete(ep)
     p.audit(db, "webhook.deleted", resource_type="webhook", resource_id=webhook_id)
@@ -136,7 +136,7 @@ def delete_webhook(webhook_id: uuid.UUID, p: Principal = Depends(require(ADMIN))
 
 
 @router.post("/webhooks/{webhook_id}/test")
-def test_webhook(webhook_id: uuid.UUID, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db)) -> dict[str, Any]:
+def test_webhook(webhook_id: uuid.UUID, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     ep = get_owned(db, WebhookEndpoint, p.tenant_id, webhook_id, label="Webhook")
     d = WebhookDelivery(tenant_id=p.tenant_id, endpoint_id=ep.id, event="ping", status="pending", attempts=0,
                         payload={"event": "ping", "created_at": datetime.now(UTC).isoformat(),
@@ -150,7 +150,7 @@ def test_webhook(webhook_id: uuid.UUID, p: Principal = Depends(require(ADMIN)), 
 
 
 @router.get("/webhooks/{webhook_id}/deliveries")
-def deliveries(webhook_id: uuid.UUID, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db),
+def deliveries(webhook_id: uuid.UUID, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db, scope="function"),
                limit: int = Query(50, ge=1, le=200)) -> list[dict[str, Any]]:
     ep = get_owned(db, WebhookEndpoint, p.tenant_id, webhook_id, label="Webhook")
     rows = db.scalars(select(WebhookDelivery).where(WebhookDelivery.endpoint_id == ep.id)
@@ -161,7 +161,7 @@ def deliveries(webhook_id: uuid.UUID, p: Principal = Depends(require(ADMIN)), db
 
 
 @router.post("/webhooks/deliveries/{delivery_id}/redeliver")
-def redeliver(delivery_id: uuid.UUID, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db)) -> dict[str, Any]:
+def redeliver(delivery_id: uuid.UUID, p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     d = get_owned(db, WebhookDelivery, p.tenant_id, delivery_id, label="Delivery")
     d.status, d.next_attempt_at = "pending", None
     db.commit()
@@ -187,7 +187,7 @@ def connector_kinds(p: Principal = Depends(require("connector:read"))) -> dict[s
 
 
 @router.get("/connectors")
-def list_connectors(p: Principal = Depends(require("connector:read")), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+def list_connectors(p: Principal = Depends(require("connector:read")), db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     rows = db.scalars(select(Connector).where(Connector.tenant_id == p.tenant_id).order_by(Connector.name))
     return [connector_service.connector_out(c) for c in rows]
 
@@ -205,7 +205,7 @@ def _apply(db: Session, c: Connector, body: ConnectorIn, tenant_id: uuid.UUID) -
 
 @router.post("/connectors", status_code=201)
 def create_connector(body: ConnectorIn, p: Principal = Depends(require("connector:create")),
-                     db: Session = Depends(get_db)) -> dict[str, Any]:
+                     db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     check_module(db, p.tenant_id, f"connector.{body.kind}")
     c = Connector(tenant_id=p.tenant_id, created_by=p.user.id, name=body.name, kind=body.kind, config={})
     _apply(db, c, body, p.tenant_id)
@@ -218,7 +218,7 @@ def create_connector(body: ConnectorIn, p: Principal = Depends(require("connecto
 
 @router.put("/connectors/{connector_id}")
 def update_connector(connector_id: uuid.UUID, body: ConnectorIn, p: Principal = Depends(require("connector:update")),
-                     db: Session = Depends(get_db)) -> dict[str, Any]:
+                     db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     c = get_owned(db, Connector, p.tenant_id, connector_id, label="Connector")
     _apply(db, c, body, p.tenant_id)
     p.audit(db, "connector.updated", resource_type="connector", resource_id=c.id)
@@ -228,7 +228,7 @@ def update_connector(connector_id: uuid.UUID, body: ConnectorIn, p: Principal = 
 
 @router.delete("/connectors/{connector_id}", response_model=Message)
 def delete_connector(connector_id: uuid.UUID, p: Principal = Depends(require("connector:delete")),
-                     db: Session = Depends(get_db)) -> Message:
+                     db: Session = Depends(get_db, scope="function")) -> Message:
     c = get_owned(db, Connector, p.tenant_id, connector_id, label="Connector")
     db.delete(c)
     p.audit(db, "connector.deleted", resource_type="connector", resource_id=connector_id)
@@ -238,7 +238,7 @@ def delete_connector(connector_id: uuid.UUID, p: Principal = Depends(require("co
 
 @router.post("/connectors/{connector_id}/run")
 def run_connector(connector_id: uuid.UUID, p: Principal = Depends(require("connector:update")),
-                  db: Session = Depends(get_db)) -> dict[str, Any]:
+                  db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     c = get_owned(db, Connector, p.tenant_id, connector_id, label="Connector")
     check_module(db, p.tenant_id, f"connector.{c.kind}")
     p.audit(db, "connector.run_requested", resource_type="connector", resource_id=c.id)
@@ -248,7 +248,7 @@ def run_connector(connector_id: uuid.UUID, p: Principal = Depends(require("conne
 
 @router.get("/connectors/{connector_id}/items")
 def connector_items(connector_id: uuid.UUID, p: Principal = Depends(require("connector:read")),
-                    db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+                    db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     c = get_owned(db, Connector, p.tenant_id, connector_id, label="Connector")
     rows = db.scalars(select(ConnectorItem).where(ConnectorItem.connector_id == c.id)
                       .order_by(ConnectorItem.created_at.desc()).limit(200))

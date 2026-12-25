@@ -17,7 +17,7 @@ router = APIRouter(prefix="/public", tags=["Public"])
 
 
 @router.get("/offers")
-def offers(db: Session = Depends(get_db)) -> dict[str, Any]:
+def offers(db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     """Active plans (with their limits and modules) and the module price list set by the Pilot. Prices that have
     not been set are not shown: the page then says "on quotation" rather than inventing a figure."""
     set_session_tenant(db, None, bypass_rls=True)

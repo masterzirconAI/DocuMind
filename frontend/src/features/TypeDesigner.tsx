@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowDown, ArrowUp, Plus, Shapes, Trash2 } from "lucide-react";
+import { Archive, ArrowDown, ArrowUp, Calendar, CheckSquare, Hash, Link2, List, Plus, Search, Settings2, Shapes, Tag, Trash2, Type, WandSparkles, ListChecks, Euro, AlignLeft, Clock, FolderTree } from "lucide-react";
 import { toast } from "sonner";
 import { api, ApiError } from "@/api/client";
 import { useDocumentTypes, useObjectTypes } from "@/hooks/queries";
@@ -7,7 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCan } from "@/stores/session";
 import type { DataType, DocumentType, MetadataField } from "@/types/api";
 import { cn } from "@/utils/format";
-import { Badge, Button, Card, EmptyState, Field, Input, PageHeader, Select, Switch, Textarea } from "@/components/ui/primitives";
+import { Badge, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader, Select, Switch, Textarea } from "@/components/ui/primitives";
 
 const DATA_TYPES: { value: DataType; label: string }[] = [
   { value: "text", label: "Texte" },
@@ -22,6 +22,9 @@ const DATA_TYPES: { value: DataType; label: string }[] = [
   { value: "multi_select", label: "Choix multiple" },
   { value: "reference", label: "Référence" },
 ];
+
+const TYPE_ICON: Record<DataType, typeof Type> = { text: Type, long_text: AlignLeft, integer: Hash, decimal: Hash, currency: Euro, date: Calendar, datetime: Clock,
+  boolean: CheckSquare, dropdown: List, multi_select: ListChecks, reference: Link2, calculated: Hash };
 
 type Draft = Omit<DocumentType, "id" | "schema_version" | "document_count"> & { id?: string };
 
@@ -57,6 +60,7 @@ export function TypeDesigner({ kind }: { kind: Kind }) {
   const qc = useQueryClient();
   const can = useCan();
   const [selected, setSelected] = useState<string | "new" | null>(null);
+  const [typeFilter, setTypeFilter] = useState("");
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
   const editable = can(`${cfg.perm}:update`) || (selected === "new" && can(`${cfg.perm}:create`));
@@ -131,15 +135,16 @@ export function TypeDesigner({ kind }: { kind: Kind }) {
         actions={can(`${cfg.perm}:create`) && <Button onClick={() => setSelected("new")}><Plus /> Nouveau type</Button>} />
       <div className="grid gap-6 lg:grid-cols-[280px_1fr]">
         <Card className="h-fit p-2">
+          {types.length > 6 && <div className="p-1 pb-2"><Input icon={Search} placeholder="Rechercher un type" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} /></div>}
           {isLoading ? null : types.length === 0 && selected !== "new" ? (
             <EmptyState icon={Shapes} title="Aucun type" />
           ) : (
             <ul>
-              {types.map((t) => (
+              {types.filter((t) => !typeFilter || t.name.toLowerCase().includes(typeFilter.toLowerCase())).map((t) => (
                 <li key={t.id}>
                   <button onClick={() => setSelected(t.id)}
-                          className={cn("flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left text-sm", selected === t.id ? "bg-accent" : "hover:bg-muted")}>
-                    <span className="size-3 rounded-full" style={{ background: t.color ?? "#94a3b8" }} />
+                          className={cn("flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left text-sm transition", selected === t.id ? "bg-primary/10 ring-1 ring-primary/20" : "hover:bg-muted")}>
+                    <span className="flex size-8 shrink-0 items-center justify-center rounded-lg text-white shadow-sm" style={{ background: t.color ?? "#94a3b8" }}><Shapes className="size-4" /></span>
                     <span className="min-w-0 flex-1">
                       <span className={cn("block truncate font-medium", !t.is_active && "text-muted-foreground line-through")}>{t.name}</span>
                       <span className="text-xs text-muted-foreground">{t.fields.length} champs · {kind === "document" ? t.document_count : t.object_count ?? 0} {cfg.unit} · v{t.schema_version}</span>
@@ -153,32 +158,35 @@ export function TypeDesigner({ kind }: { kind: Kind }) {
 
         {draft && (
           <div className="space-y-6">
-            <Card className="p-5">
+            <Card>
+              <CardHeader icon={Settings2} title="Général" description={selected === "new" ? "Nouveau type" : `Schéma version ${types.find((t) => t.id === selected)?.schema_version ?? 1}`} />
+              <div className="px-5 pb-5">
               <div className="grid gap-4 md:grid-cols-[1fr_1fr_120px]">
-                <Field label="Nom"><Input value={draft.name} disabled={!editable} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></Field>
+                <Field label="Nom" required><Input value={draft.name} disabled={!editable} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></Field>
                 <Field label="Code technique" hint="Généré depuis le nom si vide">
                   <Input value={draft.code} disabled={!editable} placeholder={slugify(draft.name)} onChange={(e) => setDraft({ ...draft, code: e.target.value })} className="font-mono text-xs" />
                 </Field>
-                <Field label="Couleur"><Input type="color" value={draft.color ?? "#2563eb"} disabled={!editable} onChange={(e) => setDraft({ ...draft, color: e.target.value })} className="h-9 p-1" /></Field>
+                <Field label="Couleur"><Input type="color" value={draft.color ?? "#2563eb"} disabled={!editable} onChange={(e) => setDraft({ ...draft, color: e.target.value })} className="h-10 cursor-pointer p-1" /></Field>
               </div>
               <div className="mt-4 grid gap-4 md:grid-cols-2">
-                <Field label="Description"><Textarea rows={2} value={draft.description ?? ""} disabled={!editable} onChange={(e) => setDraft({ ...draft, description: e.target.value })} /></Field>
+                <Field label="Description" optional><Textarea rows={2} value={draft.description ?? ""} disabled={!editable} onChange={(e) => setDraft({ ...draft, description: e.target.value })} /></Field>
                 {kind === "document" && (
-                  <Field label="Indices de classification IA" hint="Utilisés par le classifieur (phase 3)">
+                  <Field label="Indices de classification IA" optional hint="Mots et formulations typiques, utilisés par la classification automatique.">
                     <Textarea rows={2} value={draft.classification_hints ?? ""} disabled={!editable} onChange={(e) => setDraft({ ...draft, classification_hints: e.target.value })} />
                   </Field>
                 )}
               </div>
-              <div className="mt-4 flex flex-wrap gap-6 text-sm">
-                {kind === "document" && <label className="flex items-center gap-2"><Switch checked={draft.requires_validation} disabled={!editable} onChange={(v) => setDraft({ ...draft, requires_validation: v })} /> Validation humaine requise</label>}
-                {kind === "document" && <label className="flex items-center gap-2"><Switch checked={draft.ocr_enabled ?? true} disabled={!editable} onChange={(v) => setDraft({ ...draft, ocr_enabled: v })} /> OCR sur ce type (si l'organisation y a droit)</label>}
-                <label className="flex items-center gap-2"><Switch checked={draft.is_active} disabled={!editable} onChange={(v) => setDraft({ ...draft, is_active: v })} /> Actif</label>
+              <div className="mt-4 grid gap-3 text-sm sm:grid-cols-3">
+                {kind === "document" && <label className="flex items-center justify-between gap-2 rounded-xl border border-border/80 px-3 py-2.5"><span>Validation humaine requise</span><Switch checked={draft.requires_validation} disabled={!editable} onChange={(v) => setDraft({ ...draft, requires_validation: v })} /></label>}
+                {kind === "document" && <label className="flex items-center justify-between gap-2 rounded-xl border border-border/80 px-3 py-2.5" title="Si la plateforme océrise automatiquement tous les documents, ce réglage ne s'applique pas."><span>OCR sur ce type<span className="block text-[11px] text-muted-foreground">quand l'OCR automatique n'est pas imposé</span></span><Switch checked={draft.ocr_enabled ?? true} disabled={!editable} onChange={(v) => setDraft({ ...draft, ocr_enabled: v })} /></label>}
+                <label className="flex items-center justify-between gap-2 rounded-xl border border-border/80 px-3 py-2.5"><span>Type actif</span><Switch checked={draft.is_active} disabled={!editable} onChange={(v) => setDraft({ ...draft, is_active: v })} /></label>
+              </div>
               </div>
             </Card>
             {kind === "document" && (
-              <Card className="p-5">
-                <h3 className="mb-1 text-sm font-semibold">Conservation</h3>
-                <p className="mb-4 text-xs text-muted-foreground">Durée légale de conservation des documents de ce type. À l'échéance, rien n'est détruit sans décision d'un administrateur (Administration › Conservation). Un document sous blocage juridique est figé.</p>
+              <Card className="px-5 pb-5">
+                <div className="-mx-5 mb-4"><CardHeader icon={Archive} title="Conservation" /></div>
+                <p className="mb-4 -mt-2 text-xs text-muted-foreground">Durée légale de conservation des documents de ce type. À l'échéance, rien n'est détruit sans décision d'un administrateur (Administration › Conservation). Un document sous blocage juridique est figé.</p>
                 <div className="grid gap-4 md:grid-cols-4">
                   <Field label="Durée (années)"><Input type="number" min={0} max={200} disabled={!editable} value={draft.retention_rule?.years ?? ""}
                     onChange={(e) => { const y = e.target.value === "" ? null : Number(e.target.value); setDraft({ ...draft, retention_rule: y == null && !draft.retention_rule?.months ? null : { from: "created", action: "review", ...draft.retention_rule, years: y ?? 0 } }); }} /></Field>
@@ -202,9 +210,9 @@ export function TypeDesigner({ kind }: { kind: Kind }) {
               </Card>
             )}
             {kind === "document" && (
-              <Card className="p-5">
-                <h3 className="mb-1 text-sm font-semibold">Nommage et classeur</h3>
-                <p className="mb-4 text-xs text-muted-foreground">
+              <Card className="px-5 pb-5">
+                <div className="-mx-5 mb-4"><CardHeader icon={FolderTree} title="Nommage et classeur" /></div>
+                <p className="mb-4 -mt-2 text-xs text-muted-foreground">
                   Variables : {"{nom_technique}"} d'une métadonnée, {"{type}"}, {"{year}"}, {"{month}"}, {"{date}"}. Le titre n'est plus recalculé dès qu'un utilisateur le renomme.
                 </p>
                 <div className="grid gap-4 md:grid-cols-3">
@@ -228,20 +236,21 @@ export function TypeDesigner({ kind }: { kind: Kind }) {
             )}
 
             <Card>
-              <div className="flex items-center justify-between border-b px-5 py-3">
-                <h3 className="text-sm font-semibold">{cfg.fieldsTitle} <span className="font-normal text-muted-foreground">({draft.fields.length})</span></h3>
-                {editable && <Button size="sm" variant="outline" onClick={() => setDraft({ ...draft, fields: [...draft.fields, emptyField(kind)] })}><Plus /> Ajouter un champ</Button>}
-              </div>
-              <ul className="divide-y">
-                {draft.fields.map((f, i) => (
-                  <li key={f.id ?? `new-${i}`} className="space-y-3 px-5 py-4">
-                    <div className="grid gap-3 md:grid-cols-[1fr_1fr_160px_auto]">
-                      <Input placeholder="Libellé" value={f.display_name} disabled={!editable} onChange={(e) => setField(i, { display_name: e.target.value })} />
-                      <Input placeholder={slugify(f.display_name) || "nom_technique"} value={f.technical_name} disabled={!editable} className="font-mono text-xs"
-                             onChange={(e) => setField(i, { technical_name: e.target.value })} />
-                      <Select value={f.data_type} disabled={!editable} onChange={(e) => setField(i, { data_type: e.target.value as DataType })}>
+              <CardHeader icon={Tag} title={`${cfg.fieldsTitle} (${draft.fields.length})`} description="Les champs que l'on renseigne (ou que l'IA extrait) pour chaque document de ce type."
+                          actions={editable && <Button size="sm" variant="outline" onClick={() => setDraft({ ...draft, fields: [...draft.fields, emptyField(kind)] })}><Plus /> Ajouter un champ</Button>} />
+              <ul className="space-y-3 px-5 pb-5">
+                {draft.fields.map((f, i) => {
+                  const TIcon = TYPE_ICON[f.data_type] ?? Type;
+                  return (
+                  <li key={f.id ?? `new-${i}`} className="space-y-3 rounded-xl border border-border/80 bg-card p-4 transition hover:border-primary/30">
+                    <div className="grid items-end gap-3 md:grid-cols-[auto_1fr_1fr_170px_auto]">
+                      <span className="mb-1 flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary" title={DATA_TYPES.find((d) => d.value === f.data_type)?.label}><TIcon className="size-4" /></span>
+                      <Field label="Libellé" required><Input placeholder="Ex. : Numéro de facture" value={f.display_name} disabled={!editable} onChange={(e) => setField(i, { display_name: e.target.value })} /></Field>
+                      <Field label="Nom technique"><Input placeholder={slugify(f.display_name) || "nom_technique"} value={f.technical_name} disabled={!editable} className="font-mono text-xs"
+                             onChange={(e) => setField(i, { technical_name: e.target.value })} /></Field>
+                      <Field label="Type de donnée"><Select value={f.data_type} disabled={!editable} onChange={(e) => setField(i, { data_type: e.target.value as DataType })}>
                         {DATA_TYPES.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}
-                      </Select>
+                      </Select></Field>
                       {editable && (
                         <div className="flex gap-1">
                           <Button variant="ghost" size="icon" aria-label="Monter" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp /></Button>
@@ -278,14 +287,16 @@ export function TypeDesigner({ kind }: { kind: Kind }) {
                         )}
                       </div>
                     )}
-                    <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs">
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
                       {(([
                         ["required", "Obligatoire"], ["searchable", "Recherchable"], ["visible", "Visible"],
                         ["ai_extraction_enabled", "Extraction IA"], ["sensitive", "Sensible"], ["requires_human_validation", "Validation humaine"],
                       ] as const).filter(([k]) => kind === "document" || (k !== "ai_extraction_enabled" && k !== "requires_human_validation"))).map(([k, label]) => (
-                        <label key={k} className="flex items-center gap-1.5">
-                          <Switch checked={!!f[k]} disabled={!editable} onChange={(v) => setField(i, { [k]: v } as Partial<MetadataField>)} /> {label}
-                        </label>
+                        <button key={k} type="button" aria-pressed={!!f[k]} disabled={!editable} onClick={() => setField(i, { [k]: !f[k] } as Partial<MetadataField>)}
+                                className={cn("inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-medium transition disabled:cursor-not-allowed",
+                                              f[k] ? "border-primary/40 bg-primary/10 text-primary" : "border-border text-muted-foreground hover:border-primary/30")}>
+                          {k === "ai_extraction_enabled" && <WandSparkles className="size-3" />}{label}
+                        </button>
                       ))}
                       {f.sensitive && <Badge tone="amber">Masqué par défaut</Badge>}
                     </div>
@@ -293,14 +304,13 @@ export function TypeDesigner({ kind }: { kind: Kind }) {
                       <Textarea rows={2} placeholder="Consigne d'extraction IA (optionnelle) — ex. « numéro commençant par FA- en haut à droite »" disabled={!editable}
                                 value={f.extraction_prompt ?? ""} onChange={(e) => setField(i, { extraction_prompt: e.target.value })} className="text-xs" />
                     )}
-                  </li>
-                ))}
-                {draft.fields.length === 0 && <li className="px-5 py-8 text-center text-sm text-muted-foreground">Aucun champ défini.</li>}
+                  </li>); })}
+                {draft.fields.length === 0 && <li className="rounded-xl border border-dashed border-border px-5 py-8 text-center text-sm text-muted-foreground">Aucun champ défini. Ajoutez les informations à retrouver sur ces documents (numéro, date, montant…).</li>}
               </ul>
             </Card>
 
             {editable && (
-              <div className="flex justify-between">
+              <div className="sticky bottom-3 z-10 -mx-1 flex justify-between rounded-xl border border-border/70 bg-card/90 py-3 pl-4 pr-4 shadow-lift backdrop-blur sm:mr-36">
                 {selected !== "new" && can(`${cfg.perm}:delete`) ? (
                   <Button variant="ghost" className="text-destructive" onClick={remove}><Trash2 /> Supprimer</Button>
                 ) : <span />}

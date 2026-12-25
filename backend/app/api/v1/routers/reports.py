@@ -106,12 +106,12 @@ def _report_admins(db: Session, tenant_id: uuid.UUID) -> list[uuid.UUID]:
 
 
 @router.get("/catalogue")
-def catalogue(p: Principal = Depends(require("report:read")), db: Session = Depends(get_db)) -> dict[str, Any]:
+def catalogue(p: Principal = Depends(require("report:read")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     return report_service.catalogue(db, p.tenant_id)
 
 
 @router.get("")
-def list_reports(p: Principal = Depends(require("report:read")), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+def list_reports(p: Principal = Depends(require("report:read")), db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     me = _principals(db, p.tenant_id, p.user.id)
     rows = [r for r in db.scalars(select(Report).where(Report.tenant_id == p.tenant_id)
                                   .order_by(Report.scope.desc(), Report.position, Report.name)) if _visible(r, p, me)]
@@ -120,12 +120,12 @@ def list_reports(p: Principal = Depends(require("report:read")), db: Session = D
 
 
 @router.post("/preview")
-def preview(body: ReportDefinition, p: Principal = Depends(require("report:read")), db: Session = Depends(get_db)) -> dict[str, Any]:
+def preview(body: ReportDefinition, p: Principal = Depends(require("report:read")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     return report_service.run(db, p.tenant_id, p.user.id, body)
 
 
 @router.post("", status_code=201)
-def create(body: ReportIn, p: Principal = Depends(require(CREATE)), db: Session = Depends(get_db)) -> dict[str, Any]:
+def create(body: ReportIn, p: Principal = Depends(require(CREATE)), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     if body.scope == "tenant" and not p.can(ADMIN):
         raise Forbidden("Only administrators publish organisation reports")
     body.definition.check()
@@ -141,7 +141,7 @@ def create(body: ReportIn, p: Principal = Depends(require(CREATE)), db: Session 
 
 
 @router.get("/pending")
-def pending(p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+def pending(p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     rows = list(db.scalars(select(Report).where(Report.tenant_id == p.tenant_id, Report.share_status == "pending")
                            .order_by(Report.updated_at)))
     names = _names(db, rows)
@@ -149,13 +149,13 @@ def pending(p: Principal = Depends(require(ADMIN)), db: Session = Depends(get_db
 
 
 @router.get("/{report_id}")
-def get_report(report_id: uuid.UUID, p: Principal = Depends(require("report:read")), db: Session = Depends(get_db)) -> dict[str, Any]:
+def get_report(report_id: uuid.UUID, p: Principal = Depends(require("report:read")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     r = _get(db, p, report_id)
     return _out(r, p, _names(db, [r]))
 
 
 @router.put("/{report_id}")
-def update(report_id: uuid.UUID, body: ReportIn, p: Principal = Depends(require(CREATE)), db: Session = Depends(get_db)) -> dict[str, Any]:
+def update(report_id: uuid.UUID, body: ReportIn, p: Principal = Depends(require(CREATE)), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     r = _get(db, p, report_id)
     if r.scope == "tenant":
         if not p.can(ADMIN):
@@ -179,7 +179,7 @@ def update(report_id: uuid.UUID, body: ReportIn, p: Principal = Depends(require(
 
 
 @router.delete("/{report_id}", response_model=Message)
-def delete(report_id: uuid.UUID, p: Principal = Depends(require("report:read")), db: Session = Depends(get_db)) -> Message:
+def delete(report_id: uuid.UUID, p: Principal = Depends(require("report:read")), db: Session = Depends(get_db, scope="function")) -> Message:
     r = _get(db, p, report_id)
     if not ((r.scope == "tenant" and p.can(ADMIN)) or (r.scope == "personal" and (r.owner_id == p.user.id or p.can(ADMIN)))):
         raise Forbidden("You cannot delete this report")
@@ -190,7 +190,7 @@ def delete(report_id: uuid.UUID, p: Principal = Depends(require("report:read")),
 
 
 @router.post("/{report_id}/duplicate", status_code=201)
-def duplicate(report_id: uuid.UUID, p: Principal = Depends(require(CREATE)), db: Session = Depends(get_db)) -> dict[str, Any]:
+def duplicate(report_id: uuid.UUID, p: Principal = Depends(require(CREATE)), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     src = _get(db, p, report_id)
     r = Report(tenant_id=p.tenant_id, owner_id=p.user.id, name=f"{src.name} (copie)"[:160], description=src.description,
                scope="personal", definition=dict(src.definition), share_status="none")
@@ -201,7 +201,7 @@ def duplicate(report_id: uuid.UUID, p: Principal = Depends(require(CREATE)), db:
 
 
 @router.put("/{report_id}/share")
-def share(report_id: uuid.UUID, body: ShareIn, p: Principal = Depends(require(SHARE)), db: Session = Depends(get_db)) -> dict[str, Any]:
+def share(report_id: uuid.UUID, body: ShareIn, p: Principal = Depends(require(SHARE)), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     r = _get(db, p, report_id)
     if r.scope != "personal" or r.owner_id != p.user.id:
         raise Forbidden("Only the author can share a personal report")
@@ -223,7 +223,7 @@ def share(report_id: uuid.UUID, body: ShareIn, p: Principal = Depends(require(SH
 
 @router.post("/{report_id}/share-decision")
 def share_decision(report_id: uuid.UUID, body: DecisionIn, p: Principal = Depends(require(ADMIN)),
-                   db: Session = Depends(get_db)) -> dict[str, Any]:
+                   db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     r = _get(db, p, report_id)
     if r.share_status != "pending":
         raise ValidationFailed("This report is not awaiting approval")
@@ -238,7 +238,7 @@ def share_decision(report_id: uuid.UUID, body: DecisionIn, p: Principal = Depend
 
 
 @router.get("/{report_id}/run")
-def run_report(report_id: uuid.UUID, p: Principal = Depends(require("report:read")), db: Session = Depends(get_db)) -> dict[str, Any]:
+def run_report(report_id: uuid.UUID, p: Principal = Depends(require("report:read")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     r = _get(db, p, report_id)
     result = report_service.run(db, p.tenant_id, p.user.id, ReportDefinition.model_validate(r.definition))
     if r.owner_id == p.user.id:
@@ -248,7 +248,7 @@ def run_report(report_id: uuid.UUID, p: Principal = Depends(require("report:read
 
 
 @router.get("/{report_id}/export.csv")
-def export_csv(report_id: uuid.UUID, p: Principal = Depends(require("report:read")), db: Session = Depends(get_db)) -> StreamingResponse:
+def export_csv(report_id: uuid.UUID, p: Principal = Depends(require("report:read")), db: Session = Depends(get_db, scope="function")) -> StreamingResponse:
     r = _get(db, p, report_id)
     res = report_service.run(db, p.tenant_id, p.user.id, ReportDefinition.model_validate(r.definition))
     buf = io.StringIO()

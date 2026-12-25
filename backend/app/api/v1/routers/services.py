@@ -67,7 +67,7 @@ def _out(db: Session, service: TenantService) -> dict:
 
 
 @router.get("/mine")
-def my_services(p: Principal = Depends(require("document:read")), db: Session = Depends(get_db)) -> list[dict]:
+def my_services(p: Principal = Depends(require("document:read")), db: Session = Depends(get_db, scope="function")) -> list[dict]:
     """Active services the current user is assigned to — feeds the service selector of every member."""
     rows = db.scalars(
         select(TenantService)
@@ -83,7 +83,7 @@ def my_services(p: Principal = Depends(require("document:read")), db: Session = 
 @router.get("")
 def list_services(
     p: Principal = Depends(require("service:read")),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ) -> list[dict]:
     services = db.scalars(
         select(TenantService)
@@ -97,7 +97,7 @@ def list_services(
 def create_service(
     body: ServiceCreate,
     p: Principal = Depends(require("service:create")),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ) -> dict:
     code = body.code.strip().upper()
     name = body.name.strip()
@@ -126,7 +126,7 @@ def update_service(
     service_id: uuid.UUID,
     body: ServiceUpdate,
     p: Principal = Depends(require("service:update")),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ) -> dict:
     service = get_owned(db, TenantService, p.tenant_id, service_id, label="Service")
     values = body.model_dump(exclude_unset=True)
@@ -150,7 +150,7 @@ def replace_service_members(
     service_id: uuid.UUID,
     body: ServiceMembersReplace,
     p: Principal = Depends(require("service:manage_members")),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ) -> dict:
     service = get_owned(db, TenantService, p.tenant_id, service_id, label="Service")
     user_ids = set(body.user_ids)
@@ -188,7 +188,7 @@ def replace_service_members(
 def delete_service(
     service_id: uuid.UUID,
     p: Principal = Depends(require("service:delete")),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ) -> dict:
     service = get_owned(db, TenantService, p.tenant_id, service_id, label="Service")
     # Service removal is explicit; tenant documents and other tenant data are never deleted.
@@ -207,7 +207,7 @@ class ServiceResourceShareIn(BaseModel):
 @router.post("/{service_id}/shares", status_code=201)
 def share_reference_resource(service_id: uuid.UUID, body: ServiceResourceShareIn,
                              p: Principal = Depends(require("service:update")),
-                             db: Session = Depends(get_db)) -> dict:
+                             db: Session = Depends(get_db, scope="function")) -> dict:
     target = get_owned(db, TenantService, p.tenant_id, service_id, label="Service")
     model = {"document_type": DocumentType, "object_type": ObjectType,
              "business_object": BusinessObject}[body.resource_kind]
@@ -236,7 +236,7 @@ def share_reference_resource(service_id: uuid.UUID, body: ServiceResourceShareIn
 @router.delete("/{service_id}/shares/{share_id}")
 def revoke_reference_share(service_id: uuid.UUID, share_id: uuid.UUID,
                            p: Principal = Depends(require("service:update")),
-                           db: Session = Depends(get_db)) -> dict:
+                           db: Session = Depends(get_db, scope="function")) -> dict:
     get_owned(db, TenantService, p.tenant_id, service_id, label="Service")
     row = db.scalar(select(ServiceResourceShare).where(
         ServiceResourceShare.tenant_id == p.tenant_id, ServiceResourceShare.service_id == service_id,
@@ -254,7 +254,7 @@ def revoke_reference_share(service_id: uuid.UUID, share_id: uuid.UUID,
 
 @router.get("/{service_id}/socles/catalog")
 def list_socle_catalog(service_id: uuid.UUID, p: Principal = Depends(require("service:read")),
-                       db: Session = Depends(get_db)) -> list[dict]:
+                       db: Session = Depends(get_db, scope="function")) -> list[dict]:
     get_owned(db, TenantService, p.tenant_id, service_id, label="Service")
     from app.services.socle_installer import CATALOG, load_manifest
 
@@ -269,7 +269,7 @@ def list_socle_catalog(service_id: uuid.UUID, p: Principal = Depends(require("se
 
 @router.get("/{service_id}/socles")
 def list_socle_installations(service_id: uuid.UUID, p: Principal = Depends(require("service:read")),
-                             db: Session = Depends(get_db)) -> list[dict]:
+                             db: Session = Depends(get_db, scope="function")) -> list[dict]:
     from app.models import SocleInstallation
 
     get_owned(db, TenantService, p.tenant_id, service_id, label="Service")
@@ -285,7 +285,7 @@ def list_socle_installations(service_id: uuid.UUID, p: Principal = Depends(requi
 @router.post("/{service_id}/socles/{socle_code}/preview")
 def preview_socle_installation(service_id: uuid.UUID, socle_code: str,
                                p: Principal = Depends(require("service:update")),
-                               db: Session = Depends(get_db)) -> dict:
+                               db: Session = Depends(get_db, scope="function")) -> dict:
     get_owned(db, TenantService, p.tenant_id, service_id, label="Service")
     from app.services.socle_installer import preview
 
@@ -295,7 +295,7 @@ def preview_socle_installation(service_id: uuid.UUID, socle_code: str,
 @router.post("/{service_id}/socles/{socle_code}/install")
 def install_socle(service_id: uuid.UUID, socle_code: str,
                   p: Principal = Depends(require("service:update")),
-                  db: Session = Depends(get_db)) -> dict:
+                  db: Session = Depends(get_db, scope="function")) -> dict:
     get_owned(db, TenantService, p.tenant_id, service_id, label="Service")
     from app.services.socle_installer import install
 
