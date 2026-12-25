@@ -41,6 +41,8 @@ const PilotRagPage = lazy(() => import("@/pages/PilotRagPage"));
 const RetentionPage = lazy(() => import("@/pages/RetentionPage"));
 const PilotOpenRouterPage = lazy(() => import("@/pages/PilotOpenRouterPage"));
 const AutoProcessingSettingsPage = lazy(() => import("@/pages/AutoProcessingSettingsPage"));
+const DocumentPoliciesPage = lazy(() => import("@/pages/DocumentPoliciesPage"));
+const WritingPage = lazy(() => import("@/pages/WritingPage"));
 const StorageSettingsPage = lazy(() => import("@/pages/StorageSettingsPage"));
 const EmailBrandingPage = lazy(() => import("@/pages/EmailBrandingPage"));
 const AboutPage = lazy(() => import("@/pages/AboutPage"));
@@ -153,6 +155,8 @@ export const router = createBrowserRouter([
           { path: "/compare", element: s(<RequirePerm perm="document:read"><ComparePage /></RequirePerm>) },
           { path: "/admin/retention", element: s(<RequirePerm perm="tenant_settings:administer"><RetentionPage /></RequirePerm>) },
           { path: "/admin/auto-processing", element: s(<RequirePerm perm="tenant_settings:administer"><AutoProcessingSettingsPage /></RequirePerm>) },
+          { path: "/admin/document-policies", element: s(<RequirePerm perm="tenant_settings:administer"><DocumentPoliciesPage /></RequirePerm>) },
+          { path: "/write", element: s(<RequirePerm perm="document:create"><WritingPage /></RequirePerm>) },
           { path: "/admin/storage", element: s(<RequirePerm perm="tenant_settings:administer"><StorageSettingsPage /></RequirePerm>) },
           { path: "/admin/branding", element: s(<RequirePerm perm="tenant_settings:administer"><EmailBrandingPage /></RequirePerm>) },
           { path: "/binders", element: s(<RequirePerm perm="document:read"><BindersPage /></RequirePerm>) },

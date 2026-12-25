@@ -80,3 +80,48 @@ def decide(body: DecisionIn, p: Principal = Depends(ADMIN), db: Session = Depend
         except Exception:  # noqa: BLE001 — orphan object, reconciled later
             log.warning("retention_object_delete_failed", extra={"key": key})
     return {"done": done, "skipped": skipped}
+
+
+# ------------------------------------------------------------------ due dates (échéances)
+@router.get("/due-dates/rules")
+def due_rules(p: Principal = Depends(require("document:read")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    from app.services import due_date_service
+
+    return due_date_service.rules(db, p.tenant_id)
+
+
+class DueRuleIn(BaseModel):
+    field: str | None = Field(default=None, max_length=80)
+    offset_days: int | None = Field(default=None, ge=1, le=3650)
+    remind_days: list[int] = Field(default_factory=lambda: [7, 1], max_length=5)
+    notify: str = Field(default="owner", pattern="^(owner|none)$")
+    tag_overdue: bool = True
+
+
+@router.put("/due-dates/rules/{type_id}")
+def put_due_rule(type_id: uuid.UUID, body: DueRuleIn | None = None, p: Principal = Depends(require("tenant_settings:administer")),
+                 db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    from app.services import due_date_service
+
+    out = due_date_service.save_rule(db, p.tenant_id, type_id, body.model_dump() if body else None)
+    p.audit(db, "due_dates.configure", resource_type="document_type", resource_id=type_id, details=body.model_dump() if body else {"removed": True})
+    db.commit()
+    return out
+
+
+@router.delete("/due-dates/rules/{type_id}")
+def delete_due_rule(type_id: uuid.UUID, p: Principal = Depends(require("tenant_settings:administer")),
+                    db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    from app.services import due_date_service
+
+    out = due_date_service.save_rule(db, p.tenant_id, type_id, None)
+    db.commit()
+    return out
+
+
+@router.get("/due-dates/upcoming")
+def upcoming_due(days: int = 30, p: Principal = Depends(require("document:read")), db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
+    from app.security import doc_access
+    from app.services import due_date_service
+
+    return due_date_service.upcoming(db, p.tenant_id, doc_access.condition(db), days=max(1, min(days, 365)))

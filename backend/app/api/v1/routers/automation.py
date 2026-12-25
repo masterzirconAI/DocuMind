@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database.session import get_db
-from app.models import EventRule, EventRuleRun
+from app.models import Document, EventRule, EventRuleRun
 from app.repositories.base import get_owned
 from app.schemas.common import Message
 from app.security.context import Principal, require
@@ -86,3 +86,35 @@ def runs(rule_id: uuid.UUID, p: Principal = Depends(require(ADMIN)), db: Session
     rows = db.scalars(select(EventRuleRun).where(EventRuleRun.rule_id == r.id).order_by(EventRuleRun.created_at.desc()).limit(100))
     return [{"document_id": str(x.document_id) if x.document_id else None, "event": x.event, "status": x.status,
              "detail": x.detail, "created_at": x.created_at} for x in rows]
+
+
+# ------------------------------------------------------------------ AI-assisted configuration and script testing
+class AssistIn(BaseModel):
+    kind: str = Field(pattern="^(rule|script|workflow)$")
+    request: str = Field(min_length=5, max_length=4000)
+
+
+@router.post("/assist")
+def assist(body: AssistIn, p: Principal = Depends(require("tenant_settings:administer")),
+           db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    """Draft a rule, a script or a workflow from a description (or from C# / pseudo-code). Nothing is saved."""
+    from app.services import config_assistant
+
+    out = config_assistant.assist(db, p.tenant_id, p.user.id, body.kind, body.request)
+    db.commit()
+    return out
+
+
+class ScriptTestIn(BaseModel):
+    script: str = Field(min_length=1, max_length=8000)
+    document_id: uuid.UUID | None = None
+
+
+@router.post("/script/test")
+def test_script(body: ScriptTestIn, p: Principal = Depends(require("tenant_settings:administer")),
+                db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    from app.services import config_assistant
+
+    if body.document_id:
+        get_owned(db, Document, p.tenant_id, body.document_id, label="Document")
+    return config_assistant.dry_run_script(db, p.tenant_id, body.script, body.document_id)

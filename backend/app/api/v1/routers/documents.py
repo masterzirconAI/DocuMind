@@ -171,14 +171,31 @@ def release(document_id: uuid.UUID, p: Principal = Depends(require("document:upd
 
 
 @router.get("/{document_id}/download")
-def download(document_id: uuid.UUID, version: int | None = None, inline: bool = False,
+def download(document_id: uuid.UUID, version: int | None = None, inline: bool = False, original: bool = False,
              p: Principal = Depends(require("document:download")), db: Session = Depends(get_db, scope="function")) -> StreamingResponse:
     doc = get_owned(db, Document, p.tenant_id, document_id, include_deleted=True, label="Document")
     if doc.scan_status == StepStatus.failed:
         raise Forbidden("This file was quarantined by the antivirus", code="quarantined")
     v = document_service.get_version(db, p.tenant_id, doc.id, version or doc.current_version)
+    from app.services import protection_service
+
+    rule = protection_service.rule_for(db, p.tenant_id, doc.document_type_id)
+    if rule and original and not p.can("tenant_settings:administer"):
+        raise Forbidden("Only an administrator can download the original of a protected document", code="protected")
+    if rule and not original and (v.mime_type == "application/pdf" or v.mime_type.startswith("image/")):
+        code = protection_service.new_code()
+        data = b"".join(get_storage(doc.storage_provider).iter_chunks(v.storage_path))
+        protected = protection_service.protect(data, v.mime_type, rule, code)
+        p.audit(db, "document.downloaded" if not inline else "document.previewed", resource_type="document", resource_id=doc.id,
+                details={"version": v.version_number, "protected": True, "fingerprint": f"{code:012x}"})
+        db.commit()
+        name = v.file_name.rsplit(".", 1)[0] + ".pdf"
+        return StreamingResponse(iter([protected]), media_type="application/pdf", headers={
+            "Content-Disposition": f"{'inline' if inline else 'attachment'}; filename*=UTF-8''{quote(name)}",
+            "Content-Length": str(len(protected)), "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store",
+            "X-Document-Protected": "1"})
     p.audit(db, "document.downloaded" if not inline else "document.previewed", resource_type="document",
-            resource_id=doc.id, details={"version": v.version_number})
+            resource_id=doc.id, details={"version": v.version_number, **({"original_of_protected": True} if rule else {})})
     if not inline:
         from app.services.event_rules import dispatch
 
@@ -269,8 +286,11 @@ def download_url(document_id: uuid.UUID, number: int, p: Principal = Depends(req
         raise Forbidden("This file was quarantined by the antivirus", code="quarantined")
     v = document_service.get_version(db, p.tenant_id, doc.id, number)
     storage = get_storage(doc.storage_provider)
+    from app.services import protection_service
+
+    protected = protection_service.rule_for(db, p.tenant_id, doc.document_type_id) is not None
     url = storage.generate_presigned_download_url(v.storage_path, file_name=v.file_name, expires_in=300) \
-        if storage.supports_presigned_urls else None
+        if storage.supports_presigned_urls and not protected else None  # protected copies are always made by the API
     p.audit(db, "document.download_link", resource_type="document", resource_id=doc.id,
             details={"version": number, "mode": "presigned" if url else "proxy"})
     db.commit()

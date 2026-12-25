@@ -1,16 +1,18 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Trash2, Zap } from "lucide-react";
+import { Plus, Sparkles, Trash2, Wand2, Zap } from "lucide-react";
+import { toast } from "sonner";
 import { api } from "@/api/client";
 import { act } from "@/lib/act";
 import { useDocumentTypes, useFolders, useObjectTypes } from "@/hooks/queries";
 import { formatDateTime, timeAgo } from "@/utils/format";
-import { Badge, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader, Select, SwitchField } from "@/components/ui/primitives";
+import { Badge, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader, Select, SwitchField, Textarea } from "@/components/ui/primitives";
+import { ScriptEditor } from "@/features/automation/ScriptEditor";
 import { Dialog } from "@/components/ui/overlay";
 import { AudiencePicker, type Audience } from "@/features/AudiencePicker";
 import { confirm } from "@/components/ui/confirm";
 
-type Action = { type: string; tag?: string; folder_id?: string; field?: string; value?: unknown; only_if_empty?: boolean; to?: Audience; message?: string; definition_id?: string };
+type Action = { type: string; tag?: string; folder_id?: string; field?: string; value?: unknown; only_if_empty?: boolean; to?: Audience; message?: string; definition_id?: string; prompt?: string; output?: string; script?: string };
 type Cond = { field: string; op: string; value: unknown };
 type Rule = { id?: string; name: string; event: string; conditions: { document_type_id?: string; folder_id?: string; tag?: string; object_type_id?: string; conditions?: Cond[] };
               actions: Action[]; is_active: boolean; position: number; run_count?: number; last_run_at?: string | null };
@@ -37,11 +39,24 @@ export default function AutomationPage() {
   const saveFu = () => fu && act(() => api("/documents/follow-up-rule", { method: "PUT", body: fu }), { ok: "Règle de relance enregistrée", qc, keys: [["follow-up-rule"]] }).then(() => setFu(null));
   const setAction = (i: number, patch: Partial<Action>) => edit && setEdit({ ...edit, actions: edit.actions.map((a, j) => (j === i ? { ...a, ...patch } : a)) });
   const conds = edit?.conditions.conditions ?? [];
+  const [ask, setAsk] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
+  const generate = async () => {
+    if (!ask) return;
+    setAsking(true);
+    try {
+      const r = await api<{ valid: boolean; error?: string; draft: Rule }>("/automation/assist", { method: "POST", body: { kind: "rule", request: ask } });
+      if (!r.valid) { toast.error(`Proposition incomplète : ${r.error}. Reformulez ou complétez-la à la main.`); }
+      const d = r.draft;
+      setEdit({ name: d.name ?? ask.slice(0, 60), event: d.event ?? "document.created", conditions: d.conditions ?? { conditions: [] }, actions: d.actions?.length ? d.actions : [{ type: "add_tag", tag: "" }], is_active: true, position: 0 });
+      setAsk(null);
+    } catch (e) { toast.error((e as Error).message); } finally { setAsking(false); }
+  };
 
   return (
     <div className="space-y-5">
       <PageHeader title="Événements & règles" description="Gestionnaires d'événements : à la création, modification, ouverture, suppression… appliquez automatiquement des actions selon vos règles."
-                  actions={<Button onClick={() => setEdit({ name: "", event: "document.created", conditions: { conditions: [] }, actions: [{ type: "add_tag", tag: "" }], is_active: true, position: 0 })}><Plus /> Nouvelle règle</Button>} />
+                  actions={<><Button variant="outline" onClick={() => setAsk("")}><Wand2 /> Décrire une règle à l'IA</Button><Button onClick={() => setEdit({ name: "", event: "document.created", conditions: { conditions: [] }, actions: [{ type: "add_tag", tag: "" }], is_active: true, position: 0 })}><Plus /> Nouvelle règle</Button></>} />
       <Card>
         <CardHeader title="Relance des documents refusés ou en attente" description="Pour ne jamais oublier un document bloqué : relances automatiques puis escalade aux administrateurs."
                     actions={followUp && <Button size="sm" variant="outline" onClick={() => setFu(followUp)}>Paramétrer</Button>} />
@@ -112,6 +127,13 @@ export default function AutomationPage() {
                     {a.type === "move_to_folder" && <Select value={a.folder_id ?? ""} onChange={(e) => setAction(i, { folder_id: e.target.value })}><option value="">Dossier…</option>{folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</Select>}
                     {a.type === "set_metadata" && <div className="flex gap-2"><Input placeholder="nom technique" value={a.field ?? ""} onChange={(e) => setAction(i, { field: e.target.value })} /><Input placeholder="valeur" value={String(a.value ?? "")} onChange={(e) => setAction(i, { value: e.target.value })} /></div>}
                     {a.type === "start_workflow" && <Select value={a.definition_id ?? ""} onChange={(e) => setAction(i, { definition_id: e.target.value })}><option value="">Circuit…</option>{workflows.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</Select>}
+                    {a.type === "ai_prompt" && <div className="space-y-2">
+                      <Textarea rows={3} placeholder="Consigne pour l'IA, ex. : « Résume le document en 3 lignes » ou « Déduis le service concerné et le niveau d'urgence »" value={a.prompt ?? ""} onChange={(e) => setAction(i, { prompt: e.target.value })} />
+                      <div className="flex flex-wrap items-center gap-3 text-xs"><span className="text-muted-foreground">Résultat :</span>
+                        <Select className="h-8 w-60" value={a.output ?? "note"} onChange={(e) => setAction(i, { output: e.target.value })}>
+                          <option value="note">Note sur le document</option><option value="metadata">Remplir des métadonnées</option><option value="tags">Ajouter des tags</option></Select>
+                        {a.output === "metadata" && <label className="flex items-center gap-1"><input type="checkbox" checked={a.only_if_empty ?? true} onChange={(e) => setAction(i, { only_if_empty: e.target.checked })} /> Seulement les champs vides</label>}</div></div>}
+                    {a.type === "script" && <ScriptEditor value={a.script ?? ""} onChange={(v) => setAction(i, { script: v })} />}
                     {a.type === "notify" && <div className="space-y-2"><AudiencePicker value={a.to ? [a.to] : []} onChange={(v) => setAction(i, { to: v[v.length - 1] })} />
                       <Input placeholder="Message" value={a.message ?? ""} onChange={(e) => setAction(i, { message: e.target.value })} /></div>}
                   </div>
@@ -120,6 +142,14 @@ export default function AutomationPage() {
               <Button size="sm" variant="ghost" onClick={() => setEdit({ ...edit, actions: [...edit.actions, { type: "add_tag", tag: "" }] })}><Plus /> Action</Button>
             </div>
           </div>)}
+      </Dialog>
+
+      <Dialog open={ask !== null} onOpenChange={(o) => !o && setAsk(null)} title="Décrire une règle"
+              footer={<><Button variant="outline" onClick={() => setAsk(null)}>Annuler</Button><Button onClick={generate} disabled={asking || (ask ?? "").trim().length < 5}>{asking ? <Sparkles className="animate-pulse" /> : <Wand2 />} Proposer la règle</Button></>}>
+        <div className="space-y-2">
+          <p className="text-sm text-muted-foreground">Écrivez la règle en français, ou collez du code (C#, pseudo-code). L'IA propose une règle que vous relisez avant de l'enregistrer ; rien n'est appliqué sans votre validation.</p>
+          <Textarea rows={5} value={ask ?? ""} onChange={(e) => setAsk(e.target.value)} placeholder="Ex. : quand une facture est créée avec un montant TTC supérieur à 10 000 €, ajouter le tag « contrôle », prévenir le rôle Comptabilité et lancer le circuit de validation DAF." />
+        </div>
       </Dialog>
 
       <Dialog open={!!fu} onOpenChange={(o) => !o && setFu(null)} title="Règle de relance"

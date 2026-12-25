@@ -1070,4 +1070,7 @@ export const en: Record<string, string> = {
   "Traduction automatique": "Automatic translation",
   "Chaque document reçu est traduit dans les langues choisies ; l'original est conservé et la traduction s'affiche à côté (onglet Traductions). Possible aussi à la demande et comme étape de workflow.": "Every incoming document is translated into the chosen languages; the original is kept and the translation is shown alongside (Translations tab). Also available on request and as a workflow step.",
   "Types concernés (aucun = tous) :": "Document types (none = all):",
+  "Modèles, échéances & protection": "Templates, due dates & protection",
+  "Rédiger avec Victor": "Write with Victor",
+  "Rédiger": "Write",
 };

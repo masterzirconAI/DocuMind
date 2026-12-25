@@ -41,6 +41,7 @@ celery_app.conf.update(
         # ticks every 5 min; the scan itself runs every `scan_interval_minutes` (30) and key checks every 24 h
         "openrouter-refresh": {"task": "documind.openrouter_refresh", "schedule": 300.0},
         "victor-delegations": {"task": "documind.victor_delegations_sweep", "schedule": 600.0},
+        "due-dates": {"task": "documind.due_dates_sweep", "schedule": 3600.0},
     },
 )
 
@@ -131,6 +132,13 @@ def send_documents_mail_task(self, tenant_id: str, document_ids: list[str], to: 
 @celery_app.task(name="documind.retention_sweep")
 def retention_sweep_task() -> dict:
     from app.services.retention_service import sweep
+
+    return sweep()
+
+
+@celery_app.task(name="documind.due_dates_sweep")
+def due_dates_sweep_task() -> dict:
+    from app.services.due_date_service import sweep
 
     return sweep()
 

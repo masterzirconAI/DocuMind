@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, GitBranch, Pencil, Plus, Trash2, X, Zap, Workflow } from "lucide-react";
+import { ArrowDown, GitBranch, Pencil, Plus, Trash2, X, Zap, Workflow, Wand2, Sparkles } from "lucide-react";
 import { StateMachineDesigner, newStateMachine, type SMDefinition } from "@/features/workflows/StateMachineDesigner";
 import { toast } from "sonner";
 import { api } from "@/api/client";
@@ -55,6 +55,21 @@ export default function WorkflowsPage() {
   const [busy, setBusy] = useState(false);
   const [toDelete, setToDelete] = useState<WorkflowDefinition | null>(null);
   const [sm, setSm] = useState<SMDefinition | null>(null);
+  const [aiWf, setAiWf] = useState<string | null>(null);
+  const [aiBusy, setAiBusy] = useState(false);
+  const generateWf = async () => {
+    if (!aiWf) return;
+    setAiBusy(true);
+    try {
+      const r = await api<{ valid: boolean; error?: string; draft: Partial<SMDefinition> }>("/automation/assist", { method: "POST", body: { kind: "workflow", request: aiWf } });
+      if (!r.valid) { toast.error(`Proposition à compléter : ${r.error}`); return; }
+      const base = newStateMachine();
+      setSm({ ...base, name: r.draft.name ?? "", description: aiWf.slice(0, 500),
+              states: (r.draft.states ?? []).map((st) => ({ ...base.states[0], ...st, mail_template: st.mail_template ?? null, on_hold: st.on_hold ?? false })),
+              transitions: (r.draft.transitions ?? []).map((t) => ({ ...base.transitions[0], ...t, notify: t.notify ?? [], conditions: t.conditions ?? [] })) });
+      setAiWf(null);
+    } catch (e) { toast.error((e as Error).message); } finally { setAiBusy(false); }
+  };
   const editable = can("workflow:update") || can("workflow:create");
   const type = types.find((t) => t.id === form?.document_type_id);
 
@@ -103,6 +118,7 @@ export default function WorkflowsPage() {
     <div>
       <PageHeader title="Workflows" description="Circuits de validation : qui approuve quoi, dans quel ordre et avant quand."
                   actions={can("workflow:create") && <>
+                    <Button variant="outline" onClick={() => setAiWf("")}><Wand2 /> Décrire un workflow à l'IA</Button>
                     <Button variant="outline" onClick={() => setSm(newStateMachine())}><Workflow /> Workflow à états</Button>
                     <Button onClick={() => open()}><Plus /> Circuit d'approbation</Button></>} />
       {overview && !overview.email_configured && (
@@ -238,6 +254,13 @@ export default function WorkflowsPage() {
       </Dialog>
       <ConfirmDialog open={!!toDelete} onOpenChange={(o) => !o && setToDelete(null)} title="Supprimer ce circuit ?"
                      description="L'historique des documents déjà traités est conservé." destructive onConfirm={remove} confirmLabel="Supprimer" />
+      <Dialog open={aiWf !== null} onOpenChange={(o) => !o && setAiWf(null)} title="Décrire un workflow"
+              footer={<><Button variant="outline" onClick={() => setAiWf(null)}>Annuler</Button><Button onClick={generateWf} disabled={aiBusy || (aiWf ?? "").trim().length < 5}>{aiBusy ? <Sparkles className="animate-pulse" /> : <Wand2 />} Proposer le workflow</Button></>}>
+        <div className="space-y-2">
+          <p className="text-sm text-muted-foreground">Décrivez les étapes, qui intervient et les issues possibles. L'IA dessine un workflow à états que vous ajustez dans l'éditeur avant de l'enregistrer.</p>
+          <Textarea rows={5} value={aiWf ?? ""} onChange={(e) => setAiWf(e.target.value)} placeholder="Ex. : une facture reçue est vérifiée par la comptabilité, puis validée par le manager au-delà de 5 000 €, et enfin payée ; la comptabilité peut la rejeter ou la mettre en attente." />
+        </div>
+      </Dialog>
       {sm && <StateMachineDesigner initial={sm} onClose={() => setSm(null)} onSaved={() => { setSm(null); qc.invalidateQueries({ queryKey: ["workflow-defs"] }); }} />}
     </div>
   );

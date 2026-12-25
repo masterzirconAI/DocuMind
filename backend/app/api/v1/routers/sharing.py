@@ -197,9 +197,25 @@ def public_file(token: str, document_id: uuid.UUID, request: Request, download: 
         v = document_service.get_version(db, share.tenant_id, doc.id, doc.current_version)
         s = db.get(ExternalShare, share.id)
         assert s is not None
+        from app.services import protection_service
+
+        rule = protection_service.rule_for(db, share.tenant_id, doc.document_type_id)
+        code = protection_service.new_code() if rule else None
         share_service.log(db, s, "download" if download else "view", document_id=doc.id, ip=ip, user_agent=ua)
+        if code is not None:
+            from app.services.audit_service import record
+
+            record(db, tenant_id=share.tenant_id, actor_user_id=None, actor_email=f"share:{share.id}",
+                   action="document.shared_copy", resource_type="document", resource_id=str(doc.id),
+                   details={"protected": True, "fingerprint": f"{code:012x}", "share_id": str(share.id)}, ip_address=ip)
         provider, path, mime, name, size = doc.storage_provider, v.storage_path, v.mime_type, v.file_name, v.file_size
     disposition = "attachment" if download else "inline"
+    if rule and code is not None and (mime == "application/pdf" or mime.startswith("image/")):
+        data = protection_service.protect(b"".join(get_storage(provider).iter_chunks(path)), mime, rule, code)
+        return StreamingResponse(iter([data]), media_type="application/pdf", headers={
+            "Content-Disposition": f"{disposition}; filename*=UTF-8''{quote(name.rsplit('.', 1)[0] + '.pdf')}",
+            "Content-Length": str(len(data)), "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store",
+            "X-Robots-Tag": "noindex", "X-Document-Protected": "1"})
     return StreamingResponse(get_storage(provider).iter_chunks(path), media_type=mime, headers={
         "Content-Disposition": f"{disposition}; filename*=UTF-8''{quote(name)}", "Content-Length": str(size),
         "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex"})

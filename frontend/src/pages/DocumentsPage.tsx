@@ -1,9 +1,9 @@
-import { LaunchVictor } from "@/features/victor/LaunchVictor";
+import { LaunchVictor, useCanVictor } from "@/features/victor/LaunchVictor";
 import { AssignDialog, type AssignTarget } from "@/features/assign/AssignDialog";
 import { ActiveServiceNotice } from "@/features/ServiceSwitcher";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Download, Eye, FileStack, Search, Share2, SlidersHorizontal, Trash2, Upload, X, Mail, Columns2, Send, Languages } from "lucide-react";
+import { Download, Eye, FileStack, Search, Share2, SlidersHorizontal, Trash2, Upload, X, Mail, Columns2, Send, Languages, PenLine } from "lucide-react";
 import { MailDialog } from "@/features/documents/DocumentActionDialogs";
 import { toast } from "sonner";
 import { api, downloadFile } from "@/api/client";
@@ -28,6 +28,7 @@ const STATUS_LABELS: Record<string, string> = {
 export default function DocumentsPage() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
+  const canVictor = useCanVictor();
   const can = useCan();
   const invalidate = useInvalidateDocs();
   const { data: types = [] } = useDocumentTypes();
@@ -156,6 +157,11 @@ export default function DocumentsPage() {
                 label: [currentFolder && `dossier « ${currentFolder.name} »`, filters.document_type_id && `type « ${types.find((t) => t.id === filters.document_type_id)?.name ?? ""} »`, filters.tag && `#${filters.tag}`].filter(Boolean).join(" · "),
               })}>
                 <Share2 /> {t("Partager ce filtre")}
+              </Button>
+            )}
+            {can("document:create") && canVictor && (
+              <Button variant="outline" onClick={() => navigate(`/write${filters.document_type_id ? `?type=${filters.document_type_id}` : ""}`)}>
+                <PenLine /> {t("Rédiger")}
               </Button>
             )}
             {can("document:create") && (

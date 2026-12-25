@@ -52,6 +52,8 @@ import {
   Waypoints,
   Eye,
   Server,
+  LayoutTemplate,
+  PenLine,
 } from "lucide-react";
 import { toast } from "sonner";
 import { exitSupervision } from "@/lib/supervision";
@@ -105,6 +107,7 @@ const NAV: { section: string; mode: Mode; items: NavItem[] }[] = [
     section: t("Intelligence"), mode: "work",
     items: [
       { to: "/victor", label: t("Victor"), icon: Sparkles, perm: "ai_assistant:read", module: "victor" },
+      { to: "/write", label: t("Rédiger avec Victor"), icon: PenLine, perm: "document:create", module: "victor" },
       { to: "/lina", label: t("Assistant Lina"), icon: Bot, perm: "ai_assistant:read", module: "ai" },
       { to: "/agents", label: t("Agents IA"), icon: Bot, perm: "ai_assistant:read", module: "agents" },
       { to: "/projects", label: t("Projets"), icon: FolderKanban, perm: "project:read", module: "projects" },
@@ -128,6 +131,7 @@ const NAV: { section: string; mode: Mode; items: NavItem[] }[] = [
       { to: "/admin/auto-processing", label: t("Traitement automatique"), icon: Wand2, perm: "tenant_settings:administer" },
       { to: "/admin/automation", label: t("Événements & règles"), icon: Zap, perm: "tenant_settings:administer" },
       { to: "/admin/retention", label: t("Conservation"), icon: Archive, perm: "tenant_settings:administer" },
+      { to: "/admin/document-policies", label: t("Modèles, échéances & protection"), icon: LayoutTemplate, perm: "tenant_settings:administer" },
       { to: "/admin/risks", label: t("Gestion des risques"), icon: Radar, perm: "risk:administer" },
     ],
   },
