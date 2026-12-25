@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
@@ -420,3 +420,71 @@ def binders(document_type_id: uuid.UUID | None = None, p: Principal = Depends(re
     if document_type_id:
         stmt = stmt.where(Document.document_type_id == document_type_id)
     return [{"binder": b, "document_type": t, "count": c} for b, t, c in db.execute(stmt)]
+
+
+# ------------------------------------------------------------------ smart upload: duplicates, metadata discovery
+class DuplicatesIn(BaseModel):
+    hashes: list[str] = Field(default_factory=list, max_length=200)
+
+
+@router.post("/duplicates")
+def find_duplicates(body: DuplicatesIn, p: Principal = Depends(require("document:create")),
+                    db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    """Before uploading: which of these files (SHA-256 computed in the browser) already exist in the organisation?
+    Documents the user may not open are reported only as « exists », without details."""
+    from sqlalchemy import select as _select
+
+    from app.security import doc_access
+
+    wanted = {h.lower() for h in body.hashes if len(h) == 64}
+    out: dict[str, Any] = {}
+    if not wanted:
+        return out
+    rows = db.scalars(_select(Document).where(Document.tenant_id == p.tenant_id, Document.deleted_at.is_(None),
+                                              Document.sha256.in_(wanted)).order_by(Document.created_at)).all()
+    visible = {d.id for d in db.scalars(_select(Document).where(Document.id.in_([r.id for r in rows]), doc_access.condition(db)))} if rows else set()
+    for d in rows:
+        entry = out.setdefault(d.sha256, {"visible": [], "hidden": 0})
+        if d.id in visible:
+            entry["visible"].append({"id": str(d.id), "title": d.title, "created_at": d.created_at.isoformat(),
+                                     "type": d.document_type.name if d.document_type else None, "status": d.status.value})
+        else:
+            entry["hidden"] += 1
+    return out
+
+
+@router.get("/{document_id}/metadata-discovery")
+def metadata_discovery(document_id: uuid.UUID, refresh: bool = False, p: Principal = Depends(require("document:read")),
+                       db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    """Every « label : value » found after OCR, compared with the fields configured for the document type."""
+    from sqlalchemy import select as _select
+
+    from app.models import ProcessingJob
+    from app.services import metadata_discovery as md
+
+    doc = get_owned(db, Document, p.tenant_id, document_id, label="Document")
+    out = md.discover(db, doc, user_id=p.user.id, refresh=refresh)
+    job = db.scalar(_select(ProcessingJob).where(ProcessingJob.document_id == doc.id, ProcessingJob.step == "text_extraction",
+                                                 ProcessingJob.version_number == doc.current_version))
+    out["checksums"] = {"file_sha256": doc.sha256, "content_sha256": (job.result or {}).get("content_sha256") if job else None,
+                        "duplicate_of_id": str(doc.duplicate_of_id) if doc.duplicate_of_id else None}
+    out["can_import"] = p.can("document_type:update") and doc.document_type is not None
+    db.commit()
+    return out
+
+
+class DiscoveryImportIn(BaseModel):
+    fields: list[str] | None = Field(default=None, max_length=100)  # None = all the missing ones
+
+
+@router.post("/{document_id}/metadata-discovery/import")
+def metadata_discovery_import(document_id: uuid.UUID, body: DiscoveryImportIn, p: Principal = Depends(require("document:update")),
+                              db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    from app.services import metadata_discovery as md
+
+    doc = get_owned(db, Document, p.tenant_id, document_id, label="Document")
+    out = md.import_fields(db, doc, p, body.fields)
+    p.audit(db, "document_type.fields_discovered", resource_type="document_type", resource_id=doc.document_type_id,
+            details={"document_id": str(doc.id), "added": out["added"]})
+    db.commit()
+    return out

@@ -146,10 +146,33 @@ def step_text_extraction(db: Session, doc: Document, path: Path) -> dict:
     doc.content_text = extraction.full_text[:2_000_000] or None
     doc.page_count = len(extraction.pages) if doc.mime_type == "application/pdf" else (doc.page_count or 1)
     doc.ocr_status = StepStatus.completed
+    content_sha = content_checksum(extraction.full_text)
+    duplicate = _content_duplicate(db, doc, content_sha) if content_sha else None
+    if duplicate is not None and doc.duplicate_of_id is None:
+        doc.duplicate_of_id = duplicate  # same text as an existing document (e.g. the same letter scanned twice)
     confs = [p.confidence for p in extraction.pages if p.confidence is not None]
-    return {"pages": len(extraction.pages), "ocr_used": extraction.ocr_used, "provider": extraction.provider,
+    return {"content_sha256": content_sha, "content_duplicate_of": str(duplicate) if duplicate else None,
+            "pages": len(extraction.pages), "ocr_used": extraction.ocr_used, "provider": extraction.provider,
             "chars": len(extraction.full_text), "avg_confidence": round(sum(confs) / len(confs), 4) if confs else None,
             "methods": sorted({p.method for p in extraction.pages})}
+
+
+def content_checksum(text: str | None) -> str | None:
+    """Checksum of the extracted text, normalised (case, spaces, punctuation): stable across re-scans and formats."""
+    import hashlib
+    import re as _re
+
+    norm = _re.sub(r"[\W_]+", " ", (text or "").lower()).strip()
+    return hashlib.sha256(norm.encode()).hexdigest() if len(norm) >= 80 else None
+
+
+def _content_duplicate(db: Session, doc: Document, content_sha: str) -> uuid.UUID | None:
+    other = db.scalar(select(ProcessingJob.document_id).join(Document, Document.id == ProcessingJob.document_id).where(
+        ProcessingJob.tenant_id == doc.tenant_id, ProcessingJob.step == "text_extraction", ProcessingJob.document_id != doc.id,
+        ProcessingJob.result["content_sha256"].astext == content_sha, Document.deleted_at.is_(None),
+        Document.parent_document_id.is_(None) if doc.parent_document_id is None else Document.id != doc.parent_document_id,
+    ).order_by(ProcessingJob.created_at).limit(1))
+    return other
 
 
 def step_language(db: Session, doc: Document, path: Path) -> dict:
