@@ -13,6 +13,7 @@ import { Badge, Button, Select } from "@/components/ui/primitives";
 import { DocumentStatusBadge } from "@/components/StatusBadge";
 import { Preview } from "@/features/viewer/Preview";
 import { MetadataPanel } from "@/features/viewer/MetadataPanel";
+import { SpreadsheetPanel, isSpreadsheet } from "@/features/SpreadsheetPanel";
 
 interface Found { label: string; technical_name: string; value: string; data_type: string; source?: string; field?: string; current?: unknown }
 interface Discovery {
@@ -157,6 +158,7 @@ export function UploadReview({ documentId }: { documentId: string }) {
             )}
           </div>
         )}
+        {isSpreadsheet(d.extension) && <SpreadsheetPanel documentId={d.id} />}
         <div className="max-h-[320px] overflow-y-auto"><MetadataPanel doc={d} type={type} /></div>
         <Link to={`/documents/${d.id}`} className="inline-block text-sm font-medium text-primary hover:underline">{t("Ouvrir le document")}</Link>
       </div>

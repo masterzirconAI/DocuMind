@@ -18,6 +18,7 @@ import { AIBar } from "@/features/viewer/AIBar";
 import { LaunchVictor } from "@/features/victor/LaunchVictor";
 import { AssignDialog } from "@/features/assign/AssignDialog";
 import { AssignmentCards } from "@/features/assign/AssignmentCards";
+import { SpreadsheetPanel, isSpreadsheet } from "@/features/SpreadsheetPanel";
 import { WorkflowPanel } from "@/features/viewer/WorkflowPanel";
 import { DocumentSignatures } from "@/features/signatures/Signatures";
 import { DocumentCertification } from "@/features/signatures/Certification";
@@ -267,6 +268,7 @@ export default function DocumentViewerPage() {
       {reasonKind && <ReasonDialog docId={doc.id} kind={reasonKind} onClose={() => setReasonKind(null)} onDone={() => { setReasonKind(null); invalidate(); }} />}
       {!doc.deleted_at && <AIBar doc={doc} />}
       <div className="mb-3 empty:hidden"><AssignmentCards documentId={doc.id} /></div>
+      {isSpreadsheet(doc.extension) && <div className="mb-3"><SpreadsheetPanel documentId={doc.id} /></div>}
       <div className="mb-2 flex items-center justify-end gap-1 text-xs">
         <span className="mr-1 text-muted-foreground">{t("Affichage :")}</span>
         {([["docked", PanelRight, t("Panneau à droite")], ["floating", PictureInPicture2, t("Panneau flottant")]] as const).map(([m, Icon, l]) => (

@@ -488,3 +488,35 @@ def metadata_discovery_import(document_id: uuid.UUID, body: DiscoveryImportIn, p
             details={"document_id": str(doc.id), "added": out["added"]})
     db.commit()
     return out
+
+
+# ------------------------------------------------------------------ spreadsheets: understand the rows and where they belong
+@router.get("/{document_id}/spreadsheet-analysis")
+def spreadsheet_analysis(document_id: uuid.UUID, p: Principal = Depends(require("document:read")),
+                         db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    from app.services import spreadsheet_service
+
+    doc = get_owned(db, Document, p.tenant_id, document_id, label="Document")
+    return spreadsheet_service.analyse(db, doc)
+
+
+class SpreadsheetImportIn(BaseModel):
+    sheet: str = Field(min_length=1, max_length=200)
+    object_type_id: uuid.UUID
+    mapping: dict[str, str] = Field(default_factory=dict)  # column → code | name | <technical_name>
+    link: bool = True
+    update_existing: bool = False
+
+
+@router.post("/{document_id}/spreadsheet-import")
+def spreadsheet_import(document_id: uuid.UUID, body: SpreadsheetImportIn, p: Principal = Depends(require("document:read")),
+                       db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    from app.services import spreadsheet_service
+
+    doc = get_owned(db, Document, p.tenant_id, document_id, label="Document")
+    out = spreadsheet_service.import_rows(db, doc, p, sheet=body.sheet, object_type_id=body.object_type_id, mapping=body.mapping,
+                                          link=body.link, update_existing=body.update_existing)
+    p.audit(db, "document.spreadsheet_imported", resource_type="document", resource_id=doc.id,
+            details={"sheet": body.sheet, "object_type_id": str(body.object_type_id), **{k: v for k, v in out.items() if k != "errors"}})
+    db.commit()
+    return out
