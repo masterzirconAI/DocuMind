@@ -1,16 +1,39 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUp, MessageSquarePlus, Sparkles } from "lucide-react";
+import { ArrowUp, Clock, MessageSquarePlus, MessagesSquare, Sparkles, Workflow } from "lucide-react";
 import { api } from "@/api/client";
 import { cn, timeAgo } from "@/utils/format";
-import { Button, Card, Spinner } from "@/components/ui/primitives";
-import { ActionCard, type Conv, SUGGESTIONS, useVictorChat } from "@/features/victor/shared";
+import { Button, Card, Spinner, Tabs } from "@/components/ui/primitives";
+import { ActionCard, type Conv, PendingCard, SUGGESTIONS, useVictorChat } from "@/features/victor/shared";
+import { DelegationsPanel, HistoryPanel } from "@/features/victor/VictorDelegations";
+import { useCan } from "@/stores/session";
+import { t } from "@/i18n";
+
+type Tab = "chat" | "delegations" | "history";
 
 export default function VictorPage() {
+  const [params, setParams] = useSearchParams();
+  const can = useCan();
+  const tab = (params.get("tab") as Tab) || "chat";
+  const setTab = (v: Tab) => setParams(v === "chat" ? {} : { tab: v });
+  return (
+    <div className="space-y-4">
+      <Tabs value={tab} onChange={setTab} items={[
+        { value: "chat", label: t("Conversation"), icon: MessagesSquare },
+        { value: "delegations", label: t("Délégations"), icon: Workflow },
+        { value: "history", label: t("Historique des traitements"), icon: Clock },
+      ]} />
+      {tab === "chat" && <VictorChat initial={params.get("c")} />}
+      {tab === "delegations" && <DelegationsPanel />}
+      {tab === "history" && <HistoryPanel admin={can("audit:read") || can("tenant_settings:administer")} />}
+    </div>
+  );
+}
+
+function VictorChat({ initial }: { initial: string | null }) {
   const { data: convs = [] } = useQuery({ queryKey: ["victor-convs"], queryFn: () => api<Conv[]>("/victor/conversations") });
-  const [params] = useSearchParams();
-  const { active, setActive, messages, setMessages, busy, phase, send: ask } = useVictorChat(params.get("c"));
+  const { active, setActive, messages, setMessages, busy, phase, send: ask, updatePending } = useVictorChat(initial);
   const [text, setText] = useState("");
   const bottom = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -21,7 +44,7 @@ export default function VictorPage() {
   const send = (q = text) => { setText(""); void ask(q, setText); };
 
   return (
-    <div className="grid h-[calc(100vh-8rem)] gap-4 lg:grid-cols-[240px_1fr]">
+    <div className="grid h-[calc(100vh-12rem)] gap-4 lg:grid-cols-[240px_1fr]">
       <Card className="hidden flex-col overflow-hidden lg:flex">
         <div className="border-b p-3"><Button className="w-full" variant="outline" onClick={() => setActive(null)}><MessageSquarePlus /> Nouvelle conversation</Button></div>
         <div className="flex-1 space-y-0.5 overflow-y-auto p-2">
@@ -34,7 +57,7 @@ export default function VictorPage() {
       <Card className="flex min-h-0 flex-col">
         <div className="flex items-center gap-2 border-b px-5 py-3">
           <div className="flex size-8 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 text-white"><Sparkles className="size-4" /></div>
-          <div><div className="text-sm font-semibold">Victor</div><div className="text-xs text-muted-foreground">Orchestrateur IA — cherche, compte, crée des filtres et des rapports avec vos droits uniquement.</div></div>
+          <div><div className="text-sm font-semibold">Victor</div><div className="text-xs text-muted-foreground">Orchestrateur IA — répartit le travail entre Lina, les agents et l'IA documentaire, avec vos droits uniquement.</div></div>
         </div>
         <div className="flex-1 space-y-4 overflow-y-auto p-5">
           {messages.length === 0 && (
@@ -48,6 +71,7 @@ export default function VictorPage() {
               <div className={cn("max-w-[85%] space-y-2 rounded-xl px-4 py-2.5 text-sm", m.role === "user" ? "bg-primary text-primary-foreground" : "bg-muted/60")}>
                 {m.content && <div className="whitespace-pre-wrap">{m.content}</div>}
                 {(m.meta.actions ?? []).map((a, i) => <ActionCard key={i} a={a} />)}
+                {(m.meta.pending_actions ?? []).map((p) => <PendingCard key={p.id} messageId={m.id} p={p} onChange={(np) => updatePending(m.id, np)} />)}
               </div>
             </div>))}
           {busy && <div className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> {phase ?? "Victor travaille…"}</div>}

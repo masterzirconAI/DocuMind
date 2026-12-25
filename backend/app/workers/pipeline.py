@@ -426,7 +426,24 @@ def _run_pipeline(tenant_id: uuid.UUID, document_id: uuid.UUID, *, force: bool =
                 summary[step] = job.status.value
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
+    if summary.get("publication") == "completed":
+        _dispatch_delegations(tenant_id, document_id)
     return summary
+
+
+def _dispatch_delegations(tenant_id: uuid.UUID, document_id: uuid.UUID) -> None:
+    """Delegations « à la réception d'un document » (Victor) — never blocks the pipeline."""
+    try:
+        from app.services import delegation_service
+
+        with session_scope(tenant_id=tenant_id) as db:
+            wanted = any(r.get("enabled") and r.get("trigger") == "document_received" for r in delegation_service._rows(db, tenant_id))
+        if wanted:
+            from app.workers.celery_app import victor_document_delegations_task
+
+            victor_document_delegations_task.delay(str(tenant_id), str(document_id))
+    except Exception:  # noqa: BLE001
+        log.warning("delegation_dispatch_failed", extra={"document_id": str(document_id)})
 
 
 def _finish(job: ProcessingJob, started: float) -> None:

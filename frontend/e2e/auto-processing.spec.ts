@@ -9,7 +9,8 @@ test("automatic processing: incoming documents wait, a member processes them fro
   try {
     const name = `AUTO-${Date.now().toString(36)}`;
     const doc = await uploadPdf(request, token, `${name}.pdf`, [`Facture ${name}`]);
-    await expect.poll(async () => (await (await request.get(`/api/v1/documents/${doc.id}`, { headers: H })).json()).status).toBe("uploaded");
+    await expect.poll(async () => ((await (await request.get("/api/v1/auto-processing/pending", { headers: H })).json()).items as { id: string }[])
+      .some((d) => d.id === doc.id), { timeout: 30_000 }).toBe(true);
 
     await login(page);
     await page.goto("/workspace");

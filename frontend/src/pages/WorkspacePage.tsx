@@ -22,6 +22,7 @@ import type { DocumentFilters, DocumentStatus, DocumentSummary, Page } from "@/t
 import { cn, formatDate, formatDateTime, timeAgo } from "@/utils/format";
 import { Badge, Button, EmptyState, Input, Select, Skeleton, Spinner, Switch, Tabs } from "@/components/ui/primitives";
 import { DocumentStatusBadge } from "@/components/StatusBadge";
+import { LaunchVictor } from "@/features/victor/LaunchVictor";
 import { MetadataPanel } from "@/features/viewer/MetadataPanel";
 import { WorkflowPanel } from "@/features/viewer/WorkflowPanel";
 import { HistoryPanel } from "@/features/viewer/CollabPanels";
@@ -109,6 +110,7 @@ export default function WorkspacePage() {
   const list = useQuery({
     queryKey: ["workspace", "list", sourceKey(source), q, typeId, status, page],
     placeholderData: (prev) => prev,
+    refetchInterval: source.kind === "basket" && source.key === "pending_processing" ? 15_000 : 60_000,
     queryFn: async () => {
       const paging = { page, page_size: PAGE_SIZE };
       if (source.kind === "queue")
@@ -207,6 +209,12 @@ export default function WorkspacePage() {
           </div>
         </div>
 
+        {checked.size > 0 && (
+          <div className="flex items-center gap-2 border-b border-border/70 bg-accent/40 px-4 py-2 text-xs">
+            <span className="font-medium">{checked.size} {t("sélectionné(s)")}</span>
+            <LaunchVictor compact context={{ module: t("Poste de traitement"), label: `${checked.size} ${t("document(s) sélectionné(s)")}`, entity_type: "document", entity_ids: [...checked] }} />
+          </div>
+        )}
         {pendingMode && auto.data?.enabled && (
           <div className="flex flex-wrap items-center gap-3 border-b border-border/70 bg-primary/[0.04] px-4 py-2.5" data-testid="auto-bar">
             <Wand2 className="size-4 shrink-0 text-primary" />
@@ -239,7 +247,7 @@ export default function WorkspacePage() {
             <table className="w-full table-fixed text-sm">
               <thead className="sticky top-0 z-[1] bg-muted/80 text-left text-xs font-medium text-muted-foreground backdrop-blur">
                 <tr>
-                  {pendingMode && (
+                  {(
                     <th className="w-10 pl-4">
                       <input type="checkbox" aria-label={t("Tout sélectionner")} className="size-4 accent-[hsl(var(--primary))]"
                              checked={rows.length > 0 && checked.size === rows.length}
@@ -262,7 +270,7 @@ export default function WorkspacePage() {
                         className={cn("cursor-pointer border-b border-border/50 transition-colors",
                                       active ? "bg-primary/[0.07] shadow-[inset_3px_0_0] shadow-primary" : "hover:bg-muted/50")}
                         data-testid="ws-row">
-                      {pendingMode && (
+                      {(
                         <td className="w-10 pl-4" onClick={(e) => e.stopPropagation()}>
                           <input type="checkbox" aria-label={t("Sélectionner")} className="size-4 accent-[hsl(var(--primary))]"
                                  checked={checked.has(d.id)}
@@ -535,6 +543,7 @@ function DocumentCard({ id, wf, onClose, held, onProcess, busy }: {
         )}
         <div className="mt-3 flex gap-2">
           <Button size="sm" asChild className="flex-1"><Link to={`/documents/${d.id}`}><Eye className="size-3.5" /> {t("Ouvrir")}</Link></Button>
+          <LaunchVictor compact label={t("Victor")} context={{ module: t("Poste de traitement"), label: d.title, entity_type: "document", entity_id: d.id }} />
         </div>
       </div>
       <Tabs value={tab} onChange={setTab} className="px-3 pt-2" items={[

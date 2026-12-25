@@ -1,3 +1,4 @@
+import { LaunchVictor } from "@/features/victor/LaunchVictor";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -50,6 +51,7 @@ export default function ProjectPage() {
           <h1 className="truncate text-lg font-semibold">{p.name}</h1>
           <p className="text-xs text-muted-foreground">{p.code} · {METHODOLOGY[p.methodology]} · {PROJECT_STATUS[p.status]} · responsable {p.owner_name}</p>
         </div>
+        <LaunchVictor compact context={{ module: "Projets", label: `${p.code} · ${p.name}`, entity_type: "project", entity_id: p.code }} />
         <Link to={`/agents?agent=project_manager&project=${p.code}`}><Button variant="outline" size="sm"><Bot /> Chef de projet IA</Button></Link>
         {canEdit && <Button size="sm" onClick={() => setEditing({ kind: p.methodology === "kanban" ? "task" : "story", status: "backlog", priority: 3 })}><Plus /> Nouvel élément</Button>}
       </div>

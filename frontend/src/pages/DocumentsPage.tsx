@@ -1,3 +1,4 @@
+import { LaunchVictor } from "@/features/victor/LaunchVictor";
 import { ActiveServiceNotice } from "@/features/ServiceSwitcher";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -145,6 +146,7 @@ export default function DocumentsPage() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
+            <LaunchVictor context={{ module: t("Documents"), label: activeView?.name ?? currentFolder?.name ?? undefined }} />
             {can("document:share") && (filters.folder_id || filters.document_type_id || filters.tag) && (
               <Button variant="outline" onClick={() => setShareTarget({
                 kind: "filter",
@@ -229,6 +231,7 @@ export default function DocumentsPage() {
                   <Button size="sm" variant="outline" onClick={() => setMailIds([...selected])}><Mail /> {t("Envoyer par e-mail")}</Button>
                   {selected.size >= 2 && selected.size <= 4 && (
                     <Button size="sm" variant="outline" onClick={() => navigate(`/compare?ids=${[...selected].join(",")}`)}><Columns2 /> {t("Afficher côte à côte")}</Button>)}
+                  <LaunchVictor compact context={{ module: t("Documents"), label: `${selected.size} ${t("document(s) sélectionné(s)")}`, entity_type: "document", entity_ids: [...selected] }} />
                   <button className="text-xs text-primary hover:underline" onClick={() => setSelected(new Set())}>{t("Désélectionner")}</button>
                 </div>
               )}

@@ -106,7 +106,7 @@ const NAV: { section: string; mode: Mode; items: NavItem[] }[] = [
     items: [
       { to: "/victor", label: t("Victor"), icon: Sparkles, perm: "ai_assistant:read", module: "victor" },
       { to: "/lina", label: t("Assistant Lina"), icon: Bot, perm: "ai_assistant:read", module: "ai" },
-      { to: "/agents", label: t("Agents IA"), icon: Bot, perm: "ai_assistant:read", module: "ai" },
+      { to: "/agents", label: t("Agents IA"), icon: Bot, perm: "ai_assistant:read", module: "agents" },
       { to: "/projects", label: t("Projets"), icon: FolderKanban, perm: "project:read", module: "projects" },
       { to: "/reports", label: t("Reporting"), icon: BarChart3, perm: "report:read", module: "reporting" },
       { to: "/risks", label: t("Risques"), icon: Radar, perm: "risk:read", flag: "risks" },

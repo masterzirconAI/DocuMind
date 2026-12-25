@@ -1,3 +1,5 @@
+import { LaunchVictor } from "@/features/victor/LaunchVictor";
+import type { VictorContext } from "@/stores/victor";
 /** Design-system primitives (shadcn/ui conventions, single source of truth for styling). */
 import * as React from "react";
 import { Slot } from "@radix-ui/react-slot";
@@ -350,11 +352,14 @@ export function PageHeader({
   description,
   actions,
   icon: Icon,
+  victor,
 }: {
   title: string;
   description?: string;
   actions?: React.ReactNode;
   icon?: React.ComponentType<{ className?: string }>;
+  /** « Lancer Victor » on every module: false to hide, or a custom context. */
+  victor?: false | VictorContext;
 }) {
   const RouteIcon = Icon ?? usePageIcon();
   return (
@@ -371,7 +376,12 @@ export function PageHeader({
           {description && <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{description}</p>}
         </div>
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {(actions || victor !== false) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {victor !== false && <LaunchVictor context={{ module: title, ...(victor || {}) }} />}
+          {actions}
+        </div>
+      )}
     </div>
   );
 }

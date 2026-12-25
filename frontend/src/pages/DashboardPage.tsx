@@ -1,3 +1,4 @@
+import { LaunchVictor } from "@/features/victor/LaunchVictor";
 import { PendingForMe, PinnedReports } from "@/features/home/PendingForMe";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
@@ -109,6 +110,8 @@ export default function DashboardPage() {
             </p>
             <h1 className="mt-1 text-3xl font-semibold tracking-tight text-white">{greeting(firstName)}</h1>
             <p className="mt-2 max-w-xl text-[15px] text-sidebar-foreground/80">{isLoading ? "…" : summary}</p>
+            <LaunchVictor className="mt-4 border-white/25 bg-white/10 from-transparent via-transparent to-transparent text-white hover:border-white/50 hover:bg-white/15" label={t("Demander à Victor")}
+                          context={{ module: t("Tableau de bord"), suggestions: ["Qu'est-ce qui m'attend aujourd'hui ?", "Résume l'activité documentaire de la semaine", "Quels documents sont en attente de traitement ?", "Fais un rapport des documents par type ce mois-ci"] }} />
           </div>
           <form onSubmit={(e) => { e.preventDefault(); if (q.trim()) navigate(`/documents?q=${encodeURIComponent(q.trim())}&sort=relevance`); }} role="search">
             <label className="flex h-12 items-center gap-3 rounded-xl bg-white px-4 text-foreground shadow-lg shadow-black/20 focus-within:ring-4 focus-within:ring-blue-400/30">

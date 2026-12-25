@@ -210,6 +210,30 @@ def t_update_task_status(db: Session, principal: Any, agent: AIAgent, args: dict
     return {"task": key, "status": t.status}
 
 
+def t_consult_agent(db: Session, principal: Any, agent: AIAgent, args: dict[str, Any]) -> dict[str, Any]:
+    """Agents talk to each other: ask a colleague agent (one level only — a consulted agent cannot consult again)."""
+    from app.models import LinaConversation
+
+    code = str(args.get("agent") or "").strip()
+    question = str(args.get("question") or "").strip()[:2000]
+    if not code or not question or code == agent.code:
+        raise ValidationFailed("agent (un autre agent) et question sont obligatoires")
+    if getattr(principal, "_consult_depth", 0) >= 1:
+        raise ValidationFailed("Un agent consulté ne peut pas consulter à son tour")
+    other = db.scalar(select(AIAgent).where(AIAgent.tenant_id == principal.tenant_id, AIAgent.code == code, AIAgent.status == "active"))
+    if other is None:
+        raise NotFound("Agent inconnu")
+    conv = LinaConversation(tenant_id=principal.tenant_id, user_id=principal.user.id, title=f"{agent.name} → {other.name} : {question[:80]}",
+                            scope={"assistant": other.code, "consulted_by": agent.code})
+    db.add(conv)
+    db.flush()
+    from types import SimpleNamespace
+
+    inner = SimpleNamespace(tenant_id=principal.tenant_id, permissions=principal.permissions, user=principal.user, _consult_depth=1)
+    reply = ask(db, inner, other, conv, question)
+    return {"by": other.name, "answer": reply.content[:2500], "conversation_link": f"/agents?c={conv.id}"}
+
+
 DOC = "documents"
 TOOLS: dict[str, Tool] = {t.name: t for t in [
     Tool("search_documents", "Rechercher des documents", "search_documents(q, limit?) : documents accessibles correspondant à la recherche.",
@@ -236,6 +260,8 @@ TOOLS: dict[str, Tool] = {t.name: t for t in [
          t_create_risk, mutating=True, permission="project:update", module="projects"),
     Tool("update_task_status", "Changer le statut d'une tâche (avec confirmation)", "update_task_status(task: CODE-12, status: backlog|todo|in_progress|review|blocked|done) : propose le changement.",
          t_update_task_status, mutating=True, permission="project:update", module="projects"),
+    Tool("consult_agent", "Consulter un autre agent", "consult_agent(agent: code, question) : demande l'avis d'un agent collègue (ex. document_expert, business_analyst).",
+         t_consult_agent, permission="ai_assistant:read", module="agents"),
     Tool("create_view", "Enregistrer un filtre (avec confirmation)", "create_view(name, filtres…) : propose d'enregistrer un filtre de documents personnel.",
          _victor("create_view"), mutating=True, permission="document:read"),
 ]}
@@ -331,7 +357,10 @@ def tools_for(db: Session, principal: Any, agent: AIAgent) -> list[Tool]:
     from app.services.license_service import module_enabled
 
     out = []
-    for name in agent.tools:
+    names = list(agent.tools)
+    if "consult_agent" not in names and getattr(principal, "_consult_depth", 0) < 1:
+        names.append("consult_agent")  # every agent can talk to its colleagues
+    for name in names:
         tool = TOOLS.get(name)
         if tool is None or (tool.permission and tool.permission not in principal.permissions):
             continue

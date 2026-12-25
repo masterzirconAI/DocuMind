@@ -22,9 +22,20 @@ router = APIRouter(prefix="/victor", tags=["Victor"])
 VICTOR = {"assistant": "victor"}
 
 
+class VictorContext(BaseModel):
+    """Where Victor was launched from: the module, and the selected item(s) if any."""
+    module: str | None = Field(default=None, max_length=80)
+    path: str | None = Field(default=None, max_length=200)
+    label: str | None = Field(default=None, max_length=200)
+    entity_type: str | None = Field(default=None, max_length=30)
+    entity_id: str | None = Field(default=None, max_length=60)
+    entity_ids: list[str] = Field(default_factory=list, max_length=50)
+
+
 class AskIn(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
     conversation_id: uuid.UUID | None = None
+    context: VictorContext | None = None
 
 
 @router.get("/conversations")
@@ -55,7 +66,7 @@ def ask(body: AskIn, p: Principal = Depends(require("ai_assistant:read")), db: S
         db.add(conv)
         db.flush()
     try:
-        reply = victor_service.ask(db, p, conv, body.message)
+        reply = victor_service.ask(db, p, conv, body.message, body.context.model_dump(exclude_none=True) if body.context else None)
     except AIProviderError as exc:
         db.commit()
         raise ValidationFailed(f"The AI provider did not answer: {exc}", code="ai_provider_error") from exc
@@ -101,11 +112,14 @@ def ask_stream(body: AskIn, p: Principal = Depends(require("ai_assistant:read"))
                 doc_access.set_scope(s, scope)
                 conversation = s.get(LinaConversation, conv_id)
                 reply = None
-                for kind, payload in victor_service.ask_iter(s, principal, conversation, body.message):
+                ctx = body.context.model_dump(exclude_none=True) if body.context else None
+                for kind, payload in victor_service.ask_iter(s, principal, conversation, body.message, ctx):
                     if kind == "thinking":
                         yield sse("thinking", {"step": payload})
                     elif kind == "step":
                         yield sse("step", payload)
+                    elif kind == "pending":
+                        yield sse("pending", payload)
                     else:
                         reply = payload
                 audit_service.record(s, action="victor.asked", tenant_id=principal.tenant_id, actor_user_id=principal.user.id,
@@ -120,3 +134,107 @@ def ask_stream(body: AskIn, p: Principal = Depends(require("ai_assistant:read"))
 
     return StreamingResponse(events(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+class ResolveIn(BaseModel):
+    approve: bool
+
+
+@router.post("/messages/{message_id}/actions/{action_id}", dependencies=[Depends(require_module("victor"))])
+def resolve_action(message_id: uuid.UUID, action_id: str, body: ResolveIn, p: Principal = Depends(require("ai_assistant:read")),
+                   db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    """Confirm or refuse an action Victor proposed. It runs with the user's permissions at this moment."""
+    from app.core.errors import NotFound
+    from app.models import LinaMessage
+
+    msg = db.get(LinaMessage, message_id)
+    conv = db.get(LinaConversation, msg.conversation_id) if msg else None
+    if msg is None or conv is None or conv.tenant_id != p.tenant_id or conv.user_id != p.user.id or (conv.scope or {}).get("assistant") != "victor":
+        raise NotFound("Message introuvable")
+    action = victor_service.resolve_action(db, p, msg, action_id, body.approve)
+    p.audit(db, "victor.action", resource_type="assistant_conversation", resource_id=conv.id,
+            details={"tool": action["tool"], "status": action["status"]})
+    db.commit()
+    return action
+
+
+# ------------------------------------------------------------------ delegations & processing history
+class DelegationIn(BaseModel):
+    name: str | None = Field(default=None, max_length=120)
+    trigger: str = Field(pattern="^(document_received|workflow_task|daily)$")
+    instruction: str = Field(min_length=5, max_length=2000)
+    assignee: str = Field(default="victor", max_length=60)
+    mode: str = Field(default="propose", pattern="^(propose|auto)$")
+    scope: str = Field(default="user", pattern="^(user|organisation)$")
+    enabled: bool = True
+    filters: dict[str, str] = Field(default_factory=dict)
+    daily_hour: int = Field(default=7, ge=0, le=23)
+
+
+@router.get("/delegations")
+def list_delegations(p: Principal = Depends(require("ai_assistant:read")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    from app.services import delegation_service as ds
+    from app.services.victor_tools import t_list_agents
+
+    try:
+        agents = t_list_agents(db, p, {})["agents"]
+    except Exception:  # noqa: BLE001 - the AI module may be off
+        agents = []
+    return {"delegations": ds.visible(db, p), "agents": agents, "can_organisation": p.can("tenant_settings:administer")}
+
+
+@router.post("/delegations", status_code=201, dependencies=[Depends(require_module("victor"))])
+def create_delegation(body: DelegationIn, p: Principal = Depends(require("ai_assistant:read")),
+                      db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    from app.services import delegation_service as ds
+
+    rule = ds.create(db, p, body.model_dump())
+    p.audit(db, "victor.delegation_create", resource_type="delegation", details={"id": rule["id"], "trigger": rule["trigger"], "scope": rule["scope"]})
+    db.commit()
+    return rule
+
+
+@router.put("/delegations/{rule_id}")
+def update_delegation(rule_id: str, body: DelegationIn, p: Principal = Depends(require("ai_assistant:read")),
+                      db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    from app.services import delegation_service as ds
+
+    rule = ds.update(db, p, rule_id, body.model_dump())
+    db.commit()
+    return rule
+
+
+@router.delete("/delegations/{rule_id}", status_code=204)
+def delete_delegation(rule_id: str, p: Principal = Depends(require("ai_assistant:read")), db: Session = Depends(get_db, scope="function")) -> None:
+    from app.services import delegation_service as ds
+
+    ds.delete(db, p, rule_id)
+    p.audit(db, "victor.delegation_delete", resource_type="delegation", details={"id": rule_id})
+    db.commit()
+
+
+@router.post("/delegations/{rule_id}/run", dependencies=[Depends(require_module("victor"))])
+def run_delegation(rule_id: str, p: Principal = Depends(require("ai_assistant:read")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    """Try a delegation now (as its owner)."""
+    from app.core.errors import NotFound
+    from app.services import delegation_service as ds
+
+    rule = next((r for r in ds.visible(db, p) if r["id"] == rule_id), None)
+    if rule is None:
+        raise NotFound("Délégation introuvable")
+    if ai_service.active_provider(db, p.tenant_id) is None:
+        raise Conflict("Victor needs an AI provider", code="ai_not_configured")
+    conv_id = ds.run(db, p.tenant_id, rule, event="manual", context={"module": "Délégation (essai)"})
+    db.commit()
+    return {"conversation_id": str(conv_id) if conv_id else None}
+
+
+@router.get("/history")
+def processing_history(scope: str = "me", delegation: str | None = None, p: Principal = Depends(require("ai_assistant:read")),
+                       db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
+    """What Victor did, proposed, and what was confirmed — for me, or for the whole organisation (auditors / admins)."""
+    from app.services import delegation_service as ds
+
+    if scope == "all" and not (p.can("audit:read") or p.can("tenant_settings:administer")):
+        scope = "me"
+    return ds.history(db, p, scope=scope, delegation=delegation)

@@ -19,7 +19,7 @@ from app.security.permissions import ALL_PERMISSIONS
 from app.services import agent_service, ai_service, lina_service
 from app.services.license_service import require_module
 
-router = APIRouter(prefix="/agents", tags=["AI agents"], dependencies=[Depends(require_module("ai"))])
+router = APIRouter(prefix="/agents", tags=["AI agents"], dependencies=[Depends(require_module("agents"))])
 ADMIN = "prompt:administer"
 
 

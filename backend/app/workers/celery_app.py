@@ -40,6 +40,7 @@ celery_app.conf.update(
         "auto-processing-sweep": {"task": "documind.auto_processing_sweep", "schedule": 3600.0},
         # ticks every 5 min; the scan itself runs every `scan_interval_minutes` (30) and key checks every 24 h
         "openrouter-refresh": {"task": "documind.openrouter_refresh", "schedule": 300.0},
+        "victor-delegations": {"task": "documind.victor_delegations_sweep", "schedule": 600.0},
     },
 )
 
@@ -132,6 +133,22 @@ def retention_sweep_task() -> dict:
     from app.services.retention_service import sweep
 
     return sweep()
+
+
+@celery_app.task(name="documind.victor_delegations_sweep")
+def victor_delegations_sweep_task() -> dict:
+    from app.services.delegation_service import sweep
+
+    return sweep()
+
+
+@celery_app.task(name="documind.victor_document_delegations")
+def victor_document_delegations_task(tenant_id: str, document_id: str) -> int:
+    import uuid as _uuid
+
+    from app.services.delegation_service import on_document_processed
+
+    return on_document_processed(_uuid.UUID(tenant_id), _uuid.UUID(document_id))
 
 
 @celery_app.task(name="documind.openrouter_refresh")

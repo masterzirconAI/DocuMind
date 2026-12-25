@@ -15,6 +15,7 @@ import { Preview } from "@/features/viewer/Preview";
 import { MetadataPanel } from "@/features/viewer/MetadataPanel";
 import { ObjectsPanel } from "@/features/viewer/ObjectsPanel";
 import { AIBar } from "@/features/viewer/AIBar";
+import { LaunchVictor } from "@/features/victor/LaunchVictor";
 import { WorkflowPanel } from "@/features/viewer/WorkflowPanel";
 import { DocumentSignatures } from "@/features/signatures/Signatures";
 import { DocumentCertification } from "@/features/signatures/Certification";
@@ -120,6 +121,9 @@ export default function DocumentViewerPage() {
     <div className="-my-2 flex min-h-[calc(100vh-7rem)] flex-col md:h-[calc(100vh-7rem)]">
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <Button variant="ghost" size="icon" onClick={() => navigate(-1)} aria-label={t("Retour")}><ArrowLeft /></Button>
+        <div className="order-last sm:order-none sm:ml-auto">
+          <LaunchVictor compact context={{ module: t("Document"), label: doc.title, entity_type: "document", entity_id: doc.id }} />
+        </div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="truncate text-lg font-semibold tracking-tight">{doc.title}</h1>
