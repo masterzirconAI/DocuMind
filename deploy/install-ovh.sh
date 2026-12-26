@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Doctasens AI — installation or update on an OVHcloud VPS (Ubuntu 22.04/24.04 or Debian 12).
+# Run on the server:  curl -fsSL https://raw.githubusercontent.com/masterzirconAI/DocuMind/main/deploy/install-ovh.sh | sudo bash -s -- [path/to/.env.prod]
+# The Windows helper Installer-Serveur-OVH.bat does all of this from your PC (copies .env.prod, then runs this script).
+# Idempotent: run it again to update. Secrets never leave the server; nothing is printed.
+set -euo pipefail
+APP=/opt/documind
+REPO=https://github.com/masterzirconAI/DocuMind.git
+ENV_SRC="${1:-}"
+say() { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
+[ "$(id -u)" -eq 0 ] || { echo "Lancez ce script avec sudo." >&2; exit 1; }
+export DEBIAN_FRONTEND=noninteractive
+
+say "Paquets système et pare-feu"
+apt-get update -q
+apt-get install -yq ca-certificates curl git ufw >/dev/null
+ufw allow OpenSSH >/dev/null; ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; ufw allow 443/udp >/dev/null
+ufw --force enable >/dev/null
+# swap: OCR and AI processing are memory hungry; avoid out-of-memory kills on small VPS
+if ! swapon --show | grep -q .; then fallocate -l 4G /swapfile && chmod 600 /swapfile && mkswap /swapfile >/dev/null && swapon /swapfile && echo '/swapfile none swap sw 0 0' >> /etc/fstab; fi
+
+if ! command -v docker >/dev/null; then
+  say "Installation de Docker"
+  curl -fsSL https://get.docker.com | sh >/dev/null
+fi
+systemctl enable --now docker >/dev/null
+
+say "Code de l'application dans $APP"
+if [ -d "$APP/.git" ]; then git -C "$APP" fetch --quiet origin && git -C "$APP" reset --quiet --hard origin/main
+else git clone --quiet --depth 1 "$REPO" "$APP"; fi
+
+if [ -n "$ENV_SRC" ] && [ -f "$ENV_SRC" ]; then install -m 600 "$ENV_SRC" "$APP/.env.prod"; rm -f "$ENV_SRC"; fi
+[ -f "$APP/.env.prod" ] || { echo "Fichier $APP/.env.prod manquant : copiez deploy/.env.prod de votre poste." >&2; exit 1; }
+chmod 600 "$APP/.env.prod"
+DOMAIN=$(grep -E '^DOMAIN=' "$APP/.env.prod" | cut -d= -f2-)
+OWNER=$(grep -E '^GHCR_OWNER=' "$APP/.env.prod" | cut -d= -f2- || true); OWNER=${OWNER:-masterzirconai}
+TAG=$(grep -E '^DOCUMIND_TAG=' "$APP/.env.prod" | cut -d= -f2- || true); TAG=${TAG:-main}
+
+say "Images de l'application"
+cd "$APP"
+if ! docker pull -q "ghcr.io/$OWNER/documind-api:$TAG" >/dev/null 2>&1 || ! docker pull -q "ghcr.io/$OWNER/documind-web:$TAG" >/dev/null 2>&1; then
+  echo "Images publiées indisponibles : construction sur le serveur (quelques minutes)…"
+  docker build -q -t "ghcr.io/$OWNER/documind-api:$TAG" backend >/dev/null
+  docker build -q -t "ghcr.io/$OWNER/documind-web:$TAG" frontend >/dev/null
+  sed -i 's/^\$COMPOSE pull$/$COMPOSE pull --ignore-pull-failures --quiet || true/' deploy/update.sh
+fi
+
+say "Démarrage (HTTPS automatique pour $DOMAIN)"
+chmod +x deploy/*.sh
+./deploy/update.sh
+
+# daily database / files backup at 03:15 when the bundled database is used
+if grep -q '^DOCUMIND_DATABASE_URL=.*@db:5432' .env.prod; then
+  echo "15 3 * * * root cd $APP && ./deploy/backup.sh >> /var/log/documind-backup.log 2>&1" > /etc/cron.d/documind-backup
+fi
+IP=$(curl -fsS4 --max-time 5 https://api.ipify.org || hostname -I | awk '{print $1}')
+printf '\n\033[1;32mDoctasens AI tourne sur ce serveur.\033[0m\n'
+printf 'DNS chez OVH : enregistrement A  %s  →  %s  (puis https://%s)\n\n' "${DOMAIN%%.zirconai.fr}" "$IP" "$DOMAIN"

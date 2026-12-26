@@ -1,0 +1,65 @@
+# Héberger Doctasens AI entièrement chez OVHcloud
+
+Tout tourne sur un VPS OVH : interface, API, traitements (OCR, IA, imports), planificateur, Redis, HTTPS automatique.
+Le domaine `doctasensai.zirconai.fr` (DNS OVH) pointe directement sur ce VPS. La base de données est au choix :
+Supabase (déjà prête, `deploy/.env.prod` actuel) ou PostgreSQL sur le VPS (voir « Base de données sur le VPS »).
+
+## 1. Commander le VPS (espace client OVHcloud)
+
+- Modèle conseillé : **VPS-2** (4 vCores, 8 Go, 75 Go NVMe). VPS-1 (4 Go) est trop juste pour l'OCR et l'IA.
+- Localisation : France (Gravelines, Roubaix ou Strasbourg) pour le RGPD.
+- Système : **Ubuntu 24.04**.
+- Accès : le mot de passe de l'utilisateur `ubuntu` arrive par e-mail (ou ajoutez votre clé SSH publique).
+
+## 2. Installer depuis votre PC
+
+Double-cliquez **`Installer-Serveur-OVH.bat`** (à la racine du projet), saisissez l'adresse IP du VPS et
+l'utilisateur (`ubuntu`). Le mot de passe est demandé par SSH dans la fenêtre. Le script :
+
+1. copie `deploy\.env.prod` sur le serveur (jamais affiché) ;
+2. installe Docker, le pare-feu (22, 80, 443), un fichier d'échange de 4 Go ;
+3. récupère le code depuis GitHub dans `/opt/documind` ;
+4. télécharge les images publiées par la CI, ou les construit sur le serveur ;
+5. démarre l'application et vérifie que l'API répond.
+
+Relancez le même fichier pour chaque mise à jour.
+
+## 3. DNS chez OVH
+
+*Web Cloud → Noms de domaine → zirconai.fr → Zone DNS* :
+
+- **supprimez** le CNAME `doctasensai` (Vercel) ;
+- **ajoutez** un enregistrement **A** : sous-domaine `doctasensai` → adresse IP du VPS.
+
+Le certificat HTTPS est obtenu automatiquement dès que le DNS pointe sur le VPS (quelques minutes).
+Le projet Vercel `doctasens-ai` n'est alors plus utilisé ; il peut être supprimé dans Vercel.
+
+## 4. Première connexion
+
+https://doctasensai.zirconai.fr — compte Pilote `yassine.elhif@zirconai.fr`, mot de passe initial dans
+`deploy\pilot-initial.secret.txt` (changement demandé à la première connexion). Ensuite : clé OpenRouter
+(Pilote → OpenRouter) et e-mail (Pilote → E-mail).
+
+## Base de données sur le VPS (au lieu de Supabase)
+
+Dans `deploy\.env.prod`, remplacez la section base de données par :
+
+```
+DOCUMIND_DATABASE_URL=postgresql+psycopg://documind:<mot de passe>@db:5432/documind
+POSTGRES_PASSWORD=<le même mot de passe>
+RUN_MIGRATIONS=true
+DOCUMIND_DB_SCHEMA=
+DOCUMIND_DB_STARTUP_OPTIONS=true
+```
+
+puis relancez `Installer-Serveur-OVH.bat` : PostgreSQL + pgvector démarre sur le VPS, les migrations s'appliquent,
+et une sauvegarde quotidienne (03:15, `deploy/backup.sh`) est programmée. Pensez aussi à l'option de sauvegarde OVH du VPS.
+
+## Commandes utiles sur le serveur
+
+```
+cd /opt/documind
+sudo docker compose -f docker-compose.prod.yml --env-file .env.prod ps          # état
+sudo docker compose -f docker-compose.prod.yml --env-file .env.prod logs -f api # journaux de l'API
+sudo DOCUMIND_TAG=<sha> ./deploy/update.sh                                      # revenir à une version
+```
