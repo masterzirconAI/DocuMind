@@ -19,3 +19,9 @@ dump.rdb
 # local secrets generated for the operator
 *.secret.txt
 .vercel/
+# local runtime files (launcher logs, Redis dump, diagnostics)
+documind-launch.log
+wsl-install.log
+diagnostic-wsl.txt
+dump.rdb
+_sync/
