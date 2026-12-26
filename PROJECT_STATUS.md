@@ -143,7 +143,7 @@ Dépôt : https://github.com/masterzirconAI/DocuMind (branches `main`, `dev`) �
 
 ## Problèmes connus / limites
 
-- **Supabase à jour** (projet `gfndyqtkvfcdmnpugwdk`, révision 0044, 101 tables, pgvector dans le schéma `extensions`). Isolation vérifiée en tant que `smartged_app`, advisors sécurité sans alerte. Reste à activer le login de `smartged_app` avec votre mot de passe et à brancher l'API dessus.
+- **Supabase à jour** (projet `gfndyqtkvfcdmnpugwdk`, révision 0044, 101 tables, pgvector dans le schéma `extensions`). Isolation vérifiée en tant que `smartged_app`, advisors sécurité sans alerte. Login de `smartged_app` activé le 26/12/2026 (mot de passe aléatoire généré localement, seul le hachage SCRAM a transité vers Supabase ; fichier `deploy/smartged_app.secret.txt` sur le poste, ignoré par Git). Reste à reporter l'URL dans `deploy/.env.prod` et à brancher l'API dessus.
 - Les vues partagées ne mémorisent pas encore la sélection de colonnes du tableau.
 - **IA testée sans vraie clé** : adaptateurs vérifiés sur les formats de réponse officiels (transport HTTP simulé) et parcours navigateur avec un LLM local de test. Un essai avec une clé réelle reste à faire.
 - Recherche vectorielle exacte (pas d'index HNSW) : adaptée jusqu'à quelques centaines de milliers de passages par organisation ; un index par dimension sera ajouté au besoin.
@@ -192,7 +192,7 @@ Dépôt : https://github.com/masterzirconAI/DocuMind (branches `main`, `dev`) �
 **Livré le 25/12/2026 (nuit)** : règles par prompt / script restreint et assistant IA, échéances, modèles par type, rédaction avec Victor, protection anti-OCR avec empreinte. À décider : service .NET isolé si le vrai C# est indispensable (la migration 0044 a été appliquée sur Supabase le 26/12/2026).
 
 
-1. Mise en production : le kit est prêt (`docker-compose.prod.yml`, Caddy HTTPS, `deploy/*.sh`, images GHCR publiées par la CI, workflow « Deploy » SSH, guide `docs/DEPLOYMENT.md`). Reste côté client : activer le login de `smartged_app` sur Supabase, choisir le serveur et le domaine, renseigner SMTP et clé IA.
+1. Mise en production : le kit est prêt (`docker-compose.prod.yml`, Caddy HTTPS, `deploy/*.sh`, images GHCR publiées par la CI, workflow « Deploy » SSH, guide `docs/DEPLOYMENT.md`). Reste côté client : reporter l'URL `smartged_app` dans `.env.prod`, choisir le serveur et le domaine, renseigner SMTP et clé IA.
 2. Calibrer l'IA (classification, extraction, Victor) sur des documents réels.
 3. ACL au niveau dossier / document ; SSO (Entra ID, SAML) et MFA.
 4. Index vectoriel HNSW au-delà de quelques centaines de milliers de passages.
