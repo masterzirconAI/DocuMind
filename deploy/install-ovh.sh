@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Doctasens AI — installation or update on an OVHcloud VPS (Ubuntu 22.04/24.04 or Debian 12).
+# Doctasens AI — installation or update on a Linux server: OVHcloud VPS, Oracle Cloud Always Free (Arm), … (Ubuntu 22.04/24.04 or Debian 12).
 # Run on the server:  curl -fsSL https://raw.githubusercontent.com/masterzirconAI/DocuMind/main/deploy/install-ovh.sh | sudo bash -s -- [path/to/.env.prod]
 # The Windows helper Installer-Serveur-OVH.bat does all of this from your PC (copies .env.prod, then runs this script).
 # Idempotent: run it again to update. Secrets never leave the server; nothing is printed.
@@ -14,8 +14,20 @@ export DEBIAN_FRONTEND=noninteractive
 say "Paquets système et pare-feu"
 apt-get update -q
 apt-get install -yq ca-certificates curl git ufw >/dev/null
-ufw allow OpenSSH >/dev/null; ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; ufw allow 443/udp >/dev/null
-ufw --force enable >/dev/null
+if [ -f /etc/iptables/rules.v4 ] && grep -q REJECT /etc/iptables/rules.v4; then
+  # Oracle Cloud images ship iptables rules that reject everything but SSH: open HTTP / HTTPS before the REJECT rule
+  for port in 80 443; do
+    iptables -C INPUT -p tcp --dport $port -m state --state NEW -j ACCEPT 2>/dev/null || \
+      iptables -I INPUT "$(iptables -L INPUT --line-numbers | awk '/REJECT/{print $1; exit}')" -p tcp --dport $port -m state --state NEW -j ACCEPT
+  done
+  iptables -C INPUT -p udp --dport 443 -j ACCEPT 2>/dev/null || \
+    iptables -I INPUT "$(iptables -L INPUT --line-numbers | awk '/REJECT/{print $1; exit}')" -p udp --dport 443 -j ACCEPT
+  command -v netfilter-persistent >/dev/null && netfilter-persistent save >/dev/null
+  echo "Oracle Cloud : ouvrez aussi les ports 80 et 443 dans la « Security List » du réseau (VCN) de l'instance."
+else
+  ufw allow OpenSSH >/dev/null; ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; ufw allow 443/udp >/dev/null
+  ufw --force enable >/dev/null
+fi
 # swap: OCR and AI processing are memory hungry; avoid out-of-memory kills on small VPS
 if ! swapon --show | grep -q .; then fallocate -l 4G /swapfile && chmod 600 /swapfile && mkswap /swapfile >/dev/null && swapon /swapfile && echo '/swapfile none swap sw 0 0' >> /etc/fstab; fi
 

@@ -4,6 +4,24 @@ Tout tourne sur un VPS OVH : interface, API, traitements (OCR, IA, imports), pla
 Le domaine `doctasensai.zirconai.fr` (DNS OVH) pointe directement sur ce VPS. La base de données est au choix :
 Supabase (déjà prête, `deploy/.env.prod` actuel) ou PostgreSQL sur le VPS (voir « Base de données sur le VPS »).
 
+## Option gratuite (0 €) : API sur Oracle Cloud « Always Free »
+
+Site sur Vercel (gratuit), base sur Supabase (gratuit), IA via les modèles gratuits d'OpenRouter, et l'API sur un
+serveur Oracle Cloud gratuit sans limite de durée. Depuis juin 2026, l'offre Always Free donne 2 cœurs Arm et 12 Go de
+mémoire (forme `VM.Standard.A1.Flex`), suffisant pour démarrer. DNS : `api.doctasensai` (A) → IP du serveur, chez OVH.
+
+1. Créer un compte sur https://cloud.oracle.com/free (région **France Central (Paris)** ou **Marseille**, définitive).
+   Une carte bancaire est demandée pour vérifier l'identité ; rien n'est débité tant que vous restez sur les ressources
+   « Always Free » (ne cliquez pas sur « Upgrade »).
+2. *Compute → Instances → Create* : image **Ubuntu 24.04**, forme **Ampere VM.Standard.A1.Flex**, **2 OCPU / 12 Go**,
+   cochez « Assign a public IPv4 address », téléchargez la **clé privée SSH** proposée. Si Oracle répond « Out of capacity »,
+   réessayez plus tard ou dans un autre domaine de disponibilité.
+3. *Networking → Virtual cloud networks → (votre VCN) → Security Lists → Default* : ajoutez deux règles d'entrée
+   TCP depuis `0.0.0.0/0`, ports **80** et **443**.
+4. Chez OVH : enregistrement **A** `api.doctasensai` → IP publique de l'instance.
+5. Double-cliquez `Installer-Serveur-OVH.bat` : IP, utilisateur `ubuntu`, chemin de la clé privée téléchargée.
+   Le script ouvre aussi les ports dans le pare-feu interne de l'image Oracle et construit les images pour Arm.
+
 ## Variante retenue (26/12/2026) : site sur Vercel, API sur le VPS OVH
 
 Rien ne change pour le site (Vercel, `doctasensai.zirconai.fr`). Le VPS ne fait tourner que l'API et ses traitements,
