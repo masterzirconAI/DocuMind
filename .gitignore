@@ -15,3 +15,6 @@ frontend/playwright-report/
 
 dump.rdb
 .env
+
+# local secrets generated for the operator
+*.secret.txt
