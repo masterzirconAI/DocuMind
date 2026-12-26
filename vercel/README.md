@@ -8,6 +8,14 @@ Redis et tâches planifiées demandent un serveur qui tourne en permanence (voir
 Avant le premier déploiement, remplacez dans `frontend/vercel.json` l'adresse
 `https://api.doctasensai.zirconai.fr` par l'adresse publique réelle de votre API (HTTPS).
 
+## Projet en place
+
+- Équipe Vercel : **ZIRCONAI** · projet : **doctasens-ai** · dépôt : `masterzirconAI/DocuMind` (branche `main`), dossier racine `frontend`
+- Adresse : https://doctasens-ai.vercel.app (mis en ligne le 26/12/2026)
+- Chaque push sur `main` redéploie la production ; les autres branches (dont `dev`) créent des prévisualisations.
+- État : l'interface est en ligne ; les appels `/api/*` répondent 502 tant que l'API n'est pas hébergée
+  à l'adresse indiquée dans `frontend/vercel.json`.
+
 ## 1. Installer et se connecter (une fois)
 
 ```powershell
