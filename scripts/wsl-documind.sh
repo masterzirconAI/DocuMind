@@ -20,6 +20,8 @@ if [ ! -f /var/lib/documind-ready ]; then
   fi
   touch /var/lib/documind-ready
 fi
+# Components added after the first installation (installed once, only if missing)
+command -v pdftoppm >/dev/null || apt-get install -yq poppler-utils   # PDF pages for OCR, splitting, protection
 
 say "Demarrage de PostgreSQL et Redis"
 service postgresql start >/dev/null
@@ -54,6 +56,17 @@ DOCUMIND_OCR_LANGUAGES=fra+eng
 ENV
 fi
 sed -i '/^DOCUMIND_LOGIN_ALIASES=pilote=admin@zirconai.fr$/d' .env  # "pilote" now means pilote@documind.internal
+# Keep an existing .env up to date: add the variables introduced since it was created (existing values are kept)
+ensure() { grep -q "^$1=" .env || echo "$1=$2" >> .env; }
+ensure DOCUMIND_ENCRYPTION_KEY "$(openssl rand -base64 32 | tr '+/' '-_')"
+ensure DOCUMIND_PUBLIC_APP_URL http://localhost:8080
+ensure DOCUMIND_CELERY_EAGER false
+ensure DOCUMIND_DEMO_SIGNUP_ENABLED true
+ensure DOCUMIND_OPENROUTER_API_KEYS ""            # optional: free keys from openrouter.ai (or Pilote > OpenRouter)
+ensure DOCUMIND_OPENROUTER_SITE_URL http://localhost:8080
+ensure DOCUMIND_SMTP_HOST ""                      # optional: or Pilote > E-mail
+ensure DOCUMIND_SMTP_PORT 587
+ensure DOCUMIND_SMTP_FROM "Doctasens AI <no-reply@zirconai.fr>"
 mkdir -p /var/lib/documind/storage /var/log/documind
 
 say "Dependances Python"

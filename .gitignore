@@ -18,3 +18,4 @@ dump.rdb
 
 # local secrets generated for the operator
 *.secret.txt
+.vercel/

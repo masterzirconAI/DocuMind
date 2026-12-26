@@ -1,0 +1,85 @@
+# Vercel — commandes Doctasens AI
+
+Vercel héberge **l'interface web** (dossier `frontend/`, application Vite/React statique).
+**L'API, les workers et le planificateur ne vont pas sur Vercel** : traitements longs (OCR, IA, imports), files Celery,
+Redis et tâches planifiées demandent un serveur qui tourne en permanence (voir `docs/DEPLOYMENT.md`,
+`docker-compose.prod.yml`). Vercel renvoie les appels `/api/*` vers ce serveur grâce à `frontend/vercel.json`.
+
+Avant le premier déploiement, remplacez dans `frontend/vercel.json` l'adresse
+`https://api.doctasensai.zirconai.fr` par l'adresse publique réelle de votre API (HTTPS).
+
+## 1. Installer et se connecter (une fois)
+
+```powershell
+npm install -g vercel          # installe la CLI
+vercel --version               # vérifie l'installation
+vercel login                   # ouvre le navigateur pour se connecter
+vercel whoami                  # compte connecté
+```
+
+## 2. Lier le projet (une fois, depuis le dossier frontend)
+
+```powershell
+cd frontend
+vercel link                    # crée ou choisit le projet Vercel « doctasens-ai » ; écrit .vercel/ (ignoré par Git)
+vercel project ls              # liste vos projets
+```
+
+Dans le tableau de bord Vercel : *Settings → General → Root Directory* = `frontend` si vous liez depuis la racine du dépôt.
+
+## 3. Variables d'environnement
+
+L'interface n'a besoin d'aucune variable : elle appelle `/api/v1`, que Vercel redirige vers l'API.
+Seulement si l'API doit être appelée directement (sans la redirection) :
+
+```powershell
+vercel env add VITE_API_BASE production      # ex. https://api.doctasensai.zirconai.fr/api/v1
+vercel env ls                                # liste les variables
+vercel env pull .env.local                   # récupère les variables en local (fichier ignoré par Git)
+vercel env rm VITE_API_BASE production       # supprime une variable
+```
+
+Côté API (sur le serveur, `deploy/.env.prod`) ajoutez l'adresse Vercel aux origines autorisées si l'interface
+appelle l'API directement : `DOCUMIND_CORS_ORIGINS=https://doctasensai.zirconai.fr`.
+
+## 4. Déployer
+
+```powershell
+cd frontend
+vercel build                   # construit en local exactement comme Vercel (facultatif)
+vercel                         # déploiement de prévisualisation (URL unique, pour tester)
+vercel --prod                  # déploiement de production
+vercel deploy --prebuilt --prod   # déploie le résultat de « vercel build »
+```
+
+Avec l'intégration GitHub (recommandé) : chaque push sur `main` déploie en production, chaque push sur `dev`
+ou une PR crée une prévisualisation. À activer dans *Settings → Git* du projet Vercel.
+
+## 5. Domaine
+
+```powershell
+vercel domains add doctasensai.zirconai.fr      # ajoute le domaine au projet
+vercel domains inspect doctasensai.zirconai.fr  # enregistrements DNS à créer chez votre registrar
+vercel domains ls
+vercel certs ls                                 # certificats HTTPS (automatiques)
+```
+
+DNS habituel : `CNAME doctasensai → cname.vercel-dns.com` (sous-domaine) ; l'API reste sur son propre
+sous-domaine, par exemple `api.doctasensai.zirconai.fr → IP du serveur`.
+
+## 6. Suivre et revenir en arrière
+
+```powershell
+vercel ls                      # derniers déploiements
+vercel inspect <url>           # détail d'un déploiement
+vercel logs <url>              # journaux
+vercel promote <url>           # remet un déploiement en production
+vercel rollback                # revient au déploiement de production précédent
+vercel remove <url>            # supprime un déploiement de prévisualisation
+```
+
+## Rappels
+
+- Ne mettez jamais de clé (IA, base de données, SMTP) dans une variable `VITE_*` : elles sont visibles dans le navigateur.
+- Les clés restent côté serveur (`deploy/.env.prod`) ou dans l'application (écrans Pilote).
+- Aucun déploiement en production sans votre accord explicite.
