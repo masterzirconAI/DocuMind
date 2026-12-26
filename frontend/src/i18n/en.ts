@@ -1073,4 +1073,6 @@ export const en: Record<string, string> = {
   "Modèles, échéances & protection": "Templates, due dates & protection",
   "Rédiger avec Victor": "Write with Victor",
   "Rédiger": "Write",
+  "Le serveur Doctasens AI ne répond pas pour le moment. Réessayez dans quelques instants.": "The Doctasens AI server is not responding right now. Please try again in a moment.",
+  "Erreur": "Error",
 };

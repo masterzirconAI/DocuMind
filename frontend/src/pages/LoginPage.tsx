@@ -156,7 +156,7 @@ export function LoginPage() {
         <div className="absolute -right-40 -top-40 size-[30rem] rounded-full bg-blue-500/25 blur-3xl" />
         <div className="absolute -bottom-48 -left-24 size-[26rem] rounded-full bg-indigo-500/15 blur-3xl" />
 
-        <div className="relative flex h-full flex-col overflow-y-auto px-10 py-8 xl:px-14">
+        <div className="relative flex h-full flex-col overflow-y-auto scrollbar-none px-10 py-8 xl:px-14">
           <header className="flex items-center justify-between gap-4">
             <Logo markClassName="size-9" className="[&>span:last-child]:text-lg" />
             <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-[11px] font-medium text-blue-200">

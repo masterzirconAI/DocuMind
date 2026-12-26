@@ -6,6 +6,7 @@ import { useServiceStore } from "@/stores/service";
 import { useSessionStore } from "@/stores/session";
 import type { Session } from "@/types/api";
 import { recordError } from "@/stores/errors";
+import { t } from "@/i18n";
 
 export const API_BASE = import.meta.env.VITE_API_BASE ?? "/api/v1";
 
@@ -101,8 +102,10 @@ export async function api<T>(path: string, opts: Options = {}, retry = true): Pr
     recordError(`API ${opts.method ?? "GET"} ${path} → ${res.status} ${payload.error?.code ?? ""} ${payload.error?.message ?? ""}`.trim());
     throw new ApiError(
       res.status,
-      payload.error?.code ?? "http_error",
-      payload.error?.message ?? `Erreur ${res.status}`,
+      payload.error?.code ?? ([502, 503, 504].includes(res.status) ? "service_unavailable" : "http_error"),
+      payload.error?.message ?? ([502, 503, 504].includes(res.status)
+        ? t("Le serveur Doctasens AI ne répond pas pour le moment. Réessayez dans quelques instants.")
+        : `${t("Erreur")} ${res.status}`),
       payload.error?.details,
     );
   }
