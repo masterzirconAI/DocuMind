@@ -10,11 +10,14 @@ ENV_SRC="${1:-}"
 say() { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
 [ "$(id -u)" -eq 0 ] || { echo "Lancez ce script avec sudo." >&2; exit 1; }
 export DEBIAN_FRONTEND=noninteractive
+IN_WSL=0; grep -qi microsoft /proc/version 2>/dev/null && IN_WSL=1   # Windows server: firewall and swap are handled by Windows
 
 say "Paquets système et pare-feu"
 apt-get update -q
 apt-get install -yq ca-certificates curl git ufw >/dev/null
-if [ -f /etc/iptables/rules.v4 ] && grep -q REJECT /etc/iptables/rules.v4; then
+if [ "$IN_WSL" = 1 ]; then
+  echo "WSL : pare-feu et ports gérés côté Windows (Installer-API-Ce-Serveur.bat)."
+elif [ -f /etc/iptables/rules.v4 ] && grep -q REJECT /etc/iptables/rules.v4; then
   # Oracle Cloud images ship iptables rules that reject everything but SSH: open HTTP / HTTPS before the REJECT rule
   for port in 80 443; do
     iptables -C INPUT -p tcp --dport $port -m state --state NEW -j ACCEPT 2>/dev/null || \
@@ -29,13 +32,18 @@ else
   ufw --force enable >/dev/null
 fi
 # swap: OCR and AI processing are memory hungry; avoid out-of-memory kills on small VPS
-if ! swapon --show | grep -q .; then fallocate -l 4G /swapfile && chmod 600 /swapfile && mkswap /swapfile >/dev/null && swapon /swapfile && echo '/swapfile none swap sw 0 0' >> /etc/fstab; fi
+if [ "$IN_WSL" = 0 ] && ! swapon --show | grep -q .; then fallocate -l 4G /swapfile && chmod 600 /swapfile && mkswap /swapfile >/dev/null && swapon /swapfile && echo '/swapfile none swap sw 0 0' >> /etc/fstab; fi
 
 if ! command -v docker >/dev/null; then
   say "Installation de Docker"
   curl -fsSL https://get.docker.com | sh >/dev/null
 fi
-systemctl enable --now docker >/dev/null
+if [ -d /run/systemd/system ]; then
+  systemctl enable --now docker >/dev/null
+elif ! docker info >/dev/null 2>&1; then
+  service docker start >/dev/null 2>&1 || (nohup dockerd >/var/log/dockerd.log 2>&1 &)
+  for _ in $(seq 1 30); do docker info >/dev/null 2>&1 && break; sleep 1; done
+fi
 
 say "Code de l'application dans $APP"
 if [ -d "$APP/.git" ]; then git -C "$APP" fetch --quiet origin && git -C "$APP" reset --quiet --hard origin/main

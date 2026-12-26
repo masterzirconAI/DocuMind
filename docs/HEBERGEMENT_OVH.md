@@ -4,6 +4,19 @@ Tout tourne sur un VPS OVH : interface, API, traitements (OCR, IA, imports), pla
 Le domaine `doctasensai.zirconai.fr` (DNS OVH) pointe directement sur ce VPS. La base de données est au choix :
 Supabase (déjà prête, `deploy/.env.prod` actuel) ou PostgreSQL sur le VPS (voir « Base de données sur le VPS »).
 
+## Solution retenue (27/12/2026) : API sur le serveur Windows existant (0 €)
+
+Le serveur Windows de l'hébergeur (IP publique `155.117.100.137`, celui où tourne déjà DocuMind en local) héberge l'API
+de production dans WSL `Ubuntu-24.04` avec Docker ; le site reste sur Vercel.
+
+1. Chez OVH : enregistrement **A** `api.doctasensai` → `155.117.100.137`.
+2. Sur le serveur : double-clic sur **`Installer-API-Ce-Serveur.bat`** (droits administrateur demandés). Il installe Docker
+   dans WSL, démarre l'API (Supabase, `deploy\.env.prod`, `API_DOMAIN`), ouvre les ports 80/443 du pare-feu Windows,
+   les redirige vers WSL et crée la tâche planifiée « Doctasens AI - API » qui redémarre tout au démarrage du serveur.
+3. Si l'hébergeur a un pare-feu dans son espace client, y ouvrir aussi 80 et 443. Si IIS occupe le port 80, l'arrêter.
+
+Relancer le même fichier pour chaque mise à jour.
+
 ## Option gratuite (0 €) : API sur Oracle Cloud « Always Free »
 
 Site sur Vercel (gratuit), base sur Supabase (gratuit), IA via les modèles gratuits d'OpenRouter, et l'API sur un
