@@ -1,4 +1,4 @@
--- 0044 : assignations (document ou classeur → personne ou assistant IA) (Supabase, schéma smartged) — à appliquer
+-- 0044 : assignations (document ou classeur → personne ou assistant IA) (Supabase, schéma smartged) — appliquée le 26/12/2026
 SET LOCAL search_path TO smartged, extensions, public;
 SET LOCAL app.bypass_rls = 'on';
 
