@@ -38,7 +38,7 @@ foreach ($ip in $ips) { foreach ($port in 80,443) {
 Write-Host ("Adresses publiees : " + ($ips -join ", "))
 
 Step "Demarrage automatique au redemarrage du serveur"
-$action = New-ScheduledTaskAction -Execute "wsl.exe" -Argument "-d $distro -u root -- bash -c `"cd /opt/documind && (docker info >/dev/null 2>&1 || service docker start || (nohup dockerd >/var/log/dockerd.log 2>&1 &)); sleep 15; docker compose -f docker-compose.prod.yml --env-file .env.prod up -d; exec sleep infinity`""
+$action = New-ScheduledTaskAction -Execute "wsl.exe" -Argument "-d $distro -u root -- bash -c `"cd /opt/documind-prod && (docker info >/dev/null 2>&1 || service docker start || (nohup dockerd >/var/log/dockerd.log 2>&1 &)); sleep 15; docker compose -f docker-compose.prod.yml --env-file .env.prod up -d; exec sleep infinity`""
 $trigger = New-ScheduledTaskTrigger -AtStartup
 $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
 Register-ScheduledTask -TaskName "Doctasens AI - API" -Action $action -Trigger $trigger -Settings $settings -User "SYSTEM" -RunLevel Highest -Force | Out-Null

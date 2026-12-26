@@ -4,13 +4,15 @@
 # The Windows helper Installer-Serveur-OVH.bat does all of this from your PC (copies .env.prod, then runs this script).
 # Idempotent: run it again to update. Secrets never leave the server; nothing is printed.
 set -euo pipefail
-APP=/opt/documind
+APP=${DOCUMIND_APP_DIR:-/opt/documind}
 REPO=https://github.com/masterzirconAI/DocuMind.git
 ENV_SRC="${1:-}"
 say() { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
 [ "$(id -u)" -eq 0 ] || { echo "Lancez ce script avec sudo." >&2; exit 1; }
 export DEBIAN_FRONTEND=noninteractive
 IN_WSL=0; grep -qi microsoft /proc/version 2>/dev/null && IN_WSL=1   # Windows server: firewall and swap are handled by Windows
+# In WSL, /opt/documind is the development copy used by Lancer-DocuMind-WSL.bat: production lives next to it
+[ "$IN_WSL" = 1 ] && [ -z "${DOCUMIND_APP_DIR:-}" ] && APP=/opt/documind-prod
 
 say "Paquets système et pare-feu"
 apt-get update -q
@@ -47,6 +49,7 @@ fi
 
 say "Code de l'application dans $APP"
 if [ -d "$APP/.git" ]; then git -C "$APP" fetch --quiet origin && git -C "$APP" reset --quiet --hard origin/main
+elif [ -d "$APP" ] && [ -n "$(ls -A "$APP" 2>/dev/null)" ]; then echo "$APP existe déjà et n'est pas une copie Git : choisissez un autre dossier (DOCUMIND_APP_DIR)." >&2; exit 1
 else git clone --quiet --depth 1 "$REPO" "$APP"; fi
 
 if [ -n "$ENV_SRC" ] && [ -f "$ENV_SRC" ]; then install -m 600 "$ENV_SRC" "$APP/.env.prod"; rm -f "$ENV_SRC"; fi
