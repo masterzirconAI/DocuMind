@@ -4,6 +4,16 @@ Tout tourne sur un VPS OVH : interface, API, traitements (OCR, IA, imports), pla
 Le domaine `doctasensai.zirconai.fr` (DNS OVH) pointe directement sur ce VPS. La base de données est au choix :
 Supabase (déjà prête, `deploy/.env.prod` actuel) ou PostgreSQL sur le VPS (voir « Base de données sur le VPS »).
 
+## Variante retenue (26/12/2026) : site sur Vercel, API sur le VPS OVH
+
+Rien ne change pour le site (Vercel, `doctasensai.zirconai.fr`). Le VPS ne fait tourner que l'API et ses traitements,
+à l'adresse `api.doctasensai.zirconai.fr` ; Vercel lui transmet les appels `/api/*` (`frontend/vercel.json`).
+
+- `deploy\.env.prod` : `DOMAIN=doctasensai.zirconai.fr` (adresse du site, pour les liens des e-mails) et
+  `API_DOMAIN=api.doctasensai.zirconai.fr` (adresse servie par le VPS, certificat HTTPS automatique).
+- DNS chez OVH : **ajoutez** un enregistrement **A** `api.doctasensai` → IP du VPS. **Gardez** le CNAME `doctasensai` (Vercel).
+- Installation : étapes 1 et 2 ci-dessous, sans l'étape 3.
+
 ## 1. Commander le VPS (espace client OVHcloud)
 
 - Modèle conseillé : **VPS-2** (4 vCores, 8 Go, 75 Go NVMe). VPS-1 (4 Go) est trop juste pour l'OCR et l'IA.

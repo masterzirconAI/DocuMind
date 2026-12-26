@@ -17,5 +17,5 @@ Write-Host "`n1/2 Copie de la configuration (.env.prod) sur le serveur..." -Fore
 scp -o StrictHostKeyChecking=accept-new "$envFile" "${target}:/tmp/documind.env.prod"
 Write-Host "`n2/2 Installation (10 a 20 minutes la premiere fois)..." -ForegroundColor Cyan
 ssh -t -o StrictHostKeyChecking=accept-new $target "curl -fsSL https://raw.githubusercontent.com/masterzirconAI/DocuMind/main/deploy/install-ovh.sh -o /tmp/install-ovh.sh && sudo bash /tmp/install-ovh.sh /tmp/documind.env.prod"
-Write-Host "`nTermine. Si ce n'est pas deja fait : chez OVH, enregistrement A 'doctasensai' vers $ip (a la place du CNAME Vercel)." -ForegroundColor Green
+Write-Host "`nTermine. Creez chez OVH l'enregistrement A indique ci-dessus, vers $ip." -ForegroundColor Green
 Read-Host "Entree pour fermer"

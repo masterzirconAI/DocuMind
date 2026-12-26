@@ -33,6 +33,8 @@ if [ -n "$ENV_SRC" ] && [ -f "$ENV_SRC" ]; then install -m 600 "$ENV_SRC" "$APP/
 [ -f "$APP/.env.prod" ] || { echo "Fichier $APP/.env.prod manquant : copiez deploy/.env.prod de votre poste." >&2; exit 1; }
 chmod 600 "$APP/.env.prod"
 DOMAIN=$(grep -E '^DOMAIN=' "$APP/.env.prod" | cut -d= -f2-)
+API_DOMAIN=$(grep -E '^API_DOMAIN=' "$APP/.env.prod" | cut -d= -f2- || true)
+SERVED=${API_DOMAIN:-$DOMAIN}
 OWNER=$(grep -E '^GHCR_OWNER=' "$APP/.env.prod" | cut -d= -f2- || true); OWNER=${OWNER:-masterzirconai}
 TAG=$(grep -E '^DOCUMIND_TAG=' "$APP/.env.prod" | cut -d= -f2- || true); TAG=${TAG:-main}
 
@@ -45,7 +47,7 @@ if ! docker pull -q "ghcr.io/$OWNER/documind-api:$TAG" >/dev/null 2>&1 || ! dock
   sed -i 's/^\$COMPOSE pull$/$COMPOSE pull --ignore-pull-failures --quiet || true/' deploy/update.sh
 fi
 
-say "Démarrage (HTTPS automatique pour $DOMAIN)"
+say "Démarrage (HTTPS automatique pour $SERVED)"
 chmod +x deploy/*.sh
 ./deploy/update.sh
 
@@ -55,4 +57,5 @@ if grep -q '^DOCUMIND_DATABASE_URL=.*@db:5432' .env.prod; then
 fi
 IP=$(curl -fsS4 --max-time 5 https://api.ipify.org || hostname -I | awk '{print $1}')
 printf '\n\033[1;32mDoctasens AI tourne sur ce serveur.\033[0m\n'
-printf 'DNS chez OVH : enregistrement A  %s  →  %s  (puis https://%s)\n\n' "${DOMAIN%%.zirconai.fr}" "$IP" "$DOMAIN"
+printf 'DNS chez OVH : enregistrement A  %s  →  %s\n' "${SERVED%%.zirconai.fr}" "$IP"
+printf 'Site : https://%s\n\n' "$DOMAIN"

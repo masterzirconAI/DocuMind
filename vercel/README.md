@@ -14,7 +14,7 @@ Avant le premier déploiement, remplacez dans `frontend/vercel.json` l'adresse
 - Adresses : https://doctasensai.zirconai.fr (domaine vérifié le 26/12/2026) et https://doctasens-ai.vercel.app
 - Chaque push sur `main` redéploie la production ; les autres branches (dont `dev`) créent des prévisualisations.
 - État : l'interface est en ligne ; les appels `/api/*` répondent 502 tant que l'API n'est pas hébergée
-  à l'adresse indiquée dans `frontend/vercel.json`.
+  sur le VPS OVH à `api.doctasensai.zirconai.fr` (voir `docs/HEBERGEMENT_OVH.md`, variante « site sur Vercel »).
 
 ## Domaine doctasensai.zirconai.fr
 

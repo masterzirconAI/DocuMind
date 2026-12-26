@@ -88,7 +88,8 @@ services:
     restart: unless-stopped
     ports: ["80:80", "443:443", "443:443/udp"]
     environment:
-      DOMAIN: ${DOMAIN:?set DOMAIN in .env.prod}
+      # address this server answers for: DOMAIN (everything on the VPS) or API_DOMAIN (site on Vercel, API here)
+      DOMAIN: ${API_DOMAIN:-${DOMAIN:?set DOMAIN in .env.prod}}
       ACME_EMAIL: ${ACME_EMAIL:-}
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
