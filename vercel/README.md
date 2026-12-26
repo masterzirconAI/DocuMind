@@ -16,6 +16,22 @@ Avant le premier déploiement, remplacez dans `frontend/vercel.json` l'adresse
 - État : l'interface est en ligne ; les appels `/api/*` répondent 502 tant que l'API n'est pas hébergée
   à l'adresse indiquée dans `frontend/vercel.json`.
 
+## Domaine doctasensai.zirconai.fr
+
+Ajouté au projet le 26/12/2026. Le DNS de `zirconai.fr` est chez **OVHcloud** (serveurs `ns200.anycast.me`,
+`dns200.anycast.me`). Dans l'espace client OVHcloud → *Web Cloud → Noms de domaine → zirconai.fr → Zone DNS →
+Ajouter une entrée* :
+
+| Type | Sous-domaine | Cible / valeur |
+|---|---|---|
+| CNAME | `doctasensai` | `75fa0934194ef6b0.vercel-dns-017.com.` |
+| TXT | `_vercel` | `vc-domain-verify=doctasensai.zirconai.fr,727f0cc42408b956aba0` |
+
+Supprimez d'abord tout autre enregistrement existant pour `doctasensai` (A, AAAA ou CNAME). Le TXT prouve que le
+domaine vous appartient (il est rattaché à un autre compte Vercel) ; il peut être retiré après vérification.
+Propagation : quelques minutes à quelques heures. HTTPS est ensuite fourni automatiquement par Vercel.
+Valeurs à revérifier dans Vercel → projet doctasens-ai → Settings → Domains si elles ont changé.
+
 ## 1. Installer et se connecter (une fois)
 
 ```powershell
