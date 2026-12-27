@@ -37,11 +37,16 @@ foreach ($ip in $ips) { foreach ($port in 80,443) {
   netsh interface portproxy add v4tov4 listenaddress=$ip listenport=$port connectaddress=127.0.0.1 connectport=$port | Out-Null } }
 Write-Host ("Adresses publiees : " + ($ips -join ", "))
 
-Step "Demarrage automatique au redemarrage du serveur"
-$action = New-ScheduledTaskAction -Execute "wsl.exe" -Argument "-d $distro -u root -- bash -c `"cd /opt/documind-prod && (docker info >/dev/null 2>&1 || service docker start || (nohup dockerd >/var/log/dockerd.log 2>&1 &)); sleep 15; docker compose -f docker-compose.prod.yml --env-file .env.prod up -d; exec sleep infinity`""
-$trigger = New-ScheduledTaskTrigger -AtStartup
-$settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
-Register-ScheduledTask -TaskName "Doctasens AI - API" -Action $action -Trigger $trigger -Settings $settings -User "SYSTEM" -RunLevel Highest -Force | Out-Null
+Step "Maintien en marche (WSL s'arrete sinon des qu'aucune fenetre n'est ouverte)"
+# Les distributions WSL appartiennent a l'utilisateur : la tache tourne sous ce compte, a l'ouverture de session
+# (une session RDP deconnectee compte), et garde WSL actif avec "sleep infinity".
+$me = "$env:USERDOMAIN\$env:USERNAME"
+$arg = "-d $distro -u root -- bash -c `"cd /opt/documind-prod && docker compose -f docker-compose.prod.yml --env-file .env.prod up -d; exec sleep infinity`""
+$action = New-ScheduledTaskAction -Execute "wsl.exe" -Argument $arg
+$trigger = New-ScheduledTaskTrigger -AtLogOn -User $me
+$principal = New-ScheduledTaskPrincipal -UserId $me -LogonType Interactive -RunLevel Highest
+$settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
+Register-ScheduledTask -TaskName "Doctasens AI - API" -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
 Start-ScheduledTask -TaskName "Doctasens AI - API"
 
 Step "Verification"
