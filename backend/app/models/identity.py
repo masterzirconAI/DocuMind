@@ -153,6 +153,10 @@ class UserSession(UUIDPk, Timestamps, Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     ip_address: Mapped[str | None] = mapped_column(String(64))
     user_agent: Mapped[str | None] = mapped_column(String(400))
+    # Session of the mobile app: bound to an enrolled phone, and the only kind that may approve sign-ins.
+    device_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("mobile_devices.id", ondelete="CASCADE"), index=True
+    )
 
 
 class ActionToken(UUIDPk, Timestamps, Base):

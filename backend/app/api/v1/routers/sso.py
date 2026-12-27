@@ -6,7 +6,7 @@ import uuid
 from typing import Any
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Cookie, Depends, Request
+from fastapi import APIRouter, Cookie, Depends, Query, Request
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -16,7 +16,7 @@ from app.core.errors import DomainError
 from app.core.logging import get_logger
 from app.database.session import get_db, set_session_tenant
 from app.security.context import Principal, require, require_platform
-from app.services import auth_service, sso_service
+from app.services import approval_service, auth_service, sso_service
 
 router = APIRouter(tags=["SSO"])
 log = get_logger(__name__)
@@ -25,6 +25,10 @@ STATE_COOKIE = "documind_sso"
 
 def _login_url(**params: str) -> str:
     return f"{get_settings().public_app_url.rstrip('/')}/login?{urlencode(params)}"
+
+
+def _app_url(**params: str) -> str:
+    return f"{get_settings().mobile_app_scheme}://sso?{urlencode(params)}"
 
 
 @router.get("/auth/sso/providers")
@@ -36,15 +40,19 @@ def providers(email: str | None = None, db: Session = Depends(get_db, scope="fun
 
 
 @router.get("/auth/sso/{provider}/start")
-def start(provider: str, email: str | None = None, db: Session = Depends(get_db, scope="function")) -> RedirectResponse:
+def start(provider: str, email: str | None = None,
+          app_challenge: str | None = Query(default=None, pattern=r"^[A-Za-z0-9_-]{43}$"),
+          db: Session = Depends(get_db, scope="function")) -> RedirectResponse:
+    """app_challenge (S256 of a verifier kept by the mobile app): the result goes back to the app, not to the website."""
     set_session_tenant(db, None, bypass_rls=True)
+    result_url = _app_url if app_challenge else _login_url
     try:
-        url, state = sso_service.start(db, provider, (email or "").strip().lower()[:320] or None)
+        url, state = sso_service.start(db, provider, (email or "").strip().lower()[:320] or None, app_challenge)
     except DomainError as exc:
-        return RedirectResponse(_login_url(sso="error", reason=exc.code or "sso_error"), status_code=303)
+        return RedirectResponse(result_url(sso="error", reason=exc.code or "sso_error"), status_code=303)
     except Exception:  # noqa: BLE001 - provider unreachable
         log.warning("sso_start_failed", extra={"provider": provider})
-        return RedirectResponse(_login_url(sso="error", reason="sso_unreachable"), status_code=303)
+        return RedirectResponse(result_url(sso="error", reason="sso_unreachable"), status_code=303)
     s = get_settings()
     resp = RedirectResponse(url, status_code=303)
     # Lax (not Strict): the provider sends the browser back with a top-level GET, which must carry this cookie.
@@ -57,28 +65,42 @@ def start(provider: str, email: str | None = None, db: Session = Depends(get_db,
 def callback(provider: str, request: Request, code: str | None = None, state: str | None = None,
              error: str | None = None, db: Session = Depends(get_db, scope="function"),
              flow: str | None = Cookie(default=None, alias=STATE_COOKIE)) -> RedirectResponse:
-    from app.api.v1.routers.auth import _set_cookie
+    from app.api.v1.routers.auth import _set_cookie, set_approval_cookie
 
     s = get_settings()
+    app_challenge = sso_service.app_challenge_of(flow)
+    result_url = _app_url if app_challenge else _login_url
     set_session_tenant(db, None, bypass_rls=True)
     ip, ua = (request.client.host if request.client else None), request.headers.get("user-agent")
     if error or not code:
-        target = _login_url(sso="error", reason="sso_cancelled" if error == "access_denied" else "sso_error")
+        target = result_url(sso="error", reason="sso_cancelled" if error == "access_denied" else "sso_error")
         resp = RedirectResponse(target, status_code=303)
     else:
         try:
             user = sso_service.complete(db, provider, code=code, state=state or "", cookie=flow)
-            issued = auth_service.login_external(db, user=user, provider=provider, ip=ip, user_agent=ua)
-            db.commit()
-            resp = RedirectResponse(_login_url(sso="ok"), status_code=303)
-            _set_cookie(resp, issued.refresh_token)
+            tenant = auth_service.default_tenant(db, user)
+            if app_challenge:  # the app exchanges the code itself (/auth/mobile/sso/exchange)
+                app_code = sso_service.issue_app_code(db, user, provider, app_challenge)
+                db.commit()
+                resp = RedirectResponse(result_url(sso="ok", code=app_code), status_code=303)
+            elif approval_service.required_for(db, user):
+                challenge, raw = approval_service.request(db, user, kind="web", via=provider, tenant=tenant, ip=ip, user_agent=ua)
+                db.commit()
+                approval_service.alert_phones(db, challenge)
+                resp = RedirectResponse(result_url(sso="approval"), status_code=303)
+                set_approval_cookie(resp, raw)
+            else:
+                issued = auth_service.open_session(db, user=user, tenant=tenant, ip=ip, user_agent=ua, details={"via": provider})
+                db.commit()
+                resp = RedirectResponse(result_url(sso="ok"), status_code=303)
+                _set_cookie(resp, issued.refresh_token)
         except DomainError as exc:
             db.rollback()
-            resp = RedirectResponse(_login_url(sso="error", reason=exc.code or "sso_error"), status_code=303)
+            resp = RedirectResponse(result_url(sso="error", reason=exc.code or "sso_error"), status_code=303)
         except Exception:  # noqa: BLE001 - provider / network failure: never a stack trace to the browser
             db.rollback()
             log.exception("sso_callback_failed", extra={"provider": provider})
-            resp = RedirectResponse(_login_url(sso="error", reason="sso_error"), status_code=303)
+            resp = RedirectResponse(result_url(sso="error", reason="sso_error"), status_code=303)
     resp.delete_cookie(STATE_COOKIE, path=f"{s.api_prefix}/auth/sso")
     return resp
 

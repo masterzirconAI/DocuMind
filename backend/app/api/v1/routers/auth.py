@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, Cookie, Depends, Request, Response
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.orm import Session
 
@@ -11,6 +14,8 @@ from app.core.errors import Unauthorized, ValidationFailed
 from app.database.session import get_db, set_session_tenant
 from app.schemas.common import Message
 from app.schemas.identity import (
+    ApprovalPending,
+    ApprovalState,
     ChangePasswordRequest,
     LoginRequest,
     SessionOut,
@@ -20,12 +25,13 @@ from app.schemas.identity import (
 )
 from app.security.context import Principal, get_principal, load_permissions
 from app.security.crypto import hash_password, validate_password_strength, verify_password
-from app.services import audit_service, auth_service
+from app.services import approval_service, audit_service, auth_service
 from app.services.auth_service import IssuedTokens
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 REFRESH_COOKIE = "documind_refresh"
+APPROVAL_COOKIE = "documind_approval"
 
 
 def _client(request: Request) -> tuple[str | None, str | None]:
@@ -38,6 +44,13 @@ def _set_cookie(response: Response, token: str) -> None:
         REFRESH_COOKIE, token, httponly=True, secure=settings.secure_cookies, samesite="strict",
         max_age=settings.refresh_token_ttl_days * 86400, path=f"{settings.api_prefix}/auth",
     )
+
+
+def set_approval_cookie(response: Response, token: str) -> None:
+    """Ties a sign-in waiting for the phone to the browser that made it: only that browser can finish it."""
+    settings = get_settings()
+    response.set_cookie(APPROVAL_COOKIE, token, httponly=True, secure=settings.secure_cookies, samesite="strict",
+                        max_age=settings.login_approval_ttl_seconds + 30, path=f"{settings.api_prefix}/auth")
 
 
 def _session_payload(db: Session, issued: IssuedTokens) -> SessionOut:
@@ -69,12 +82,43 @@ def _session_payload(db: Session, issued: IssuedTokens) -> SessionOut:
     )
 
 
-@router.post("/login", response_model=SessionOut)
-def login(body: LoginRequest, request: Request, response: Response, db: Session = Depends(get_db, scope="function")) -> SessionOut:
+@router.post("/login", response_model=SessionOut, responses={202: {"model": ApprovalPending}})
+def login(body: LoginRequest, request: Request, response: Response, db: Session = Depends(get_db, scope="function")) -> Any:
+    """200: signed in. 202: the person has the mobile app, the sign-in waits for its approval (see /auth/approval)."""
     set_session_tenant(db, None, bypass_rls=True)
     ip, ua = _client(request)
-    issued = auth_service.login(db, email=body.email, password=body.password, tenant_slug=body.tenant_slug,
-                                ip=ip, user_agent=ua)
+    user, tenant = auth_service.authenticate(db, email=body.email, password=body.password, tenant_slug=body.tenant_slug,
+                                             ip=ip, user_agent=ua)
+    if approval_service.required_for(db, user):
+        challenge, raw = approval_service.request(db, user, kind="web", via="password", tenant=tenant, ip=ip, user_agent=ua)
+        db.commit()
+        approval_service.alert_phones(db, challenge)
+        waiting = JSONResponse(ApprovalPending(**approval_service.public_view(challenge)).model_dump(mode="json"), status_code=202)
+        set_approval_cookie(waiting, raw)
+        return waiting
+    issued = auth_service.open_session(db, user=user, tenant=tenant, ip=ip, user_agent=ua)
+    _set_cookie(response, issued.refresh_token)
+    return _session_payload(db, issued)
+
+
+@router.get("/approval", response_model=ApprovalState)
+def approval_status(db: Session = Depends(get_db, scope="function"),
+                    token: str | None = Cookie(default=None, alias=APPROVAL_COOKIE)) -> dict:
+    """Polled by the login page while the phone decides."""
+    set_session_tenant(db, None, bypass_rls=True)
+    return approval_service.public_view(approval_service.find(db, token, "web"))
+
+
+@router.post("/approval/complete", response_model=SessionOut)
+def approval_complete(request: Request, response: Response, db: Session = Depends(get_db, scope="function"),
+                      token: str | None = Cookie(default=None, alias=APPROVAL_COOKIE)) -> SessionOut:
+    set_session_tenant(db, None, bypass_rls=True)
+    ip, ua = _client(request)
+    challenge, user = approval_service.consume(db, token, "web")
+    tenant = auth_service.default_tenant(db, user, challenge.tenant_id)
+    issued = auth_service.open_session(db, user=user, tenant=tenant, ip=ip, user_agent=ua,
+                                       details={"via": challenge.via, "approved_by_phone": str(challenge.decided_by)})
+    response.delete_cookie(APPROVAL_COOKIE, path=f"{get_settings().api_prefix}/auth")
     _set_cookie(response, issued.refresh_token)
     return _session_payload(db, issued)
 

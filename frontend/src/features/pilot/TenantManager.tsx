@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ban, Blocks, Mail, Bot, Cable, Coins, Globe2, HardDrive, Hourglass, KeyRound, Layers, LogOut, Package, Pencil, Play, Plus, ShieldCheck, ShieldOff, Trash2, UserPlus, Users } from "lucide-react";
+import { Ban, Blocks, Mail, Bot, Cable, Coins, Globe2, HardDrive, Hourglass, KeyRound, Layers, LogOut, Package, Pencil, Play, Plus, ShieldCheck, ShieldOff, Smartphone, Trash2, UserPlus, Users } from "lucide-react";
 import { trialLeft } from "@/features/demo/trial";
 import { UserProfileDialog } from "@/features/users/UserProfileDialog";
 import { SectorsPanel } from "@/features/pilot/SectorsPanel";
@@ -247,7 +247,8 @@ export function TenantManager({ tenant, canAdmin, onClose }: { tenant: { id: str
                 : <Button size="sm" variant="ghost" onClick={() => act(() => api(`/platform/tenants/${tenant.id}/users/${u.id}/access`, { method: "PUT", body: { status: "disabled" } }), { ok: "Accès bloqué", qc, keys })}><Ban /> Bloquer</Button>}
               <Button size="sm" variant="ghost" onClick={() => setProfileFor(u)}><Pencil /> Modifier</Button>
               <Button size="sm" variant="ghost" onClick={() => reset(u)}><KeyRound /> Réinitialiser</Button>
-              <Button size="sm" variant="ghost" onClick={() => act(() => api(`/platform/tenants/${tenant.id}/users/${u.id}/revoke-sessions`, { method: "POST" }), { ok: "Sessions fermées" })}><LogOut /> Déconnecter</Button></div>}
+              <Button size="sm" variant="ghost" onClick={() => act(() => api(`/platform/tenants/${tenant.id}/users/${u.id}/revoke-sessions`, { method: "POST" }), { ok: "Sessions fermées" })}><LogOut /> Déconnecter</Button>
+              <Button size="sm" variant="ghost" onClick={async () => (await confirm(`Dissocier les téléphones de ${u.full_name} ? À faire en cas de perte ou de remplacement.`)) && act(() => api(`/platform/tenants/${tenant.id}/users/${u.id}/reset-devices`, { method: "POST" }), { ok: "Téléphones dissociés" })}><Smartphone /> Dissocier le téléphone</Button></div>}
           </li>))}{users.data?.length === 0 && <li className="p-4 text-muted-foreground">Aucun utilisateur.</li>}</ul>)}
       <UserProfileDialog open={!!profileFor} onClose={() => setProfileFor(null)} canEditEmail
                          initial={profileFor && { email: profileFor.email, full_name: profileFor.full_name, department: profileFor.department, job_title: profileFor.job_title, locale: profileFor.locale }}

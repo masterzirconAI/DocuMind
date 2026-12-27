@@ -47,8 +47,10 @@ def list_users(p: Principal = Depends(require("user:read")), db: Session = Depen
 
     counts = user_admin_service.active_session_counts(db, p.tenant_id)
     lic = user_admin_service.licences_by_user(db, p.tenant_id)
+    phones = user_admin_service.phone_counts(db, p.tenant_id)
     now = datetime.now(UTC)
-    return [_member_out(m, roles, active_sessions=counts.get(m.user_id, 0), licences=sorted(lic.get(m.user_id, [])),
+    return [_member_out(m, roles, mobile_devices=phones.get(m.user_id, 0),
+                        active_sessions=counts.get(m.user_id, 0), licences=sorted(lic.get(m.user_id, [])),
                         locked_until=m.user.locked_until if m.user.locked_until and m.user.locked_until > now else None)
             for m, roles in user_service.list_members(db, p.tenant_id)]
 
@@ -253,6 +255,15 @@ def unlock_user(user_id: uuid.UUID, p: Principal = Depends(require("user:update"
     user = user_admin_service.unlock(db, p.tenant_id, user_id)
     p.audit(db, "user.unlocked", resource_type="user", resource_id=user_id, details={"email": user.email})
     return {"unlocked": True}
+
+
+@router.delete("/users/{user_id}/devices")
+def reset_phones(user_id: uuid.UUID, p: Principal = Depends(require("user:administer")), db: Session = Depends(get_db, scope="function")) -> dict:
+    from app.services import user_admin_service
+
+    user, n = user_admin_service.reset_phones(db, p.tenant_id, user_id)
+    p.audit(db, "user.devices_reset", resource_type="user", resource_id=user_id, details={"email": user.email, "count": n})
+    return {"removed": n}
 
 
 @router.get("/licences/seats")

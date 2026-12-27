@@ -2,6 +2,7 @@
 
     python -m app.cli bootstrap
     python -m app.cli create-tenant --name "Acme" --slug acme --admin-email a@acme.com --admin-password '...'
+    python -m app.cli reset-devices --email a@acme.com
     python -m app.cli reprocess --tenant-slug acme --all-failed
 """
 
@@ -35,6 +36,9 @@ def main(argv: list[str] | None = None) -> int:
     rp.add_argument("--tenant-slug", required=True)
     rp.add_argument("--all-failed", action="store_true")
 
+    rd = sub.add_parser("reset-devices", help="Lost phone: forget the phones approving this account's sign-ins")
+    rd.add_argument("--email", required=True)
+
     args = parser.parse_args(argv)
     if args.cmd == "bootstrap":
         bootstrap()
@@ -46,6 +50,19 @@ def main(argv: list[str] | None = None) -> int:
                 db, name=args.name, slug=args.slug, plan_code=args.plan, admin_email=args.admin_email,
                 admin_full_name=args.admin_name, admin_password=args.admin_password)
             print(f"Tenant {res.tenant.slug} ({res.tenant.id}) created, admin {res.admin.email}")
+    elif args.cmd == "reset-devices":
+        from app.models import User
+        from app.services import approval_service, audit_service
+
+        with session_scope(bypass_rls=True) as db:
+            user = db.scalar(select(User).where(User.email == args.email.strip().lower()))
+            if user is None:
+                print("Unknown account", file=sys.stderr)
+                return 1
+            n = approval_service.revoke_devices(db, user.id)
+            audit_service.record(db, action="platform.user_devices_reset", tenant_id=None, resource_type="user",
+                                 resource_id=user.id, details={"via": "cli", "count": n})
+            print(f"{n} phone(s) removed for {user.email}")
     elif args.cmd == "reprocess":
         from app.workers.celery_app import enqueue_processing
 

@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.errors import Forbidden, Unauthorized
 from app.core.rate_limit import hit
-from app.models import MembershipStatus, Tenant, TenantStatus, User, UserSession, UserTenant
+from app.models import MembershipStatus, MobileDevice, Tenant, TenantStatus, User, UserSession, UserTenant
 from app.security.crypto import create_access_token, new_refresh_token, sha256_hex, verify_password
 from app.services import audit_service
 
@@ -66,10 +66,12 @@ def _pick_tenant(db: Session, user: User, tenant_slug: str | None) -> Tenant | N
     return None  # platform staff without tenant membership
 
 
-def login(
+def authenticate(
     db: Session, *, email: str, password: str, tenant_slug: str | None, ip: str | None, user_agent: str | None
-) -> IssuedTokens:
-    """Must be called with a bypass-RLS session (identity is cross-tenant)."""
+) -> tuple[User, Tenant | None]:
+    """Check the password and the right to enter, without opening a session.
+
+    Must be called with a bypass-RLS session (identity is cross-tenant)."""
     settings = get_settings()
     email = email.strip().lower()
     hit(f"login:ip:{ip}", settings.login_rate_limit_per_minute * 3)
@@ -103,31 +105,48 @@ def login(
         raise Forbidden("Your organisation requires signing in with " + " / ".join(p.title() for p in required),
                         code="sso_required", details={"providers": required})
 
-    tenant = _pick_tenant(db, user, tenant_slug)
-    issued = _issue(db, user, tenant, ip, user_agent)
+    return user, _pick_tenant(db, user, tenant_slug)
+
+
+def login(
+    db: Session, *, email: str, password: str, tenant_slug: str | None, ip: str | None, user_agent: str | None
+) -> IssuedTokens:
+    """Password check and session in one step: only for an account that cannot have an enrolled phone yet."""
+    user, tenant = authenticate(db, email=email, password=password, tenant_slug=tenant_slug, ip=ip, user_agent=user_agent)
+    return open_session(db, user=user, tenant=tenant, ip=ip, user_agent=user_agent)
+
+
+def default_tenant(db: Session, user: User, preferred: uuid.UUID | None = None) -> Tenant | None:
+    """The preferred organisation when still accessible, else the first one (raises when there is none)."""
+    if preferred is not None:
+        for _, tenant in active_memberships(db, user.id):
+            if tenant.id == preferred:
+                return tenant
+    return _pick_tenant(db, user, None)
+
+
+def open_session(db: Session, *, user: User, tenant: Tenant | None, ip: str | None, user_agent: str | None,
+                 device_id: uuid.UUID | None = None, details: dict[str, object] | None = None) -> IssuedTokens:
+    """Session for a person whose sign-in is complete (password or external provider, and approval when needed)."""
+    issued = _issue(db, user, tenant, ip, user_agent, device_id)
     user.last_login_at = datetime.now(UTC)
+    extra = {"details": details} if details else {}
     audit_service.record(db, action="auth.login", tenant_id=tenant.id if tenant else None, actor_user_id=user.id,
-                         actor_email=user.email, ip_address=ip, user_agent=user_agent)
+                         actor_email=user.email, ip_address=ip, user_agent=user_agent, **extra)  # type: ignore[arg-type]
     return issued
 
 
-def login_external(db: Session, *, user: User, provider: str, ip: str | None, user_agent: str | None) -> IssuedTokens:
-    """Session for an account authenticated by an external provider (Google, Microsoft)."""
-    tenant = _pick_tenant(db, user, None)
-    issued = _issue(db, user, tenant, ip, user_agent)
-    user.last_login_at = datetime.now(UTC)
-    audit_service.record(db, action="auth.login", tenant_id=tenant.id if tenant else None, actor_user_id=user.id,
-                         actor_email=user.email, ip_address=ip, user_agent=user_agent, details={"via": provider})
-    return issued
-
-
-def _issue(db: Session, user: User, tenant: Tenant | None, ip: str | None, user_agent: str | None) -> IssuedTokens:
+def _issue(db: Session, user: User, tenant: Tenant | None, ip: str | None, user_agent: str | None,
+           device_id: uuid.UUID | None = None) -> IssuedTokens:
+    settings = get_settings()
     token, token_hash = new_refresh_token()
     session = UserSession(
         user_id=user.id,
         tenant_id=tenant.id if tenant else None,
         token_hash=token_hash,
-        expires_at=datetime.now(UTC) + timedelta(days=get_settings().refresh_token_ttl_days),
+        expires_at=datetime.now(UTC) + timedelta(
+            days=settings.mobile_session_ttl_days if device_id else settings.refresh_token_ttl_days),
+        device_id=device_id,
         ip_address=ip,
         user_agent=(user_agent or "")[:400] or None,
     )
@@ -143,7 +162,7 @@ REFRESH_REUSE_GRACE = timedelta(seconds=30)
 def refresh(db: Session, *, refresh_token: str, ip: str | None, user_agent: str | None) -> IssuedTokens:
     """Rotate a refresh token. Re-use of a revoked token revokes all of the user's sessions."""
     session = db.scalar(select(UserSession).where(UserSession.token_hash == sha256_hex(refresh_token)))
-    if session is None:
+    if session is None or session.device_id is not None:  # the app's sessions never become browser cookies
         raise Unauthorized("Invalid refresh token", code="invalid_refresh")
     now = datetime.now(UTC)
     if session.revoked_at is not None and now - session.revoked_at < REFRESH_REUSE_GRACE:
@@ -181,6 +200,8 @@ def switch_tenant(db: Session, *, user: User, session_id: uuid.UUID, tenant_id: 
     if tenant is None:
         raise Forbidden("No access to this tenant", code="tenant_access_denied")
     old = db.get(UserSession, session_id)
+    if old is not None and old.device_id is not None:
+        raise Forbidden("Use the mobile endpoint to change organisation", code="mobile_session")
     if old is not None:
         old.revoked_at = datetime.now(UTC)
     issued = _issue(db, user, tenant, ip, user_agent)
@@ -193,3 +214,34 @@ def logout(db: Session, *, session_id: uuid.UUID) -> None:
     session = db.get(UserSession, session_id)
     if session is not None and session.revoked_at is None:
         session.revoked_at = datetime.now(UTC)
+
+
+# ------------------------------------------------------------------ mobile app
+def mobile_refresh(db: Session, *, refresh_token: str, ip: str | None, tenant_id: uuid.UUID | None = None) -> IssuedTokens:
+    """New access token for the app, optionally in another organisation. The refresh token is not rotated: it sits in
+    the phone's secure storage, and a reply lost on a mobile network must not sign the person out (or look like theft).
+    Removing the phone, or closing the session, makes it useless at once."""
+    session = db.scalar(select(UserSession).where(UserSession.token_hash == sha256_hex(refresh_token),
+                                                  UserSession.device_id.is_not(None)))
+    now = datetime.now(UTC)
+    if session is None or session.revoked_at is not None or session.expires_at < now:
+        raise Unauthorized("Session expired", code="session_expired")
+    user = db.get(User, session.user_id)
+    device = db.get(MobileDevice, session.device_id)
+    if user is None or not user.is_active or device is None or device.revoked_at is not None:
+        raise Unauthorized("Session expired", code="session_expired")
+    if tenant_id is not None:
+        tenant = {t.id: t for _, t in active_memberships(db, user.id)}.get(tenant_id)
+        if tenant is None:
+            raise Forbidden("No access to this tenant", code="tenant_access_denied")
+        audit_service.record(db, action="auth.switch_tenant", tenant_id=tenant.id, actor_user_id=user.id,
+                             actor_email=user.email, ip_address=ip)
+    else:
+        tenant = default_tenant(db, user, session.tenant_id)
+    session.tenant_id = tenant.id if tenant else None
+    session.expires_at = now + timedelta(days=get_settings().mobile_session_ttl_days)
+    session.ip_address = ip
+    device.last_seen_at = now
+    db.flush()
+    access = create_access_token(user.id, session.tenant_id, session.id)
+    return IssuedTokens(access_token=access, refresh_token=refresh_token, session=session, user=user, tenant=tenant)

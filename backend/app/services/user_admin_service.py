@@ -14,7 +14,16 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import Conflict, NotFound, ValidationFailed
 from app.core.rate_limit import clear
-from app.models import BillingEntry, LicenceRequest, ModulePrice, User, UserModuleLicence, UserSession, UserTenant
+from app.models import (
+    BillingEntry,
+    LicenceRequest,
+    MobileDevice,
+    ModulePrice,
+    User,
+    UserModuleLicence,
+    UserSession,
+    UserTenant,
+)
 from app.services.license_service import MODULES, enabled_modules
 
 
@@ -52,6 +61,24 @@ def active_session_counts(db: Session, tenant_id: uuid.UUID) -> dict[uuid.UUID, 
     return dict(db.execute(select(UserSession.user_id, func.count()).where(
         UserSession.tenant_id == tenant_id, UserSession.revoked_at.is_(None), UserSession.expires_at > now)
         .group_by(UserSession.user_id)).all())
+
+
+def phone_counts(db: Session, tenant_id: uuid.UUID) -> dict[uuid.UUID, int]:
+    """Phones enrolled in the mobile app, per member."""
+    return dict(db.execute(select(MobileDevice.user_id, func.count()).join(UserTenant, UserTenant.user_id == MobileDevice.user_id)
+                           .where(UserTenant.tenant_id == tenant_id, MobileDevice.revoked_at.is_(None))
+                           .group_by(MobileDevice.user_id)).all())
+
+
+def reset_phones(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID) -> tuple[User, int]:
+    """Lost or replaced phone: forget every enrolled phone, so the person can sign in and enrol a new one."""
+    from app.services import approval_service
+
+    user = _member(db, tenant_id, user_id)
+    n = approval_service.revoke_devices(db, user_id)
+    if n:
+        approval_service.notify_reset(user)
+    return user, n
 
 
 def unlock(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID) -> User:

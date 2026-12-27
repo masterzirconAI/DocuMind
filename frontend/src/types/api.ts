@@ -55,6 +55,13 @@ export interface Session {
   supervision?: { tenant_id: UUID; tenant_name: string; expires_at: string; read_only: true; session_id: UUID };
 }
 
+/** A sign-in accepted by the server but waiting for the person's phone: no session yet. */
+export interface ApprovalState {
+  status: "pending" | "approved" | "denied" | "expired" | "used";
+  number: number;
+  expires_in: number;
+}
+
 export interface Page<T> {
   items: T[];
   total: number;
@@ -236,6 +243,7 @@ export interface Member {
   locked_until?: string | null;
   active_sessions?: number;
   licences?: string[];
+  mobile_devices?: number;
 }
 
 export interface AuditEntry {

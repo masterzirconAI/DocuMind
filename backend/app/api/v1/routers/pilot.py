@@ -523,6 +523,18 @@ def pilot_revoke_sessions(tenant_id: uuid.UUID, user_id: uuid.UUID, p: Principal
     return {"revoked": n}
 
 
+@router.post("/tenants/{tenant_id}/users/{user_id}/reset-devices")
+def pilot_reset_devices(tenant_id: uuid.UUID, user_id: uuid.UUID, p: Principal = Depends(ADMIN),
+                        db: Session = Depends(get_db, scope="function")) -> dict[str, int]:
+    """Lost phone: forget the phones that approve this person's sign-ins."""
+    from app.services import user_admin_service
+
+    _db(db)
+    _, n = user_admin_service.reset_phones(db, _tenant(db, tenant_id).id, user_id)
+    p.audit(db, "platform.user_devices_reset", tenant_id=tenant_id, resource_type="user", resource_id=user_id, details={"count": n})
+    return {"removed": n}
+
+
 # ------------------------------------------------------------------ connectors for tenants
 class PilotConnectorIn(BaseModel):
     tenant_ids: list[uuid.UUID] = Field(default_factory=list)

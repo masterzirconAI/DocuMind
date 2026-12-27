@@ -39,7 +39,7 @@ def link(purpose: str, raw: str) -> str:
 
 def peek(db: Session, raw: str) -> ActionToken:
     t = db.scalar(select(ActionToken).where(ActionToken.token_hash == _hash(raw)))
-    if t is None or t.used_at is not None or t.expires_at <= datetime.now(UTC):
+    if t is None or t.purpose not in TTL or t.used_at is not None or t.expires_at <= datetime.now(UTC):
         raise ValidationFailed("This link is invalid or has expired", code="invalid_token")
     return t
 

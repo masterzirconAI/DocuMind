@@ -11,11 +11,12 @@ import {
 import { TreeVisual } from "@/features/auth/TreeVisual";
 import { WhyDocuMind } from "@/features/auth/WhyDocuMind";
 import { ZirconShieldStamp } from "@/features/auth/ZirconShieldStamp";
+import { ApprovalWait } from "@/features/auth/ApprovalWait";
 import { DemoSignupForm } from "@/features/demo/DemoSignupForm";
 import { api, ApiError, API_BASE, refreshSession } from "@/api/client";
 import { GoogleLogo, MicrosoftLogo } from "@/features/auth/ProviderLogos";
 import { useSessionStore } from "@/stores/session";
-import type { Session } from "@/types/api";
+import type { ApprovalState, Session } from "@/types/api";
 import { Button } from "@/components/ui/primitives";
 import { t } from "@/i18n";
 import { LanguageSwitch } from "@/features/LanguageSwitch";
@@ -83,7 +84,9 @@ export function LoginPage() {
   const [showOrg, setShowOrg] = useState(false);
   const [showPwd, setShowPwd] = useState(false);
   const [params] = useSearchParams();
-  const [view, setView] = useState<"login" | "forgot" | "demo">(params.get("start") === "demo" ? "demo" : "login");
+  const [view, setView] = useState<"login" | "forgot" | "demo" | "approval">(
+    params.get("sso") === "approval" ? "approval" : params.get("start") === "demo" ? "demo" : "login");
+  const [approval, setApproval] = useState<ApprovalState | undefined>();
   const [demo, setDemo] = useState<{ enabled: boolean; days: number }>({ enabled: false, days: 3 });
   const demoExpired = params.get("demo") === "expired";
   const [sso, setSso] = useState<{ id: "google" | "microsoft"; label: string; enabled: boolean; organisation?: boolean; required?: boolean }[]>([
@@ -121,14 +124,19 @@ export function LoginPage() {
   };
   const orgSso = sso.find((p) => p.organisation && p.enabled);
 
+  const enter = (s: Session) => {
+    setSession(s);
+    useSessionStore.getState().markReady();
+    const from = (location.state as { from?: string } | null)?.from;
+    navigate(from ?? (s.tenant ? "/" : "/platform"), { replace: true });
+  };
+
   const onSubmit = async (values: FormValues) => {
     setError(null);
     try {
-      const s = await api<Session>("/auth/login", { method: "POST", body: { ...values, tenant_slug: values.tenant_slug || null } });
-      setSession(s);
-      useSessionStore.getState().markReady();
-      const from = (location.state as { from?: string } | null)?.from;
-      navigate(from ?? (s.tenant ? "/" : "/platform"), { replace: true });
+      const s = await api<Session | (ApprovalState & { approval_required: true })>("/auth/login", { method: "POST", body: { ...values, tenant_slug: values.tenant_slug || null } });
+      if ("approval_required" in s) { setApproval(s); setView("approval"); return; }
+      enter(s);
     } catch (e) {
       if (e instanceof ApiError && e.code === "sso_required") {
         discover(values.email.trim().toLowerCase());
@@ -243,6 +251,8 @@ export function LoginPage() {
               <span className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-blue-500 via-indigo-500 to-violet-500" aria-hidden="true" />
               {view === "demo" ? (
                 <DemoSignupForm days={demo.days} onBack={() => setView("login")} />
+              ) : view === "approval" ? (
+                <ApprovalWait initial={approval} onSession={enter} onBack={() => { setApproval(undefined); setView("login"); navigate("/login", { replace: true, state: location.state }); }} />
               ) : view === "login" ? (
                 <>
                   <div className="mb-6 flex items-center gap-3">

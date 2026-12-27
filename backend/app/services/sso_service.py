@@ -20,18 +20,18 @@ import secrets
 import time
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from urllib.parse import urlencode
 
 import httpx
 import jwt
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.errors import Forbidden, NotFound, ValidationFailed
 from app.core.logging import get_logger
-from app.models import IdentityProvider, Role, TenantIdentityProvider, User, UserIdentity, UserRole
+from app.models import ActionToken, IdentityProvider, Role, TenantIdentityProvider, User, UserIdentity, UserRole
 from app.security import secrets as secret_box
 
 log = get_logger(__name__)
@@ -233,9 +233,9 @@ def _metadata(provider: str, cfg: Cfg) -> dict:
     return r.json()
 
 
-def start(db: Session, provider: str, email: str | None = None) -> tuple[str, str]:
+def start(db: Session, provider: str, email: str | None = None, app_challenge: str | None = None) -> tuple[str, str]:
     """Returns (authorization URL, signed state cookie). With an e-mail of a verified organisation domain, that
-    organisation's own sign-in is used when it has one."""
+    organisation's own sign-in is used when it has one. app_challenge: the flow was opened by the mobile app."""
     own = _tenant_cfgs_for(db, email).get(provider)
     tid = str(own.tenant_id) if own is not None else None
     cfg = _enabled(db, provider, tid)
@@ -247,8 +247,39 @@ def start(db: Session, provider: str, email: str | None = None) -> tuple[str, st
               "code_challenge_method": "S256", "prompt": "select_account"}
     if email and "@" in email:
         params["login_hint"] = email
-    cookie = _sign({"p": provider, "s": state, "n": nonce, "v": verifier, "t": tid, "ts": int(time.time())})
+    cookie = _sign({"p": provider, "s": state, "n": nonce, "v": verifier, "t": tid, "m": app_challenge, "ts": int(time.time())})
     return f"{meta['authorization_endpoint']}?{urlencode(params)}", cookie
+
+
+def app_challenge_of(cookie: str | None) -> str | None:
+    """The mobile app's challenge when it opened this flow (None: the website did, or the cookie is unusable)."""
+    try:
+        return _unsign(cookie).get("m")
+    except Forbidden:
+        return None
+
+
+# The browser hands the result to the app through a link another app could intercept: the code is useless without the
+# verifier that only the app that started the flow holds (PKCE). Single use, two minutes.
+def issue_app_code(db: Session, user: User, provider: str, app_challenge: str) -> str:
+    raw = secrets.token_urlsafe(32)
+    db.add(ActionToken(user_id=user.id, purpose=f"app_{provider}", expires_at=datetime.now(UTC) + timedelta(minutes=2),
+                       token_hash=hashlib.sha256(f"{raw}:{app_challenge}".encode()).hexdigest()))
+    db.flush()
+    return raw
+
+
+def redeem_app_code(db: Session, code: str, verifier: str) -> tuple[User, str]:
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+    now = datetime.now(UTC)
+    row = db.execute(update(ActionToken).where(
+        ActionToken.token_hash == hashlib.sha256(f"{code}:{challenge}".encode()).hexdigest(),
+        ActionToken.purpose.like("app\\_%"), ActionToken.used_at.is_(None), ActionToken.expires_at > now)
+        .values(used_at=now).returning(ActionToken.user_id, ActionToken.purpose)).first()
+    user = db.get(User, row.user_id) if row else None
+    if row is None or user is None or not user.is_active:
+        raise Forbidden("Sign-in session expired, please try again", code="sso_state")
+    return user, row.purpose.removeprefix("app_")
 
 
 @dataclass
