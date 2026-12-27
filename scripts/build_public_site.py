@@ -1,7 +1,7 @@
 """Builds the public, crawler-readable pages of Doctasens AI (static HTML, no JavaScript needed) into frontend/public.
 
-Run:  python scripts/build_public_site.py   (then commit frontend/public). Vercel serves them with cleanUrls:
-/ged-intelligente -> frontend/public/ged-intelligente.html. The application itself (login, workspace) is untouched.
+Run:  python scripts/build_public_site.py   (then commit frontend/public). Vercel serves them through explicit rewrites in
+frontend/vercel.json: /ged-intelligente -> /ged-intelligente.html (add a rewrite when adding a page). The application itself (login, workspace) is untouched.
 """
 from __future__ import annotations
 

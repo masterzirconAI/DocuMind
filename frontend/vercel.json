@@ -10,8 +10,52 @@
       "destination": "https://api.doctasensai.zirconai.fr/api/:path*"
     },
     {
+      "source": "/ged-intelligente",
+      "destination": "/ged-intelligente.html"
+    },
+    {
+      "source": "/ocr-extraction",
+      "destination": "/ocr-extraction.html"
+    },
+    {
+      "source": "/ia-documentaire",
+      "destination": "/ia-documentaire.html"
+    },
+    {
+      "source": "/securite-rgpd",
+      "destination": "/securite-rgpd.html"
+    },
+    {
+      "source": "/tarifs",
+      "destination": "/tarifs.html"
+    },
+    {
+      "source": "/faq",
+      "destination": "/faq.html"
+    },
+    {
+      "source": "/ged-cabinet-comptable",
+      "destination": "/ged-cabinet-comptable.html"
+    },
+    {
+      "source": "/ged-ressources-humaines",
+      "destination": "/ged-ressources-humaines.html"
+    },
+    {
+      "source": "/ged-transport-logistique",
+      "destination": "/ged-transport-logistique.html"
+    },
+    {
+      "source": "/ged-pme",
+      "destination": "/ged-pme.html"
+    },
+    {
+      "source": "/a-propos",
+      "destination": "/a-propos.html"
+    },
+    {
       "source": "/((?!assets/).*)",
-      "destination": "/"
+      "destination": "/index.html"
     }
   ],
   "headers": [
@@ -63,6 +107,5 @@
         }
       ]
     }
-  ],
-  "cleanUrls": true
+  ]
 }
