@@ -5,6 +5,7 @@ frontend/vercel.json: /ged-intelligente -> /ged-intelligente.html (add a rewrite
 """
 from __future__ import annotations
 
+import features_page
 import html
 import json
 from datetime import date
@@ -15,7 +16,7 @@ OUT = Path(__file__).resolve().parents[1] / "frontend" / "public"
 TODAY = date.today().isoformat()
 BRAND = "Doctasens AI"
 
-NAV = [("ocr-rapide", "OCR gratuit"), ("ged-intelligente", "GED intelligente"), ("ocr-extraction", "OCR"), ("ia-documentaire", "IA documentaire"),
+NAV = [("fonctionnalites", "Fonctionnalités"), ("ocr-rapide", "OCR gratuit"), ("ged-intelligente", "GED intelligente"), ("ocr-extraction", "OCR"), ("ia-documentaire", "IA documentaire"),
        ("securite-rgpd", "Sécurité"), ("tarifs", "Tarifs"), ("faq", "FAQ")]
 METIERS = [("ged-cabinet-comptable", "Cabinets comptables"), ("ged-ressources-humaines", "Ressources humaines"),
            ("ged-transport-logistique", "Transport & logistique"), ("ged-pme", "PME")]
@@ -277,7 +278,7 @@ a{color:var(--a1)}a:focus-visible{outline:3px solid var(--a2);outline-offset:2px
 .wrap{max-width:1080px;margin:0 auto;padding:0 24px}
 header{background:#0b1220;color:#e2e8f0}header .wrap{display:flex;align-items:center;gap:24px;min-height:64px;flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:10px;color:#fff;text-decoration:none;font-weight:600;font-size:1.05rem}.brand img{width:28px;height:28px}
-nav{display:flex;gap:18px;flex-wrap:wrap;flex:1}nav a{color:#cbd5e1;text-decoration:none;font-size:.92rem}nav a:hover{color:#fff}
+nav{display:flex;gap:14px;flex-wrap:wrap;flex:1}nav a{color:#cbd5e1;text-decoration:none;font-size:.88rem;white-space:nowrap}nav a:hover{color:#fff}
 .cta{margin-left:auto;background:linear-gradient(90deg,var(--a1),var(--a2));color:#fff;text-decoration:none;padding:9px 16px;border-radius:8px;font-weight:600;font-size:.92rem}
 .hero{background:#0b1220;color:#f1f5f9;padding:56px 0 64px}.hero h1{font-size:clamp(1.9rem,4vw,2.9rem);line-height:1.15;margin:0 0 18px;max-width:22ch;letter-spacing:-.01em}
 .hero p{max-width:68ch;color:#cbd5e1;font-size:1.08rem;margin:0}
@@ -316,7 +317,7 @@ def render_block(block) -> str:
 def page_html(p: dict) -> str:
     url = f"{SITE}/{p['slug']}"
     nav = "".join(f'<a href="/{s}"{" aria-current=\"page\"" if s == p["slug"] else ""}>{esc(n)}</a>' for s, n in NAV)
-    body = "".join(f"<section><h2>{esc(h)}</h2>{''.join(render_block(b) for b in blocks)}</section>" for h, blocks in p["sections"])
+    body = features_page.body() if p.get("custom") else "".join(f"<section><h2>{esc(h)}</h2>{''.join(render_block(b) for b in blocks)}</section>" for h, blocks in p["sections"])
     faq_html = ""
     if p["faq"]:
         faq_title = "Les réponses" if p["slug"] == "faq" else "Questions fréquentes"
@@ -361,7 +362,7 @@ def page_html(p: dict) -> str:
 <header><div class="wrap"><a class="brand" href="/a-propos"><img src="/logo.svg" alt="" width="28" height="28">{BRAND}</a>
 <nav aria-label="Navigation principale">{nav}</nav><a class="cta" href="/login">Essai gratuit 3 jours</a></div></header>
 <div class="hero{' tooled' if p.get('tool') else ''}"><div class="wrap"><h1>{esc(p['h1'])}</h1><p>{esc(p['lead'])}</p></div></div>
-<main><div class="wrap">{TOOL if p.get("tool") else ""}{body}{faq_html}{metiers}</div></main>
+<main><div class="wrap">{TOOL if p.get("tool") else ""}{body}{faq_html}{"" if p.get("custom") else metiers}</div></main>
 <div class="band"><div class="wrap"><p><strong>{BRAND}</strong> est une GED intelligente française : OCR automatique, classement et extraction par IA, recherche en langage naturel, workflows, signature électronique et sécurité multi-organisation.</p>
 <a class="cta" href="/login">Créer une démo gratuite</a></div></div>
 <footer><div class="wrap">© {date.today().year} ZirconAI — {BRAND}. <a href="/a-propos">À propos</a> · <a href="/faq">FAQ</a> · <a href="/securite-rgpd">Sécurité et RGPD</a> · <a href="/llms.txt">llms.txt</a></div></footer>
@@ -427,8 +428,11 @@ def llms_txt() -> str:
     return "\n".join(lines)
 
 
+PAGES.insert(1, features_page.PAGE)
+
+
 def main() -> None:
-    (OUT / "site.css").write_text(CSS, encoding="utf-8")
+    (OUT / "site.css").write_text(CSS + features_page.CSS, encoding="utf-8")
     for p in PAGES:
         (OUT / f"{p['slug']}.html").write_text(page_html(p), encoding="utf-8")
     urls = [f"{SITE}/{p['slug']}" for p in PAGES] + [f"{SITE}/login"]

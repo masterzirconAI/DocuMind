@@ -10,6 +10,10 @@
       "destination": "https://api.doctasensai.zirconai.fr/api/:path*"
     },
     {
+      "source": "/fonctionnalites",
+      "destination": "/fonctionnalites.html"
+    },
+    {
       "source": "/ocr-rapide",
       "destination": "/ocr-rapide.html"
     },
