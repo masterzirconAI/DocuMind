@@ -15,13 +15,39 @@ OUT = Path(__file__).resolve().parents[1] / "frontend" / "public"
 TODAY = date.today().isoformat()
 BRAND = "Doctasens AI"
 
-NAV = [("ged-intelligente", "GED intelligente"), ("ocr-extraction", "OCR"), ("ia-documentaire", "IA documentaire"),
+NAV = [("ocr-rapide", "OCR gratuit"), ("ged-intelligente", "GED intelligente"), ("ocr-extraction", "OCR"), ("ia-documentaire", "IA documentaire"),
        ("securite-rgpd", "Sécurité"), ("tarifs", "Tarifs"), ("faq", "FAQ")]
 METIERS = [("ged-cabinet-comptable", "Cabinets comptables"), ("ged-ressources-humaines", "Ressources humaines"),
            ("ged-transport-logistique", "Transport & logistique"), ("ged-pme", "PME")]
 
 # Each page: slug, title (<title>), h1, description (meta), lead (first paragraph = citable definition), sections, faq
 PAGES: list[dict] = [
+    {
+        "slug": "ocr-rapide",
+        "title": "OCR gratuit en ligne et rapide pour PME — Doctasens AI",
+        "h1": "OCR rapide et gratuit : transformez un scan en texte en quelques secondes",
+        "description": "Essayez l'OCR gratuit en ligne de Doctasens AI : déposez un PDF scanné ou une photo de document, récupérez le texte en quelques secondes, sans inscription. Puis classez et retrouvez automatiquement tous vos documents.",
+        "lead": "Déposez une facture scannée, un contrat en PDF ou une photo de document : l'OCR de Doctasens AI vous rend le texte en quelques secondes, gratuitement et sans inscription. Votre fichier n'est pas conservé.",
+        "tool": True,
+        "sections": [
+            ("Pourquoi les PME passent à l'OCR", [
+                ["Fini la ressaisie : le texte des factures, devis et contrats scannés devient copiable et recherchable.",
+                 "Retrouver un document en tapant un mot qu'il contient, même s'il s'agit d'un scan.",
+                 "Moins d'erreurs de saisie : montants, numéros et dates sont lus directement sur le document.",
+                 "Démarrage immédiat : pas d'installation, pas de logiciel à acheter."]]),
+            ("Et quand vous avez beaucoup de documents", [
+                "L'essai lit un document à la fois. Avec Doctasens AI, chaque document qui arrive (e-mail, scanner, dossier partagé, SharePoint, Google Drive…) est océrisé automatiquement, reconnu (facture, contrat, bulletin…), décrit par ses informations clés (fournisseur, montant, échéance) et rangé au bon endroit. Vous le retrouvez ensuite par une simple question.",
+                ["Démo complète gratuite pendant 3 jours, sans carte bancaire.",
+                 "Données hébergées en Europe, accès protégés, journal de toutes les actions."]]),
+        ],
+        "faq": [
+            ("L'OCR en ligne est-il vraiment gratuit ?", "Oui, l'essai est gratuit et sans inscription, pour un document à la fois (image ou PDF de 4 Mo au plus, deux premières pages lues)."),
+            ("Mon document est-il conservé ?", "Non. Le fichier est lu dans un dossier temporaire, le texte vous est renvoyé, puis le fichier est supprimé."),
+            ("Quels formats sont acceptés ?", "PDF (y compris scanné), JPEG, PNG et TIFF. Les PDF qui contiennent déjà du texte sont lus directement, sans OCR."),
+            ("Combien de temps faut-il ?", "Quelques secondes par page en général ; le temps réel de lecture est affiché sous le résultat."),
+            ("Et pour traiter tous mes documents ?", "Créez la démo gratuite de 3 jours : l'OCR s'applique alors automatiquement à chaque document reçu, avec classement et extraction des informations par l'IA."),
+        ],
+    },
     {
         "slug": "ged-intelligente",
         "title": "GED intelligente avec IA et OCR — Doctasens AI",
@@ -264,6 +290,13 @@ main p,main li{max-width:72ch;color:#1e293b}ul{padding-left:1.2em}li{margin:6px 
 .band{background:var(--card);border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:32px 0}
 .band p{margin:0 0 14px}
 footer{padding:32px 0;color:var(--muted);font-size:.9rem}footer a{color:var(--muted)}
+.tool{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:24px;margin:-80px 0 48px;position:relative;box-shadow:0 10px 30px rgba(15,23,42,.08)}
+.drop{display:flex;flex-direction:column;gap:6px;border:2px dashed #94a3b8;border-radius:12px;padding:28px;text-align:center;cursor:pointer;margin:0 0 14px}
+.drop span{color:var(--muted);font-size:.92rem}.drop.over{border-color:var(--a1);background:#eff6ff}.drop input{margin:8px auto 0}
+.tool button.cta{border:0;cursor:pointer;font:inherit}.status{font-weight:600;min-height:1.6em}
+.tool textarea{width:100%;font:inherit;font-size:.93rem;border:1px solid var(--line);border-radius:10px;padding:12px;background:#f8fafc}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:12px}.ghost{background:none;border:1px solid var(--line);border-radius:8px;padding:9px 14px;font:inherit;cursor:pointer}
+.hero.tooled{padding-bottom:120px}
 @media (max-width:720px){header .wrap{gap:10px;padding-top:12px;padding-bottom:12px}nav{order:3;flex-basis:100%;flex-wrap:nowrap;overflow-x:auto;gap:16px;padding-bottom:4px}
 .cta{padding:8px 12px;font-size:.85rem}.hero{padding:36px 0 40px}main{padding:32px 0}}
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
@@ -327,8 +360,8 @@ def page_html(p: dict) -> str:
 <body>
 <header><div class="wrap"><a class="brand" href="/a-propos"><img src="/logo.svg" alt="" width="28" height="28">{BRAND}</a>
 <nav aria-label="Navigation principale">{nav}</nav><a class="cta" href="/login">Essai gratuit 3 jours</a></div></header>
-<div class="hero"><div class="wrap"><h1>{esc(p['h1'])}</h1><p>{esc(p['lead'])}</p></div></div>
-<main><div class="wrap">{body}{faq_html}{metiers}</div></main>
+<div class="hero{' tooled' if p.get('tool') else ''}"><div class="wrap"><h1>{esc(p['h1'])}</h1><p>{esc(p['lead'])}</p></div></div>
+<main><div class="wrap">{TOOL if p.get("tool") else ""}{body}{faq_html}{metiers}</div></main>
 <div class="band"><div class="wrap"><p><strong>{BRAND}</strong> est une GED intelligente française : OCR automatique, classement et extraction par IA, recherche en langage naturel, workflows, signature électronique et sécurité multi-organisation.</p>
 <a class="cta" href="/login">Créer une démo gratuite</a></div></div>
 <footer><div class="wrap">© {date.today().year} ZirconAI — {BRAND}. <a href="/a-propos">À propos</a> · <a href="/faq">FAQ</a> · <a href="/securite-rgpd">Sécurité et RGPD</a> · <a href="/llms.txt">llms.txt</a></div></footer>
@@ -336,6 +369,31 @@ def page_html(p: dict) -> str:
 </html>
 """
 
+
+TOOL = """<section class="tool" aria-labelledby="essai"><h2 id="essai">Essayer l'OCR maintenant</h2>
+<form id="ocrf"><label class="drop" for="ocrfile"><strong>Choisissez ou glissez un document</strong><span>PDF, JPEG, PNG ou TIFF — 4 Mo au plus, deux premières pages lues</span>
+<input id="ocrfile" name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,.tif,.tiff,application/pdf,image/*" required></label>
+<button type="submit" class="cta">Extraire le texte</button></form>
+<p id="ocrs" class="status" role="status" aria-live="polite"></p>
+<div id="ocrr" hidden><textarea id="ocrt" readonly rows="12" aria-label="Texte extrait"></textarea>
+<div class="row"><button type="button" id="ocrc" class="ghost">Copier le texte</button><a class="cta" href="/login">Classer automatiquement tous mes documents — démo gratuite</a></div></div>
+<noscript><p>Activez JavaScript pour utiliser l'essai en ligne, ou créez une démo gratuite.</p></noscript>
+<script>
+(function(){var f=document.getElementById('ocrf'),i=document.getElementById('ocrfile'),s=document.getElementById('ocrs'),r=document.getElementById('ocrr'),t=document.getElementById('ocrt'),c=document.getElementById('ocrc'),d=f.querySelector('.drop');
+['dragover','dragenter'].forEach(function(e){d.addEventListener(e,function(v){v.preventDefault();d.classList.add('over')})});
+['dragleave','drop'].forEach(function(e){d.addEventListener(e,function(v){v.preventDefault();d.classList.remove('over')})});
+d.addEventListener('drop',function(v){if(v.dataTransfer.files.length){i.files=v.dataTransfer.files;f.requestSubmit()}});
+i.addEventListener('change',function(){if(i.files.length)f.requestSubmit()});
+f.addEventListener('submit',async function(e){e.preventDefault();if(!i.files.length)return;var file=i.files[0];
+if(file.size>4*1024*1024){s.textContent='Fichier trop volumineux : 4 Mo au plus pour l\'essai gratuit.';return}
+s.textContent='Lecture en cours…';r.hidden=true;var fd=new FormData();fd.append('file',file);
+try{var res=await fetch('/api/v1/public/ocr-try',{method:'POST',body:fd});var j=await res.json();
+if(!res.ok){s.textContent=(j.error&&j.error.message)||'Lecture impossible, réessayez.';return}
+t.value=j.text||'(aucun texte reconnu)';r.hidden=false;
+s.textContent=j.words+' mots lus en '+String(j.seconds).replace('.',',')+' s'+(j.pages_total>j.pages_read?' (essai limité aux '+j.pages_read+' premières pages sur '+j.pages_total+')':'')+'. Votre fichier n\'a pas été conservé.';}
+catch(err){s.textContent='Le service ne répond pas pour le moment, réessayez dans un instant.'}});
+c.addEventListener('click',function(){t.select();navigator.clipboard&&navigator.clipboard.writeText(t.value);c.textContent='Copié'});})();
+</script></section>"""
 
 SOFTWARE_LD = {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": BRAND, "alternateName": ["DocuMind AI", "Doctasens"],
                "applicationCategory": "BusinessApplication", "applicationSubCategory": "Gestion électronique des documents (GED)",

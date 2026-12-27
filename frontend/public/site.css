@@ -17,6 +17,13 @@ main p,main li{max-width:72ch;color:#1e293b}ul{padding-left:1.2em}li{margin:6px 
 .band{background:var(--card);border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:32px 0}
 .band p{margin:0 0 14px}
 footer{padding:32px 0;color:var(--muted);font-size:.9rem}footer a{color:var(--muted)}
+.tool{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:24px;margin:-80px 0 48px;position:relative;box-shadow:0 10px 30px rgba(15,23,42,.08)}
+.drop{display:flex;flex-direction:column;gap:6px;border:2px dashed #94a3b8;border-radius:12px;padding:28px;text-align:center;cursor:pointer;margin:0 0 14px}
+.drop span{color:var(--muted);font-size:.92rem}.drop.over{border-color:var(--a1);background:#eff6ff}.drop input{margin:8px auto 0}
+.tool button.cta{border:0;cursor:pointer;font:inherit}.status{font-weight:600;min-height:1.6em}
+.tool textarea{width:100%;font:inherit;font-size:.93rem;border:1px solid var(--line);border-radius:10px;padding:12px;background:#f8fafc}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:12px}.ghost{background:none;border:1px solid var(--line);border-radius:8px;padding:9px 14px;font:inherit;cursor:pointer}
+.hero.tooled{padding-bottom:120px}
 @media (max-width:720px){header .wrap{gap:10px;padding-top:12px;padding-bottom:12px}nav{order:3;flex-basis:100%;flex-wrap:nowrap;overflow-x:auto;gap:16px;padding-bottom:4px}
 .cta{padding:8px 12px;font-size:.85rem}.hero{padding:36px 0 40px}main{padding:32px 0}}
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
