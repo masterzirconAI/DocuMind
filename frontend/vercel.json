@@ -10,7 +10,7 @@
       "destination": "https://api.doctasensai.zirconai.fr/api/:path*"
     },
     {
-      "source": "/((?!assets/|site\\.css|robots\\.txt|sitemap\\.xml|llms\\.txt|og-image\\.png).*)",
+      "source": "/((?!assets/).*)",
       "destination": "/index.html"
     }
   ],
