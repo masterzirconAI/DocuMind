@@ -20,6 +20,12 @@ export default function SharesPage() {
   const qc = useQueryClient();
   const admin = can("tenant_settings:administer");
   const [all, setAll] = useState(false);
+  const { data: settings } = useQuery({ queryKey: ["sharing-settings"], queryFn: () => api<{ module_enabled: boolean; external_enabled: boolean; has_licence: boolean; can_share: boolean }>("/shares/settings") });
+  const toggleExternal = async (on: boolean) => {
+    try { await api("/shares/settings", { method: "PUT", body: { external_enabled: on } }); qc.invalidateQueries({ queryKey: ["sharing-settings"] });
+          toast.success(on ? "Partage externe activé pour l'organisation" : "Partage externe désactivé : les liens existants sont suspendus"); }
+    catch (e) { toast.error((e as Error).message); }
+  };
   const { data: shares = [] } = useQuery({ queryKey: ["shares", all], queryFn: () => api<ExternalShareT[]>("/shares", { query: { all } }) });
   const [log, setLog] = useState<{ share: ExternalShareT; items: Access[] } | null>(null);
   const [status, setStatus] = useState<"all" | "active" | "expired" | "revoked">("active");
@@ -46,6 +52,20 @@ export default function SharesPage() {
     <div>
       <PageHeader title="Partages externes" description="Liens envoyés à des personnes extérieures : accès, expiration, révocation."
                   actions={admin && <SwitchField checked={all} onChange={setAll} label="Toute l'organisation" />} />
+      {settings && (
+        <Card className="mb-5 flex flex-wrap items-center gap-4 p-4">
+          <ShieldAlert className="size-5 text-primary" />
+          <div className="min-w-0 flex-1 text-sm">
+            <p className="font-medium">Partage avec des personnes sans accès à la plateforme</p>
+            <p className="text-xs text-muted-foreground">
+              Trois conditions : module activé par le Pilote ({settings.module_enabled ? "oui" : "non"}), option activée par l'administrateur ({settings.external_enabled ? "oui" : "non"}),
+              licence de l'utilisateur ({settings.has_licence ? "oui" : "non"}). Couvre les liens de consultation et les affectations à des personnes externes.
+            </p>
+          </div>
+          {admin && settings.module_enabled && <SwitchField checked={settings.external_enabled} onChange={toggleExternal} label="Activé pour l'organisation" />}
+        </Card>
+      )}
+
       {shares.length > 0 && (
         <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard label="Liens actifs" value={counts.active} icon={Share2} tone="violet" hint={`${counts.expired} expiré(s) · ${counts.revoked} révoqué(s)`} />

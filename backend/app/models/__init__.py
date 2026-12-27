@@ -18,6 +18,7 @@ from app.models.automation import EventRule, EventRuleRun
 from app.models.catalog import InstallationStatus, SocleInstallation, SocleInstallationItem
 from app.models.certification import DocumentCertification
 from app.models.commerce import BillingEntry, Invoice, LicenceRequest, ModulePrice, UserImportJob, UserModuleLicence
+from app.models.discussion import Discussion, DiscussionMessage
 from app.models.ged import (
     Document,
     DocumentComment,
@@ -94,6 +95,7 @@ from app.models.workflow import (
 )
 
 __all__ = [
+    "Discussion", "DiscussionMessage",
     "AIAgent", "Project", "ProjectDailyNote", "ProjectMember", "ProjectMilestone", "ProjectRisk", "ProjectSprint",
     "ProjectTask", "ProjectTaskDependency", "ResourceAssignment",
     "SignatureRequest", "SignatureSigner", "TenantService", "TenantServiceMember", "ServiceResourceShare", "DocumentCertification",

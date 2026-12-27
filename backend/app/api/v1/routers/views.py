@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import uuid
+from typing import Any
 
 from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.database.session import get_db
@@ -43,6 +45,21 @@ def list_views(p: Principal = Depends(require("document:read")), db: Session = D
     views = view_service.visible_views(db, p.tenant_id, p.user.id)
     default_id, source = view_service.resolve_default(db, p.tenant_id, p.user.id, views)
     return ViewsResponse(views=[_out(v, p) for v in views], default_view_id=default_id, default_source=source)
+
+
+class AssistIn(BaseModel):
+    request: str = Field(min_length=1, max_length=2000)
+
+
+@router.post("/assist")
+def assist_filter(body: AssistIn, p: Principal = Depends(require("document:read")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    """Describe a filter in plain French: the AI proposes criteria, the platform checks them with your rights and counts
+    the documents. Save it afterwards as a personal view (POST /views)."""
+    from app.services.prompt_builders import filter_from_prompt
+
+    out = filter_from_prompt(db, p, body.request)
+    p.audit(db, "document_view.assisted", details={"request": body.request[:300], "total": out["total"]})
+    return out
 
 
 @router.post("", response_model=DocumentViewOut, status_code=201)

@@ -194,7 +194,7 @@ def build_search(
     document_type_id: uuid.UUID | None, status: DocumentStatus | None, tag: str | None, owner_id: uuid.UUID | None,
     created_from: datetime | None, created_to: datetime | None, trashed: bool, sort: str, order: str,
     metadata_filters: dict[str, str] | None = None, object_id: uuid.UUID | None = None,
-    access: Any = None, binder: str | None = None, attention: bool = False,
+    access: Any = None, binder: str | None = None, attention: bool = False, on_hold: bool = False,
     service_id: uuid.UUID | None = None,
 ) -> Select:
     stmt = select(Document).where(Document.tenant_id == tenant_id)
@@ -221,6 +221,8 @@ def build_search(
     if attention:  # rejected (also inside a workflow) or put on hold — always with a reason
         stmt = stmt.where(or_(Document.status_reason_kind.is_not(None), Document.status == DocumentStatus.rejected,
                               Document.on_hold.is_(True)))
+    if on_hold:  # « en attente » with a reason (status filter)
+        stmt = stmt.where(Document.on_hold.is_(True))
     if status:
         stmt = stmt.where(Document.status == status)
     if owner_id:

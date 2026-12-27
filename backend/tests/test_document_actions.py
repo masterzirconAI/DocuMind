@@ -66,6 +66,10 @@ def test_information_requests_and_mail(client: TestClient, two_tenants: dict) ->
     att = client.post("/api/v1/documents/send-mail", headers=auth(admin), json={
         "document_ids": [d["id"]], "to": ["client@example.org"], "subject": "s", "body": "b", "mode": "attachment"})
     assert att.status_code == 409 and att.json()["error"]["code"] == "email_not_configured"
+    off = client.post("/api/v1/documents/send-mail", headers=auth(admin), json={
+        "document_ids": [d["id"]], "to": ["client@example.org"], "subject": "Votre facture", "body": "Bonjour", "mode": "link"})
+    assert off.json()["error"]["code"] == "sharing_disabled"  # sending a link is external sharing: the administrator turns it on
+    client.put("/api/v1/shares/settings", headers=auth(admin), json={"external_enabled": True})
     link = client.post("/api/v1/documents/send-mail", headers=auth(admin), json={
         "document_ids": [d["id"]], "to": ["client@example.org"], "subject": "Votre facture", "body": "Bonjour", "mode": "link"}).json()
     assert link["email_status"] == "not_configured" and link["links"][0]["link"].count("/s/") == 1

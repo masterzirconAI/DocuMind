@@ -57,10 +57,21 @@ def out(db: Session, a: Assignment) -> dict[str, Any]:
             "target_ref": a.target_ref, "target_label": (first.title if first and len(a.document_ids) == 1 else
                                                          f"{a.target_ref}" if a.target_type == "binder" else f"{len(a.document_ids)} documents"),
             "document_ids": a.document_ids, "assignee_kind": a.assignee_kind,
-            "assignee": names.get(a.assignee_user_id) if a.assignee_kind == "human" else (a.assignee_agent or "victor"),
+            "assignee": names.get(a.assignee_user_id) if a.assignee_kind == "human" else
+            (f"{a.ai_result['external']['name']} (externe)" if a.assignee_kind == "external" and a.ai_result else (a.assignee_agent or "victor")),
+            "external": _external_out(a),
             "assignee_user_id": str(a.assignee_user_id) if a.assignee_user_id else None, "created_by": names.get(a.created_by),
             "instructions": a.instructions, "due_at": a.due_at, "status": a.status, "decision": a.decision, "comment": a.comment,
-            "ai_result": a.ai_result, "preset": a.preset, "created_at": a.created_at, "completed_at": a.completed_at}
+            "ai_result": a.ai_result if a.assignee_kind == "ai" else None, "preset": a.preset, "created_at": a.created_at, "completed_at": a.completed_at}
+
+
+def _external_out(a: Assignment) -> dict[str, Any] | None:
+    if a.assignee_kind != "external" or not a.ai_result:
+        return None
+    e = a.ai_result.get("external") or {}
+    return {"name": e.get("name"), "email": e.get("email"), "expires_at": e.get("expires_at"), "comments": e.get("comments") or [],
+            "workflow": bool(e.get("instance_id")), "opened": any(x.get("action") == "open" for x in e.get("log") or []),
+            "last_access": next((x["at"] for x in reversed(e.get("log") or [])), None)}
 
 
 def create(db: Session, principal: Any, body: dict[str, Any]) -> Assignment:
@@ -96,8 +107,13 @@ def create(db: Session, principal: Any, body: dict[str, Any]) -> Assignment:
         a.assignee_agent = str(body.get("assignee_agent") or "victor")[:60]
         if a.assignee_agent != "victor" and not module_enabled(db, principal.tenant_id, "agents"):
             raise Forbidden("L'IA agentique n'est pas activée pour votre organisation")
+    elif kind == "external":
+        from app.services import external_assignment
+
+        a.assignee_kind = "external"
+        body["_token"] = external_assignment.prepare(db, principal, a, body)
     else:
-        raise ValidationFailed("Assigné à un humain ou à une IA ?")
+        raise ValidationFailed("Assigné à un humain, à une personne externe ou à une IA ?")
     db.add(a)
     db.flush()
     if kind == "human":

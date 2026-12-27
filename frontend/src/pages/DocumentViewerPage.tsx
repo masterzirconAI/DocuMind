@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Bot, Flame, Scale, ChevronDown, ChevronUp, GripHorizontal, Maximize2, PanelRight, PictureInPicture2, Download, Share2, Lock, Mail, MessageCircleQuestion, MoreHorizontal, PauseCircle, Pencil, PlayCircle, RotateCcw, Scissors, Trash2, Unlock, XCircle, FileSignature, Send } from "lucide-react";
+import { ArrowLeft, Bot, Flame, Scale, ChevronDown, ChevronUp, GripHorizontal, Maximize2, PanelRight, PictureInPicture2, Download, Share2, Lock, Mail, MessageCircleQuestion, MessagesSquare, MoreHorizontal, PauseCircle, Pencil, PlayCircle, RotateCcw, Scissors, Trash2, Unlock, XCircle, FileSignature, Send } from "lucide-react";
 import { MailDialog, ReasonDialog, RequestDialog } from "@/features/documents/DocumentActionDialogs";
 import { CommentsPanel, HistoryPanel, RequestsPanel } from "@/features/viewer/CollabPanels";
 import { toast } from "sonner";
@@ -12,6 +12,8 @@ import { Badge, Button, Card, Field, Input, Select, Spinner } from "@/components
 import { ConfirmDialog, Dialog, DropdownContent, DropdownItem, DropdownMenu, DropdownSeparator, DropdownTrigger } from "@/components/ui/overlay";
 import { DocumentStatusBadge } from "@/components/StatusBadge";
 import { Preview } from "@/features/viewer/Preview";
+import { StickyNotesView } from "@/features/viewer/StickyNotes";
+import { StartDiscussionDialog, type DiscussionTarget } from "@/features/discussions/StartDiscussionDialog";
 import { MetadataPanel } from "@/features/viewer/MetadataPanel";
 import { ObjectsPanel } from "@/features/viewer/ObjectsPanel";
 import { AIBar } from "@/features/viewer/AIBar";
@@ -72,6 +74,8 @@ export default function DocumentViewerPage() {
   const [float, setFloat] = useState({ right: 24, top: 190 });
   const [minimized, setMinimized] = useState(false);
   const [popup, setPopup] = useState(false);
+  const [surface, setSurface] = useState<"preview" | "notes">("preview");
+  const [discuss, setDiscuss] = useState<DiscussionTarget | null>(null);
   const [form, setForm] = useState({ title: "", folder: "", type: "", tags: "", owner: "" });
   const [busy, setBusy] = useState(false);
   const [shareTarget, setShareTarget] = useState<ShareTarget | null>(null);
@@ -207,6 +211,7 @@ export default function DocumentViewerPage() {
                       <DropdownItem onSelect={() => setTab("signatures")}><FileSignature /> {t("Demander une signature")}</DropdownItem>
                     )}
                     <DropdownItem onSelect={() => setRequesting(true)}><MessageCircleQuestion /> {t("Demander une information")}</DropdownItem>
+                    <DropdownItem onSelect={() => setDiscuss({ type: "document", ref: doc.id, label: doc.title })}><MessagesSquare /> {t("Lancer une discussion")}</DropdownItem>
                     {can("document:update") && !doc.on_hold && doc.status !== "rejected" && (
                       <DropdownItem onSelect={() => setReasonKind("hold")}><PauseCircle /> {t("Mettre en attente")}</DropdownItem>
                     )}
@@ -279,8 +284,15 @@ export default function DocumentViewerPage() {
         <button onClick={() => setPopup(true)} title={t("Ouvrir l'aperçu en grand")} aria-label={t("Ouvrir l'aperçu en grand")} className="rounded-md p-1.5 text-muted-foreground hover:bg-muted"><Maximize2 className="size-4" /></button>
       </div>
       <div className={cn("grid min-h-0 flex-1 gap-4", layout === "docked" && "lg:grid-cols-[minmax(0,1fr)_420px]")}>
-        <Card className="min-h-[60vh] overflow-hidden">
-          <Preview doc={doc} version={doc.current_version} />
+        <Card className="flex min-h-[60vh] flex-col overflow-hidden">
+          {(doc.mime_type === "application/pdf" || (doc.mime_type.startsWith("image/") && doc.mime_type !== "image/tiff")) && (
+            <div className="flex gap-1 border-b px-3 py-1.5" role="tablist" aria-label="Affichage du document">
+              {([["preview", "Aperçu"], ["notes", "Notes posées sur le document"]] as const).map(([v, l]) => (
+                <button key={v} type="button" role="tab" aria-selected={surface === v} onClick={() => setSurface(v)}
+                        className={cn("rounded-md px-2.5 py-1 text-xs font-medium", surface === v ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted")}>{l}</button>))}
+            </div>
+          )}
+          <div className="min-h-0 flex-1">{surface === "notes" ? <StickyNotesView doc={doc} /> : <Preview doc={doc} version={doc.current_version} />}</div>
         </Card>
         <Card className={cn("flex min-h-0 flex-col overflow-hidden", layout === "floating" && "fixed z-30 shadow-2xl", layout === "floating" && minimized && "h-auto")}
               style={layout === "floating" ? { right: float.right, top: float.top, width: 420, height: minimized ? undefined : "min(72vh, 760px)" } : undefined}>
@@ -341,6 +353,7 @@ export default function DocumentViewerPage() {
       </Dialog>
 
       <ShareDialog target={shareTarget} onClose={() => setShareTarget(null)} />
+      <StartDiscussionDialog target={discuss} onClose={() => setDiscuss(null)} />
       <Dialog open={editOpen} onOpenChange={setEditOpen} title={t("Modifier le document")}
               footer={<><Button variant="outline" onClick={() => setEditOpen(false)}>{t("Annuler")}</Button><Button loading={busy} onClick={saveEdit}>{t("Enregistrer")}</Button></>}>
         <div className="space-y-4">

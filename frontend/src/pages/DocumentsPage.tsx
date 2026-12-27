@@ -3,7 +3,10 @@ import { AssignDialog, type AssignTarget } from "@/features/assign/AssignDialog"
 import { ActiveServiceNotice } from "@/features/ServiceSwitcher";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Download, Eye, FileStack, Search, Share2, SlidersHorizontal, Trash2, Upload, X, Mail, Columns2, Send, Languages, PenLine } from "lucide-react";
+import { Download, Eye, FileStack, Search, Share2, SlidersHorizontal, Trash2, Upload, X, Mail, Columns2, Send, Languages, PenLine, MessagesSquare, Wand2 } from "lucide-react";
+import { DisplaySwitch, DocumentGallery, useDisplayMode } from "@/features/documents/DocumentGallery";
+import { StartDiscussionDialog, type DiscussionTarget } from "@/features/discussions/StartDiscussionDialog";
+import { FilterAssistDialog } from "@/features/views/FilterAssistDialog";
 import { MailDialog } from "@/features/documents/DocumentActionDialogs";
 import { toast } from "sonner";
 import { api, downloadFile } from "@/api/client";
@@ -23,6 +26,7 @@ import { locale, t } from "@/i18n";
 
 const STATUS_LABELS: Record<string, string> = {
   published: t("Publié"), pending_validation: t("À valider"), processing: t("En traitement"), failed: t("Échec"), rejected: t("Rejeté"),
+  on_hold: t("En attente"), attention: t("Refusés ou en attente"),
 };
 
 export default function DocumentsPage() {
@@ -48,6 +52,9 @@ export default function DocumentsPage() {
   const [assignTarget, setAssignTarget] = useState<AssignTarget | null>(null);
   const [shareTarget, setShareTarget] = useState<ShareTarget | null>(null);
   const [mailIds, setMailIds] = useState<string[] | null>(null);
+  const [discussTarget, setDiscussTarget] = useState<DiscussionTarget | null>(null);
+  const [filterAssist, setFilterAssist] = useState(false);
+  const [display, setDisplay] = useDisplayMode();
   const defaultApplied = useRef(false);
 
   useEffect(() => { setSearch(filters.q ?? ""); }, [filters.q]);
@@ -79,6 +86,7 @@ export default function DocumentsPage() {
     mine: filters.mine || undefined,
     object_id: filters.object_id || undefined,
     attention: filters.attention || undefined,
+    on_hold: filters.on_hold || undefined,
     binder: filters.binder || undefined,
     created_from: filters.created_from || undefined,
     created_to: filters.created_to ? `${filters.created_to}T23:59:59` : undefined,
@@ -99,6 +107,7 @@ export default function DocumentsPage() {
   if (filters.tag) chips.push({ label: `#${filters.tag}`, clear: { tag: null } });
   if (filters.mine) chips.push({ label: t("Mes documents"), clear: { mine: false } });
   if (filters.attention) chips.push({ label: t("Refusés ou en attente"), clear: { attention: false } });
+  if (filters.on_hold) chips.push({ label: t("En attente"), clear: { on_hold: false } });
   if (filters.binder) chips.push({ label: `Classeur : ${filters.binder}`, clear: { binder: null } });
   if (filters.object_id) chips.push({ label: `Objet : ${objectLabel ? `${objectLabel.code} — ${objectLabel.name}` : t("sélectionné")}`, clear: { object_id: null } });
   if (filters.created_from) chips.push({ label: `Depuis le ${filters.created_from}`, clear: { created_from: null } });
@@ -172,7 +181,10 @@ export default function DocumentsPage() {
           </div>
         </div>
 
-        <ViewsBar activeViewId={viewId} current={filters} onApply={applyView} />
+        <div className="flex flex-wrap items-start gap-2">
+          <div className="min-w-0 flex-1"><ViewsBar activeViewId={viewId} current={filters} onApply={applyView} /></div>
+          {canVictor && <Button size="sm" variant="outline" onClick={() => setFilterAssist(true)}><Wand2 /> {t("Créer un filtre avec l'IA")}</Button>}
+        </div>
 
         <Card>
           <div className="flex flex-wrap items-center gap-2 border-b p-3">
@@ -191,7 +203,12 @@ export default function DocumentsPage() {
               <option value="">{t("Tous les types")}</option>
               {types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
             </Select>
-            <Select className="w-auto min-w-[150px]" value={filters.status ?? ""} onChange={(e) => setFilters({ status: (e.target.value || null) as DocumentFilters["status"] })} aria-label={t("Statut")}>
+            <Select className="w-auto min-w-[150px]" aria-label={t("Statut")}
+                    value={filters.on_hold ? "on_hold" : filters.attention && !filters.status ? "attention" : filters.status ?? ""}
+                    onChange={(e) => { const v = e.target.value;
+                      if (v === "on_hold") setFilters({ status: null, on_hold: true, attention: false });
+                      else if (v === "attention") setFilters({ status: null, on_hold: false, attention: true });
+                      else setFilters({ status: (v || null) as DocumentFilters["status"], on_hold: false, attention: false }); }}>
               <option value="">{t("Tous les statuts")}</option>
               {Object.entries(STATUS_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </Select>
@@ -200,6 +217,8 @@ export default function DocumentsPage() {
               {countFilters(filters) > 0 && <Badge tone="blue">{countFilters(filters)}</Badge>}
             </Button>
             {isFetching && !isLoading && <span className="text-xs text-muted-foreground">{t("Actualisation…")}</span>}
+            <span className="ml-auto" />
+            <DisplaySwitch value={display} onChange={setDisplay} />
           </div>
           {chips.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 border-b bg-muted/30 px-3 py-2">
@@ -246,11 +265,15 @@ export default function DocumentsPage() {
                     catch (e) { toast.error((e as Error).message); }
                   }}><Languages /> {t("Traduire")}</Button>
                   <Button size="sm" variant="outline" onClick={() => setAssignTarget({ type: "document", ref: [...selected].join(","), label: `${selected.size} ${t("document(s) sélectionné(s)")}` })}><Send /> {t("Assigner")}</Button>
+                  <Button size="sm" variant="outline" onClick={() => setDiscussTarget({ type: "document", ref: [...selected].join(","), label: `${selected.size} ${t("document(s) sélectionné(s)")}` })}><MessagesSquare /> {t("Discuter")}</Button>
                   <LaunchVictor compact context={{ module: t("Documents"), label: `${selected.size} ${t("document(s) sélectionné(s)")}`, entity_type: "document", entity_ids: [...selected] }} />
                   <button className="text-xs text-primary hover:underline" onClick={() => setSelected(new Set())}>{t("Désélectionner")}</button>
                 </div>
               )}
-              <DocumentTable
+              {display !== "details" ? (
+                <DocumentGallery mode={display} items={data?.items} loading={isLoading} selected={selected}
+                                 onToggle={(id) => setSelected((cur) => { const n = new Set(cur); if (n.has(id)) n.delete(id); else n.add(id); return n; })} />
+              ) : <DocumentTable
                 selected={selected}
                 onToggle={(id) => setSelected((cur) => { const n = new Set(cur); if (n.has(id)) n.delete(id); else n.add(id); return n; })}
                 onToggleAll={(ids, on) => setSelected((cur) => { const n = new Set(cur); ids.forEach((i) => (on ? n.add(i) : n.delete(i))); return n; })}
@@ -262,6 +285,7 @@ export default function DocumentsPage() {
                 rowActions={(d) => (
                   <>
                     <DropdownItem onSelect={() => navigate(`/documents/${d.id}`)}><Eye /> {t("Ouvrir")}</DropdownItem>
+                    <DropdownItem onSelect={() => setDiscussTarget({ type: "document", ref: d.id, label: d.title })}><MessagesSquare /> {t("Lancer une discussion")}</DropdownItem>
                     {can("document:download") && (
                       <DropdownItem onSelect={() => downloadFile(`/documents/${d.id}/download`, d.file_name).catch((e) => toast.error(e.message))}>
                         <Download /> {t("Télécharger")}
@@ -275,7 +299,7 @@ export default function DocumentsPage() {
                     )}
                   </>
                 )}
-              />
+              />}
               {data && (
                 <Pagination page={page} pageSize={data.page_size} total={data.total}
                             onPage={(p) => { const n = new URLSearchParams(params); n.set("page", String(p)); setParams(n, { replace: true }); }} />
@@ -288,6 +312,9 @@ export default function DocumentsPage() {
       {mailIds && <MailDialog ids={mailIds} onClose={() => setMailIds(null)} />}
       <ShareDialog target={shareTarget} onClose={() => { setShareTarget(null); setSelected(new Set()); }} />
       <AssignDialog target={assignTarget} onClose={() => setAssignTarget(null)} />
+      <StartDiscussionDialog target={discussTarget} onClose={() => setDiscussTarget(null)} />
+      <FilterAssistDialog open={filterAssist} onClose={() => setFilterAssist(false)}
+                          onApply={(f) => setParams(paramsFromFilters(f as DocumentFilters), { replace: true })} />
       <UploadDialog open={uploadOpen} onOpenChange={(o) => { setUploadOpen(o); if (!o) setDropped(null); }}
                     defaultFolder={filters.folder_id ?? null} initialFiles={dropped} />
       {dragOver && (

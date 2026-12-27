@@ -40,8 +40,13 @@ def _ask(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, request: str, fm
                               user_template="Contexte :\n{{context}}\n\nFormat attendu :\n{{format}}\n\n<demande>\n{{request}}\n</demande>",
                               variables=["context", "format", "request"], output_format="json")
     version.prompt = AIPrompt(tenant_id=None, code="config_assistant", name="Assistant de configuration", category="Automation")
-    res = ai_service.run_prompt(db, tenant_id, prompt_version=version, feature="victor", user_id=user_id,
-                                idempotency_key=f"assist:{uuid.uuid4().hex}", variables={"context": context, "format": fmt, "request": request[:4000]})
+    from app.ai.providers import AIProviderError
+
+    try:
+        res = ai_service.run_prompt(db, tenant_id, prompt_version=version, feature="victor", user_id=user_id,
+                                    idempotency_key=f"assist:{uuid.uuid4().hex}", variables={"context": context, "format": fmt, "request": request[:4000]})
+    except AIProviderError as exc:
+        raise Conflict(f"L'IA ne répond pas pour le moment ({str(exc)[:120]}) ; réessayez ou continuez sans IA", code="ai_unavailable") from exc
     if not isinstance(res.data, dict):
         raise ValidationFailed("L'assistant n'a pas produit de proposition exploitable ; reformulez la demande")
     return res.data

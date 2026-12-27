@@ -380,6 +380,10 @@ class DocumentComment(UUIDPk, Timestamps, TenantScoped, Base):
     body: Mapped[str] = mapped_column(Text, nullable=False)
     page: Mapped[int | None] = mapped_column(Integer)
     mentions: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    # sticky notes laid over a page (red | yellow | white) — stored here, the file and its checksum never change
+    color: Mapped[str | None] = mapped_column(String(10))
+    pos_x: Mapped[float | None] = mapped_column(Float)  # 0..1 of the page width
+    pos_y: Mapped[float | None] = mapped_column(Float)  # 0..1 of the page height
 
 
 class DocumentRequest(UUIDPk, Timestamps, TenantScoped, Base):

@@ -24,17 +24,32 @@ class AssignIn(BaseModel):
     purpose: str = Field(pattern="^(validation|review|information)$")
     target_type: str = Field(default="document", pattern="^(document|binder)$")
     target_ref: str = Field(min_length=1, max_length=4000)  # document id(s) comma-separated, or binder key
-    assignee_kind: str = Field(pattern="^(human|ai)$")
+    assignee_kind: str = Field(pattern="^(human|ai|external)$")
     assignee_user_id: uuid.UUID | None = None
     assignee_agent: str | None = Field(default=None, max_length=60)
     instructions: str | None = Field(default=None, max_length=4000)
     due_at: datetime | None = None
     preset: str | None = Field(default=None, max_length=120)
+    # external person (no platform account)
+    external_email: str | None = Field(default=None, max_length=254)
+    external_name: str | None = Field(default=None, max_length=200)
+    expires_in_days: int = Field(default=14, ge=1, le=90)
+    approve_transition: str | None = Field(default=None, max_length=60)
+    reject_transition: str | None = Field(default=None, max_length=60)
 
 
 @router.post("/assignments", status_code=201)
 def create(body: AssignIn, p: Principal = Depends(require("document:read")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
-    a = svc.create(db, p, body.model_dump())
+    data = body.model_dump()
+    a = svc.create(db, p, data)
+    external_link = None
+    if a.assignee_kind == "external":
+        from app.models import Tenant
+        from app.services import external_assignment
+
+        org = db.get(Tenant, p.tenant_id)
+        sent = external_assignment.send_invitation(a, data["_token"], p.user.full_name or p.user.email, org.name if org else None)
+        external_link = None if sent else external_assignment.link(data["_token"])  # no SMTP: the sender passes the link on
     p.audit(db, "assignment.created", resource_type="assignment", resource_id=a.id,
             details={"purpose": a.purpose, "assignee_kind": a.assignee_kind, "document_id": a.document_ids[0] if len(a.document_ids) == 1 else None,
                      "documents": len(a.document_ids)})
@@ -44,7 +59,7 @@ def create(body: AssignIn, p: Principal = Depends(require("document:read")), db:
             p.audit(db, "assignment.ai_done", resource_type="document", resource_id=did,
                     details={"assignment": str(a.id), "status": a.status, "recommendation": (a.ai_result or {}).get("recommendation")})
     db.commit()
-    return svc.out(db, a)
+    return {**svc.out(db, a), "external_link": external_link}
 
 
 @router.get("/assignments")

@@ -119,6 +119,21 @@ def list_reports(p: Principal = Depends(require("report:read")), db: Session = D
     return [_out(r, p, names) for r in rows]
 
 
+class ReportAssistIn(BaseModel):
+    request: str = Field(min_length=1, max_length=2000)
+
+
+@router.post("/assist")
+def assist_report(body: ReportAssistIn, p: Principal = Depends(require("report:read")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    """Describe a report in plain French: the AI proposes the definition, the platform computes it with your rights.
+    Save it afterwards (POST /reports) and share it like any report."""
+    from app.services.prompt_builders import report_from_prompt
+
+    out = report_from_prompt(db, p, body.request)
+    p.audit(db, "report.assisted", details={"request": body.request[:300]})
+    return out
+
+
 @router.post("/preview")
 def preview(body: ReportDefinition, p: Principal = Depends(require("report:read")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     return report_service.run(db, p.tenant_id, p.user.id, body)

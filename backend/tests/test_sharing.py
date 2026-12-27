@@ -4,12 +4,19 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.database.session import session_scope
 from app.models import ExternalShare
 from tests.conftest import PASSWORD, auth, login
 
+
+@pytest.fixture(autouse=True)
+def _external_sharing_on(client: TestClient, two_tenants: dict) -> None:
+    """External sharing is off until each organisation's administrator turns it on."""
+    for t in ("token_a", "token_b"):
+        assert client.put("/api/v1/shares/settings", headers=auth(two_tenants[t]), json={"external_enabled": True}).status_code == 200
 
 def doc(client: TestClient, token: str, name: str, text: bytes = b"Contenu du document partage.", **data: str) -> str:
     r = client.post("/api/v1/documents", headers=auth(token), data=data, files={"file": (name, text, "text/plain")})

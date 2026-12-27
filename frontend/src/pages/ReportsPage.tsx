@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BarChart3, Check, Copy, Download, Lock, Pencil, Plus, Share2, Trash2, Users, X } from "lucide-react";
+import { BarChart3, Check, Copy, Download, Lock, Pencil, Plus, Share2, Sparkles, Trash2, Users, Wand2, X } from "lucide-react";
+import { toast } from "sonner";
 import { api, downloadFile } from "@/api/client";
 import { act } from "@/lib/act";
 import { useDocumentTypes, useFolders } from "@/hooks/queries";
@@ -33,6 +34,9 @@ export default function ReportsPage() {
   const { data: pending = [] } = useQuery({ queryKey: ["reports-pending"], enabled: admin, queryFn: () => api<ReportT[]>("/reports/pending") });
   const [selected, setSelected] = useState<string | null>(params.get("id"));
   const [editing, setEditing] = useState<ReportT | "new" | null>(null);
+  const [aiDraft, setAiDraft] = useState<{ name: string; definition: ReportDefinitionT; explanation: string } | null>(null);
+  const [asking, setAsking] = useState<string | null>(null);
+  const [askBusy, setAskBusy] = useState(false);
   const [sharing, setSharing] = useState<ReportT | null>(null);
   const tab = params.get("tab") ?? "all";
   const current = reports.find((r) => r.id === selected) ?? null;
@@ -72,8 +76,20 @@ export default function ReportsPage() {
                   actions={<>
                     {admin && <Button variant={tab === "pending" ? "secondary" : "outline"} onClick={() => setParams(tab === "pending" ? {} : { tab: "pending" })}>
                       À valider {pending.length > 0 && <Badge tone="amber">{pending.length}</Badge>}</Button>}
+                    {can("report:create") && <Button variant="outline" onClick={() => setAsking("")}><Wand2 /> Décrire un rapport à l'IA</Button>}
                     {can("report:create") && <Button onClick={() => setEditing("new")}><Plus /> Nouveau rapport</Button>}
                   </>} />
+      <Dialog open={asking !== null} onOpenChange={(o) => { if (!o) setAsking(null); }} title="Décrire un rapport à l'IA"
+              description="L'IA propose le rapport, calculé avec vos droits ; vous l'ajustez, l'enregistrez puis le partagez si besoin."
+              footer={<><Button variant="outline" onClick={() => setAsking(null)}>Annuler</Button>
+                <Button loading={askBusy} disabled={!asking?.trim()} onClick={async () => {
+                  setAskBusy(true);
+                  try { const r = await api<{ name: string; definition: ReportDefinitionT; explanation: string }>("/reports/assist", { method: "POST", body: { request: asking } });
+                        setAiDraft(r); setAsking(null); setEditing("new"); if (r.explanation) toast.message(r.explanation); }
+                  catch (e) { toast.error((e as Error).message); } finally { setAskBusy(false); } }}><Sparkles /> Proposer</Button></>}>
+        <Textarea rows={4} value={asking ?? ""} onChange={(e) => setAsking(e.target.value)} autoFocus
+                  placeholder="Ex. « montant total des factures fournisseurs par mois cette année » ou « documents refusés par type »" />
+      </Dialog>
       {tab === "pending" && admin ? (
         <Card>
           <CardHeader title="Partages en attente de validation" description="Un rapport créé par un utilisateur n'est visible par les autres qu'après votre validation." />
@@ -104,8 +120,9 @@ export default function ReportsPage() {
                                   onDelete={() => remove(current)} onDuplicate={() => duplicate(current)} canCreate={can("report:create")} canShare={can("report:share")} admin={admin} />}
         </div>
       )}
-      {editing && <ReportEditor report={editing === "new" ? null : editing} admin={admin} onClose={() => setEditing(null)}
-                                onSaved={(r) => { refresh(); setSelected(r.id); setEditing(null); }} />}
+      {editing && <ReportEditor report={editing === "new" ? null : editing} admin={admin} initial={editing === "new" ? aiDraft : null}
+                                onClose={() => { setEditing(null); setAiDraft(null); }}
+                                onSaved={(r) => { refresh(); setSelected(r.id); setEditing(null); setAiDraft(null); }} />}
       {sharing && <ShareDialog report={sharing} admin={admin} onClose={() => setSharing(null)} onSaved={() => { refresh(); setSharing(null); }} />}
     </div>
   );
@@ -143,16 +160,17 @@ function ReportView({ report, onEdit, onShare, onDelete, onDuplicate, canCreate,
   );
 }
 
-function ReportEditor({ report, admin, onClose, onSaved }: { report: ReportT | null; admin: boolean; onClose: () => void; onSaved: (r: ReportT) => void }) {
+function ReportEditor({ report, admin, onClose, onSaved, initial }: { report: ReportT | null; admin: boolean; onClose: () => void; onSaved: (r: ReportT) => void;
+                                                         initial?: { name: string; definition: ReportDefinitionT } | null }) {
   const { data: cat } = useQuery({ queryKey: ["report-catalogue"], queryFn: () => api<Catalogue>("/reports/catalogue") });
   const { data: types = [] } = useDocumentTypes();
   const { data: folders = [] } = useFolders();
-  const [name, setName] = useState(report?.name ?? "");
+  const [name, setName] = useState(report?.name ?? initial?.name ?? "");
   const [description, setDescription] = useState(report?.description ?? "");
   const [scope, setScope] = useState<"personal" | "tenant">(report?.scope ?? "personal");
   const [pinned, setPinned] = useState(report?.pinned ?? false);
   const [audience, setAudience] = useState<Audience[]>(report?.scope === "tenant" ? report.audience ?? [] : []);
-  const [def, setDef] = useState<ReportDefinitionT>(report?.definition ?? EMPTY);
+  const [def, setDef] = useState<ReportDefinitionT>(report?.definition ?? initial?.definition ?? EMPTY);
   const [preview, setPreview] = useState<ReportResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const set = (patch: Partial<ReportDefinitionT>) => setDef((d) => ({ ...d, ...patch }));

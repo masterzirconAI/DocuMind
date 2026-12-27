@@ -300,6 +300,7 @@ export interface DocumentFilters {
   created_to?: string | null;
   meta?: Record<string, string>;
   attention?: boolean;
+  on_hold?: boolean;
   binder?: string | null;
   sort?: string;
   order?: "asc" | "desc";

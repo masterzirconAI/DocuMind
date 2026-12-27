@@ -50,8 +50,8 @@ def share_link(token: str) -> str:
 def create(db: Session, *, tenant_id: uuid.UUID, user: User, recipient_email: str, recipient_name: str | None,
            message: str | None, document_ids: list[uuid.UUID], filter_: dict[str, Any] | None, expires_in_days: int,
            allow_download: bool, password: str | None, send_invitation: bool = True) -> tuple[ExternalShare, str]:
-    if not bool(get_setting(db, tenant_id, "sharing.external_enabled", True)):
-        raise ValidationFailed("External sharing is disabled for this organisation", code="sharing_disabled")
+    if not external_enabled(db, tenant_id):
+        raise ValidationFailed("Le partage externe n'est pas activé par l'administrateur de l'organisation", code="sharing_disabled")
     max_days = int(get_setting(db, tenant_id, "sharing.max_days", 90))
     if not 1 <= expires_in_days <= max_days:
         raise ValidationFailed(f"The link must expire within 1 to {max_days} days", code="invalid_expiry")
@@ -107,6 +107,27 @@ def create(db: Session, *, tenant_id: uuid.UUID, user: User, recipient_email: st
     return share, token
 
 
+ENABLED_KEY = "sharing.external_enabled"
+
+
+def external_enabled(db: Session, tenant_id: uuid.UUID) -> bool:
+    """Sharing with people outside the platform needs three keys: the module enabled by the Pilot for the organisation
+    (``require_module("sharing")``), a seat for the user when the module is sold per user, and this switch turned on by the
+    organisation's administrator. Off by default."""
+    return bool(get_setting(db, tenant_id, ENABLED_KEY, False))
+
+
+def set_external_enabled(db: Session, tenant_id: uuid.UUID, enabled: bool) -> None:
+    from app.models import TenantSetting
+
+    row = db.scalar(select(TenantSetting).where(TenantSetting.tenant_id == tenant_id, TenantSetting.key == ENABLED_KEY))
+    if row is None:
+        db.add(TenantSetting(tenant_id=tenant_id, key=ENABLED_KEY, value=bool(enabled)))
+    else:
+        row.value = bool(enabled)
+    db.flush()
+
+
 # ------------------------------------------------------------------ public side
 def resolve(db: Session, token: str) -> ExternalShare:
     """Look the share up by token (platform session: the tenant is not known yet)."""
@@ -117,6 +138,8 @@ def resolve(db: Session, token: str) -> ExternalShare:
         raise ShareGone("This link has been revoked", code="share_revoked")
     if share.expires_at <= datetime.now(UTC):
         raise ShareGone("This link has expired")
+    if not external_enabled(db, share.tenant_id):  # the administrator switched external sharing off: links pause
+        raise ShareGone("External sharing is paused by the organisation", code="share_paused")
     return share
 
 

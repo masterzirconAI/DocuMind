@@ -46,7 +46,11 @@ export const newStateMachine = (): SMDefinition => ({
 });
 
 /** Interactive designer: drag states, link them with transitions, set rules (who may act, conditions, comments, notifications). */
-export function StateMachineDesigner({ initial, onClose, onSaved }: { initial: SMDefinition; onClose: () => void; onSaved: () => void }) {
+export function StateMachineDesigner({ initial, onClose, onSaved, onApply, applyLabel }: {
+  initial: SMDefinition; onClose: () => void; onSaved: () => void;
+  /** Smart Builder: hand the edited definition back instead of saving it to production. */
+  onApply?: (def: SMDefinition) => void | Promise<void>; applyLabel?: string;
+}) {
   const { data: types = [] } = useDocumentTypes();
   const [def, setDef] = useState<SMDefinition>(() => structuredClone(initial));
   const [tool, setTool] = useState<"select" | "link">("select");
@@ -102,6 +106,10 @@ export function StateMachineDesigner({ initial, onClose, onSaved }: { initial: S
 
   const save = async () => {
     setBusy(true);
+    if (onApply) {
+      try { await onApply(structuredClone(def)); } finally { setBusy(false); }
+      return;
+    }
     try {
       const body = { ...def, trigger: { ...def.trigger, document_type_id: def.trigger.document_type_id || null }, steps: [] };
       await api(def.id ? `/workflows/definitions/${def.id}` : "/workflows/definitions", { method: def.id ? "PUT" : "POST", body });
@@ -128,7 +136,7 @@ export function StateMachineDesigner({ initial, onClose, onSaved }: { initial: S
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} title={def.id ? `Workflow « ${def.name} »` : "Nouveau workflow à états"} size="full"
-            footer={<><Button variant="outline" onClick={onClose}>Annuler</Button><Button loading={busy} onClick={save} disabled={!def.name.trim()}>Enregistrer</Button></>}>
+            footer={<><Button variant="outline" onClick={onClose}>Annuler</Button><Button loading={busy} onClick={save} disabled={!def.name.trim()}>{applyLabel ?? "Enregistrer"}</Button></>}>
       <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
         <div className="min-w-0 space-y-3">
           <div className="grid gap-3 md:grid-cols-[minmax(220px,1fr)_220px_220px]">

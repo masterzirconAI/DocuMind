@@ -9,9 +9,11 @@ from app.api.v1.routers import (
     auto_processing,
     automation,
     branding,
+    builder,
     certification,
     collaboration,
     composition,
+    discussions,
     document_actions,
     document_types,
     documents,
@@ -31,6 +33,7 @@ from app.api.v1.routers import (
     platform,
     projects,
     public,
+    public_assignments,
     rag,
     reports,
     retention,
@@ -52,5 +55,5 @@ from app.api.v1.routers import (
 )
 
 api_router = APIRouter()
-for module in (health, auth, sso, smtp, tenant_storage, branding, public, platform, pilot, domains, users, folders, document_types, splitting, document_actions, documents, insights, views, objects, ocr_settings, openrouter, rag, ai, lina, workflows, workspace, auto_processing, assignments, translations, composition, sharing, integrations, licensing, support, announcements, risks, victor, automation, groups, collaboration, reports, retention, signatures, services, certification, projects, agents, infrastructure):
+for module in (health, auth, builder, sso, smtp, tenant_storage, branding, public, public_assignments, platform, pilot, domains, users, folders, document_types, splitting, document_actions, documents, insights, views, objects, ocr_settings, openrouter, rag, ai, lina, workflows, workspace, auto_processing, assignments, translations, composition, sharing, integrations, licensing, support, announcements, risks, victor, automation, groups, collaboration, discussions, reports, retention, signatures, services, certification, projects, agents, infrastructure):
     api_router.include_router(module.router)

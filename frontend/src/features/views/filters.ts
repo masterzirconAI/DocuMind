@@ -1,7 +1,7 @@
 /** Conversion between the document explorer URL and a saved view's filters. */
 import type { DocumentFilters } from "@/types/api";
 
-export const FILTER_PARAMS = ["q", "folder", "type", "status", "tag", "mine", "object", "from", "to", "meta", "attention", "binder", "sort", "order"];
+export const FILTER_PARAMS = ["q", "folder", "type", "status", "tag", "mine", "object", "from", "to", "meta", "attention", "hold", "binder", "sort", "order"];
 
 export function filtersFromParams(params: URLSearchParams): DocumentFilters {
   const meta: Record<string, string> = {};
@@ -23,6 +23,7 @@ export function filtersFromParams(params: URLSearchParams): DocumentFilters {
     created_to: params.get("to"),
     meta,
     ...(params.get("attention") === "1" ? { attention: true } : {}),
+    ...(params.get("hold") === "1" ? { on_hold: true } : {}),
     ...(params.get("binder") ? { binder: params.get("binder") } : {}),
     sort: params.get("sort") ?? (q ? "relevance" : "created_at"),
     order: (params.get("order") as "asc" | "desc") ?? "desc",
@@ -42,6 +43,7 @@ export function paramsFromFilters(f: DocumentFilters, viewId?: string | null): U
   if (f.created_to) p.set("to", f.created_to);
   Object.entries(f.meta ?? {}).forEach(([k, v]) => v && p.append("meta", `${k}:${v}`));
   if (f.attention) p.set("attention", "1");
+  if (f.on_hold) p.set("hold", "1");
   if (f.binder) p.set("binder", f.binder);
   if (f.sort && f.sort !== (f.q ? "relevance" : "created_at")) p.set("sort", f.sort);
   if (f.order && f.order !== "desc") p.set("order", f.order);

@@ -15,8 +15,8 @@ export function AudiencePicker({ value, onChange, allowTenant = false }: { value
   const label = (a: Audience) =>
     a.kind === "tenant" ? "Toute l'organisation"
       : a.kind === "user" ? members.find((m) => m.user.id === a.id)?.user.full_name ?? "Utilisateur"
-      : a.kind === "role" ? `Rôle · ${roles.find((r) => r.id === a.id)?.name ?? ""}`
-      : `Groupe · ${groups.find((g) => g.id === a.id)?.name ?? ""}`;
+      : a.kind === "role" ? `Rôle · ${roles.find((r) => r.id === a.id)?.name ?? (a as { code?: string }).code ?? ""}`
+      : `Groupe · ${groups.find((g) => g.id === a.id)?.name ?? (a as { code?: string }).code ?? ""}`;
   const options = kind === "user" ? members.map((m) => [m.user.id, m.user.full_name] as const)
     : kind === "role" ? roles.map((r) => [r.id, r.name] as const)
     : kind === "group" ? groups.map((g) => [g.id, g.name] as const) : [];

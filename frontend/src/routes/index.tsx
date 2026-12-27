@@ -42,6 +42,9 @@ const RetentionPage = lazy(() => import("@/pages/RetentionPage"));
 const PilotOpenRouterPage = lazy(() => import("@/pages/PilotOpenRouterPage"));
 const AutoProcessingSettingsPage = lazy(() => import("@/pages/AutoProcessingSettingsPage"));
 const DocumentPoliciesPage = lazy(() => import("@/pages/DocumentPoliciesPage"));
+const SmartBuilderPage = lazy(() => import("@/pages/SmartBuilderPage"));
+const DiscussionsPage = lazy(() => import("@/pages/DiscussionsPage"));
+const ExternalAssignmentPage = lazy(() => import("@/pages/ExternalAssignmentPage"));
 const WritingPage = lazy(() => import("@/pages/WritingPage"));
 const StorageSettingsPage = lazy(() => import("@/pages/StorageSettingsPage"));
 const EmailBrandingPage = lazy(() => import("@/pages/EmailBrandingPage"));
@@ -113,6 +116,7 @@ export const router = createBrowserRouter([
   { path: "/about", element: s(<AboutPage />) },
   { path: "/s/:token", element: s(<SharedPortalPage />) },
   { path: "/sign/:token", element: s(<SignPage />) },
+  { path: "/a/:token", element: s(<ExternalAssignmentPage />) },
   { path: "/verify/:verificationId", element: s(<VerifyCertificatePage />) },
   { path: "/invitation/:token", element: s(<SetPasswordPage purpose="invite" />) },
   { path: "/reset-password/:token", element: s(<SetPasswordPage purpose="reset" />) },
@@ -156,6 +160,10 @@ export const router = createBrowserRouter([
           { path: "/admin/retention", element: s(<RequirePerm perm="tenant_settings:administer"><RetentionPage /></RequirePerm>) },
           { path: "/admin/auto-processing", element: s(<RequirePerm perm="tenant_settings:administer"><AutoProcessingSettingsPage /></RequirePerm>) },
           { path: "/admin/document-policies", element: s(<RequirePerm perm="tenant_settings:administer"><DocumentPoliciesPage /></RequirePerm>) },
+          { path: "/admin/builder", element: s(<RequirePerm perm="tenant_settings:administer"><SmartBuilderPage /></RequirePerm>) },
+          { path: "/platform/builder", element: s(<RequirePlatform><SmartBuilderPage pilot /></RequirePlatform>) },
+          { path: "/platform/builder/:tenantId", element: s(<RequirePlatform><SmartBuilderPage pilot /></RequirePlatform>) },
+          { path: "/discussions", element: s(<RequirePerm perm="document:read"><DiscussionsPage /></RequirePerm>) },
           { path: "/write", element: s(<RequirePerm perm="document:create"><WritingPage /></RequirePerm>) },
           { path: "/admin/storage", element: s(<RequirePerm perm="tenant_settings:administer"><StorageSettingsPage /></RequirePerm>) },
           { path: "/admin/branding", element: s(<RequirePerm perm="tenant_settings:administer"><EmailBrandingPage /></RequirePerm>) },

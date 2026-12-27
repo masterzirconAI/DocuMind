@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { FolderArchive, Search, Send } from "lucide-react";
+import { FolderArchive, MessagesSquare, Search, Send } from "lucide-react";
+import { StartDiscussionDialog, type DiscussionTarget } from "@/features/discussions/StartDiscussionDialog";
 import { AssignDialog, type AssignTarget } from "@/features/assign/AssignDialog";
 import { api } from "@/api/client";
 import { useDocumentTypes } from "@/hooks/queries";
@@ -15,6 +16,7 @@ export default function BindersPage() {
   const [typeId, setTypeId] = useState("");
   const [q, setQ] = useState("");
   const [assign, setAssign] = useState<AssignTarget | null>(null);
+  const [discuss, setDiscuss] = useState<DiscussionTarget | null>(null);
   const { data = [], isLoading } = useQuery({ queryKey: ["binders", typeId], queryFn: () => api<Binder[]>("/documents/binders/list", { query: { document_type_id: typeId || undefined } }) });
   const groups = useMemo(() => {
     const out: Record<string, Binder[]> = {};
@@ -48,10 +50,14 @@ export default function BindersPage() {
                 <button type="button" onClick={() => setAssign({ type: "binder", ref: b.binder, label: `${b.binder} (${b.count})` })} title="Assigner le classeur"
                         aria-label="Assigner le classeur" className="rounded-md p-1.5 text-muted-foreground opacity-0 transition hover:bg-muted hover:text-primary group-hover:opacity-100 focus:opacity-100">
                   <Send className="size-4" /></button>
+                <button type="button" onClick={() => setDiscuss({ type: "binder", ref: b.binder, label: `Classeur ${b.binder}` })} title="Lancer une discussion"
+                        aria-label="Lancer une discussion sur le classeur" className="rounded-md p-1.5 text-muted-foreground opacity-0 transition hover:bg-muted hover:text-primary group-hover:opacity-100 focus:opacity-100">
+                  <MessagesSquare className="size-4" /></button>
               </div>))}
           </div>
         </section>))}
       <AssignDialog target={assign} onClose={() => setAssign(null)} />
+      <StartDiscussionDialog target={discuss} onClose={() => setDiscuss(null)} />
     </div>
   );
 }

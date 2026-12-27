@@ -56,6 +56,28 @@ def _client(request: Request) -> tuple[str | None, str | None]:
 
 
 # ------------------------------------------------------------------ members
+class SharingSettingsIn(BaseModel):
+    external_enabled: bool
+
+
+@router.get("/shares/settings")
+def sharing_settings(p: Principal = Depends(require("document:read")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    from app.services.license_service import module_enabled
+    from app.services.user_admin_service import holds_licence
+
+    module = module_enabled(db, p.tenant_id, "sharing")
+    return {"module_enabled": module, "external_enabled": share_service.external_enabled(db, p.tenant_id),
+            "has_licence": module and holds_licence(db, p.tenant_id, p.user.id, "sharing"), "can_share": "document:share" in p.permissions}
+
+
+@router.put("/shares/settings", dependencies=[Depends(require_module("sharing"))])
+def update_sharing_settings(body: SharingSettingsIn, p: Principal = Depends(require("tenant_settings:administer")),
+                            db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    share_service.set_external_enabled(db, p.tenant_id, body.external_enabled)
+    p.audit(db, "sharing.external_" + ("enabled" if body.external_enabled else "disabled"), resource_type="tenant_settings")
+    return sharing_settings(p, db)
+
+
 @router.post("/shares", status_code=201, dependencies=[Depends(require_module("sharing"))])
 def create_share(body: ShareIn, p: Principal = Depends(require("document:share", "document:read")),
                  db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:

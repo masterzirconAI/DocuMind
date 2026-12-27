@@ -45,6 +45,7 @@ export interface DocumentQuery {
   mine?: boolean;
   object_id?: string;
   attention?: boolean;
+  on_hold?: boolean;
   binder?: string;
   created_from?: string;
   created_to?: string;

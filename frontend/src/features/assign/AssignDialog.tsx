@@ -1,7 +1,7 @@
 /** Send a document, several documents or a binder to a person or an AI assistant — for validation, review or information. */
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bot, CheckCheck, Eye, Info, Save, UserRound } from "lucide-react";
+import { Bot, CheckCheck, Copy, Eye, Globe, Info, Save, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/api/client";
 import { t } from "@/i18n";
@@ -12,7 +12,9 @@ import { Dialog } from "@/components/ui/overlay";
 
 export interface AssignTarget { type: "document" | "binder"; ref: string; label: string }
 interface Preset { id: string; name: string; purpose: string; assignee_kind: "human" | "ai"; assignee_user_id?: string | null; assignee_agent?: string | null; instructions?: string; scope: string }
-interface AssignmentOut { id: string; status: string; decision: string | null; ai_result?: { summary?: string; recommendation?: string; findings?: string[]; error?: string; by?: string; conversation_link?: string } | null }
+interface SharingSettings { module_enabled: boolean; external_enabled: boolean; has_licence: boolean; can_share: boolean }
+interface WfInstance { id: string; status: string; kind: string; current_state: string | null; definition_name: string; available_transitions: { key: string; name: string; to_name: string }[] }
+interface AssignmentOut { id: string; status: string; decision: string | null; external_link?: string | null; ai_result?: { summary?: string; recommendation?: string; findings?: string[]; error?: string; by?: string; conversation_link?: string } | null }
 
 const PURPOSES = [
   { value: "validation", label: "Validation", hint: "Approuver ou refuser, avec motif", icon: CheckCheck },
@@ -27,7 +29,22 @@ export function AssignDialog({ target, onClose }: { target: AssignTarget | null;
   const agents = useQuery({ queryKey: ["victor", "delegations"], queryFn: () => api<{ agents: { code: string; name: string; role: string }[] }>("/victor/delegations"), enabled: !!target });
   const presets = useQuery({ queryKey: ["assign-presets"], queryFn: () => api<Preset[]>("/assignments/presets"), enabled: !!target });
   const [purpose, setPurpose] = useState<string>("validation");
-  const [kind, setKind] = useState<"human" | "ai">("human");
+  const [kind, setKind] = useState<"human" | "ai" | "external">("human");
+  const [extName, setExtName] = useState("");
+  const [extEmail, setExtEmail] = useState("");
+  const [extDays, setExtDays] = useState("14");
+  const [onApprove, setOnApprove] = useState("");
+  const [onReject, setOnReject] = useState("");
+  const [extLink, setExtLink] = useState<string | null>(null);
+  const sharing = useQuery({ queryKey: ["sharing-settings"], queryFn: () => api<SharingSettings>("/shares/settings"), enabled: !!target });
+  const singleDoc = target?.type === "document" && !target.ref.includes(",") ? target.ref : null;
+  const instances = useQuery({ queryKey: ["doc-workflows", singleDoc], enabled: !!singleDoc && kind === "external",
+                               queryFn: () => api<WfInstance[]>(`/documents/${singleDoc}/workflows`) });
+  const running = (instances.data ?? []).find((i) => i.status === "running" && i.kind === "state_machine");
+  const extReady = !!sharing.data?.module_enabled && !!sharing.data?.external_enabled && !!sharing.data?.has_licence && !!sharing.data?.can_share;
+  const extWhy = !sharing.data?.module_enabled ? t("Module « Partage externe » non activé par le Pilote")
+    : !sharing.data?.external_enabled ? t("Partage externe non activé par l'administrateur") : !sharing.data?.has_licence ? t("Pas de licence de partage externe")
+    : !sharing.data?.can_share ? t("Droit de partage non accordé") : "";
   const [user, setUser] = useState("");
   const [agent, setAgent] = useState("victor");
   const [instructions, setInstructions] = useState("");
@@ -35,7 +52,7 @@ export function AssignDialog({ target, onClose }: { target: AssignTarget | null;
   const [preset, setPreset] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<AssignmentOut | null>(null);
-  useEffect(() => { if (target) { setResult(null); setPreset(null); } }, [target]);
+  useEffect(() => { if (target) { setResult(null); setPreset(null); setExtLink(null); } }, [target]);
 
   const apply = (p: Preset) => {
     setPreset(p.name); setPurpose(p.purpose); setKind(p.assignee_kind);
@@ -51,11 +68,15 @@ export function AssignDialog({ target, onClose }: { target: AssignTarget | null;
         purpose, target_type: target.type, target_ref: target.ref, assignee_kind: kind,
         assignee_user_id: kind === "human" ? user : null, assignee_agent: kind === "ai" ? agent : null,
         instructions: instructions || null, due_at: due ? new Date(due).toISOString() : null, preset,
+        ...(kind === "external" ? { external_name: extName, external_email: extEmail, expires_in_days: Number(extDays) || 14,
+                                    approve_transition: purpose === "validation" && onApprove ? onApprove : null,
+                                    reject_transition: purpose === "validation" && onReject ? onReject : null } : {}),
       } });
       qc.invalidateQueries({ queryKey: ["assignments"] });
       qc.invalidateQueries({ queryKey: ["doc-history"] });
       if (kind === "ai") setResult(out);
-      else { toast.success(t("Assignation envoyée")); onClose(); }
+      else if (kind === "external" && out.external_link) { setExtLink(out.external_link); toast.success(t("Lien personnel créé")); }
+      else { toast.success(kind === "external" ? t("Invitation envoyée par e-mail") : t("Assignation envoyée")); onClose(); }
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
   };
   const savePreset = async () => {
@@ -72,12 +93,21 @@ export function AssignDialog({ target, onClose }: { target: AssignTarget | null;
   return (
     <Dialog open={!!target} onOpenChange={(o: boolean) => { if (!o) onClose(); }} title={t("Assigner")} size="lg"
             description={target ? `${target.type === "binder" ? t("Classeur") : t("Document(s)")} : ${target.label}` : undefined}
-            footer={result ? <Button onClick={onClose}>{t("Fermer")}</Button> : <>
-              <Button variant="ghost" onClick={savePreset} disabled={kind === "human" && !user}><Save className="size-4" /> {t("Enregistrer comme routage")}</Button>
+            footer={result || extLink ? <Button onClick={onClose}>{t("Fermer")}</Button> : <>
+              {kind !== "external" && <Button variant="ghost" onClick={savePreset} disabled={kind === "human" && !user}><Save className="size-4" /> {t("Enregistrer comme routage")}</Button>}
               <Button variant="outline" onClick={onClose}>{t("Annuler")}</Button>
-              <Button onClick={send} loading={busy} disabled={kind === "human" && !user} data-testid="assign-send">{kind === "ai" ? t("Lancer l'analyse") : t("Envoyer")}</Button>
+              <Button onClick={send} loading={busy} data-testid="assign-send"
+                      disabled={(kind === "human" && !user) || (kind === "external" && (!extReady || !extName.trim() || !extEmail.includes("@")))}>
+                {kind === "ai" ? t("Lancer l'analyse") : t("Envoyer")}</Button>
             </>}>
-      {result ? (
+      {extLink ? (
+        <div className="space-y-3 text-sm">
+          <p>{t("L'e-mail n'est pas configuré : transmettez ce lien personnel à")} <b>{extName}</b>.</p>
+          <div className="flex gap-2"><Input readOnly value={extLink} onFocus={(e) => e.target.select()} />
+            <Button variant="outline" onClick={() => { void navigator.clipboard?.writeText(extLink); toast.success(t("Lien copié")); }}><Copy className="size-4" /></Button></div>
+          <p className="text-xs text-muted-foreground">{t("Chaque ouverture, commentaire et réponse est tracé sur l'assignation (date, adresse IP).")}</p>
+        </div>
+      ) : result ? (
         <div className="space-y-3 text-sm" data-testid="assign-ai-result">
           {result.ai_result?.error ? <p className="text-destructive">{result.ai_result.error}</p> : <>
             <div className="flex items-center gap-2 font-semibold"><Bot className="size-4 text-primary" /> {result.ai_result?.by ?? "Victor"}
@@ -101,12 +131,30 @@ export function AssignDialog({ target, onClose }: { target: AssignTarget | null;
           <div className="grid gap-2 sm:grid-cols-3">
             {PURPOSES.map((x) => <ChoiceCard key={x.value} checked={purpose === x.value} onChange={() => setPurpose(x.value)} icon={x.icon} title={t(x.label)} description={t(x.hint)} />)}
           </div>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid gap-2 sm:grid-cols-3">
             <ChoiceCard checked={kind === "human"} onChange={() => setKind("human")} icon={UserRound} title={t("Une personne")} description={t("Notifiée, elle répond depuis « Assignés à moi »")} />
+            <ChoiceCard checked={kind === "external"} onChange={() => setKind("external")} icon={Globe} title={t("Une personne externe")}
+                        description={extReady ? t("Sans compte : lien personnel pour lire, commenter et répondre") : extWhy} disabled={!extReady} />
             <ChoiceCard checked={kind === "ai"} onChange={() => setKind("ai")} icon={Bot} title={t("Un assistant IA")} description={t("Analyse immédiate : synthèse, constats, recommandation")} />
           </div>
+          {kind === "external" && (
+            <div className="grid gap-4 rounded-xl border bg-muted/30 p-4 sm:grid-cols-2">
+              <Field label={t("Nom")} required><Input value={extName} onChange={(e) => setExtName(e.target.value)} placeholder="Cabinet Martin" /></Field>
+              <Field label={t("E-mail")} required><Input type="email" value={extEmail} onChange={(e) => setExtEmail(e.target.value)} placeholder="contact@exemple.fr" /></Field>
+              <Field label={t("Lien valable (jours)")}><Input type="number" min={1} max={90} value={extDays} onChange={(e) => setExtDays(e.target.value)} /></Field>
+              {purpose === "validation" && singleDoc && (running ? (
+                <>
+                  <p className="text-xs text-muted-foreground sm:col-span-2">{t("Étape en cours :")} <b>{running.definition_name}</b> — {t("la réponse de la personne passera l'étape à votre nom.")}</p>
+                  <Field label={t("Si validé, passer")}><Select value={onApprove} onChange={(e) => setOnApprove(e.target.value)}>
+                    <option value="">{t("Ne rien faire")}</option>{running.available_transitions.map((x) => <option key={x.key} value={x.key}>{x.name} → {x.to_name}</option>)}</Select></Field>
+                  <Field label={t("Si refusé, passer")}><Select value={onReject} onChange={(e) => setOnReject(e.target.value)}>
+                    <option value="">{t("Ne rien faire")}</option>{running.available_transitions.map((x) => <option key={x.key} value={x.key}>{x.name} → {x.to_name}</option>)}</Select></Field>
+                </>
+              ) : <p className="text-xs text-muted-foreground sm:col-span-2">{t("Aucun workflow à états en cours sur ce document : la réponse sera enregistrée sans passer d'étape.")}</p>)}
+            </div>
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
-            {kind === "human" ? (
+            {kind === "external" ? null : kind === "human" ? (
               <Field label={t("Personne")} required>
                 <Select value={user} onChange={(e) => setUser(e.target.value)} data-testid="assign-user">
                   <option value="">{t("Choisir…")}</option>

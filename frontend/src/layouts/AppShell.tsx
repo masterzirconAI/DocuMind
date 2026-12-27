@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  Hammer as BuilderIcon,
+  MessagesSquare,
   KeySquare,
   Megaphone,
   Radar,
@@ -97,6 +99,7 @@ const NAV: { section: string; mode: Mode; items: NavItem[] }[] = [
       { to: "/binders", label: t("Classeurs"), icon: FolderArchive, perm: "document:read" },
       { to: "/objects", label: t("Référentiels"), icon: Boxes, perm: "business_object:read" },
       { to: "/requests", label: t("Demandes d'info"), icon: MessageCircleQuestion, perm: "document:read" },
+      { to: "/discussions", label: t("Discussions"), icon: MessagesSquare, perm: "document:read" },
       { to: "/signatures", label: t("Signatures"), icon: FileSignature, perm: "document:read", module: "signature" },
       { to: "/shares", label: t("Partages externes"), icon: Share2, perm: "document:share", module: "sharing" },
       { to: "/announcements", label: t("Annonces"), icon: Megaphone },
@@ -125,6 +128,7 @@ const NAV: { section: string; mode: Mode; items: NavItem[] }[] = [
   {
     section: t("Modèle documentaire"), mode: "config",
     items: [
+      { to: "/admin/builder", label: t("Smart Builder"), icon: BuilderIcon, perm: "tenant_settings:administer" },
       { to: "/admin/document-types", label: t("Types documentaires"), icon: Shapes, perm: "document_type:create" },
       { to: "/admin/object-types", label: t("Types d'objets"), icon: Blocks, perm: "object_type:update" },
       { to: "/admin/workflows", label: t("Workflows"), icon: GitBranch, perm: "workflow:create", module: "workflows" },
@@ -312,6 +316,8 @@ export function AppShell() {
               <NavEntry item={{ to: "/platform/sso", label: t("SSO Google & Microsoft"), icon: KeySquare }} />
               <NavEntry item={{ to: "/platform/email", label: t("Envoi des e-mails"), icon: AtSign }} />
               <NavEntry item={{ to: "/platform/ocr", label: t("OCR des documents"), icon: ScanText }} />
+              {session.platform_capabilities.includes("platform:administer") &&
+                <NavEntry item={{ to: "/platform/builder", label: t("Smart Builder"), icon: BuilderIcon }} />}
               <NavEntry item={{ to: "/platform/rag", label: t("Moteur RAG"), icon: BrainCircuit }} />
               <NavEntry item={{ to: "/platform/openrouter", label: t("OpenRouter"), icon: Route }} />
             </div>

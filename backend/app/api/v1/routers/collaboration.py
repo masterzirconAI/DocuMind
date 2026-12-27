@@ -43,12 +43,24 @@ class CommentIn(BaseModel):
     parent_id: uuid.UUID | None = None
     page: int | None = Field(default=None, ge=1)
     mentions: list[uuid.UUID] = Field(default_factory=list, max_length=20)
+    # sticky note laid over the page: colour + position (fractions of the page). The file is never modified.
+    color: Literal["red", "yellow", "white"] | None = None
+    pos_x: float | None = Field(default=None, ge=0, le=1)
+    pos_y: float | None = Field(default=None, ge=0, le=1)
+
+
+class StickyMoveIn(BaseModel):
+    body: str | None = Field(default=None, min_length=1, max_length=10_000)
+    color: Literal["red", "yellow", "white"] | None = None
+    pos_x: float | None = Field(default=None, ge=0, le=1)
+    pos_y: float | None = Field(default=None, ge=0, le=1)
+    page: int | None = Field(default=None, ge=1)
 
 
 def _comment_out(c: DocumentComment, names: dict[uuid.UUID, str], me: uuid.UUID) -> dict[str, Any]:
     return {"id": str(c.id), "kind": c.kind, "private": c.private, "parent_id": str(c.parent_id) if c.parent_id else None,
             "body": c.body, "page": c.page, "author_name": names.get(c.author_id), "mine": c.author_id == me,
-            "created_at": c.created_at}
+            "created_at": c.created_at, "color": c.color, "pos_x": c.pos_x, "pos_y": c.pos_y}
 
 
 @router.get("/documents/{document_id}/comments")
@@ -65,6 +77,13 @@ def comments(document_id: uuid.UUID, p: Principal = Depends(require("document:re
 def add_comment(document_id: uuid.UUID, body: CommentIn, p: Principal = Depends(require("document:read")),
                 db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     doc = get_owned(db, Document, p.tenant_id, document_id, label="Document")
+    if body.color:
+        if "document:update" not in p.permissions:
+            raise Forbidden("Poser une note colorée sur un document demande le droit de modifier ce document", code="annotate_denied")
+        body.kind = "note"
+        body.page = body.page or 1
+        body.pos_x = 0.08 if body.pos_x is None else body.pos_x
+        body.pos_y = 0.08 if body.pos_y is None else body.pos_y
     if body.parent_id:
         parent = get_owned(db, DocumentComment, p.tenant_id, body.parent_id, label="Comment")
         if parent.document_id != doc.id:
@@ -73,7 +92,8 @@ def add_comment(document_id: uuid.UUID, body: CommentIn, p: Principal = Depends(
                                                                UserTenant.user_id.in_(body.mentions)))) if body.mentions else set()
     c = DocumentComment(tenant_id=p.tenant_id, document_id=doc.id, author_id=p.user.id, kind=body.kind,
                         private=body.private and body.kind == "note", parent_id=body.parent_id, body=body.body,
-                        page=body.page, mentions=[str(m) for m in mentions])
+                        page=body.page, mentions=[str(m) for m in mentions], color=body.color,
+                        pos_x=body.pos_x if body.color else None, pos_y=body.pos_y if body.color else None)
     db.add(c)
     db.flush()
     if mentions and not c.private:
@@ -81,7 +101,22 @@ def add_comment(document_id: uuid.UUID, body: CommentIn, p: Principal = Depends(
                title=f"{p.user.full_name} vous mentionne sur « {doc.title} »", body=body.body[:300],
                link=f"/documents/{doc.id}")
     p.audit(db, f"document.{body.kind}_added", resource_type="document", resource_id=doc.id,
-            details={"private": c.private, "mentions": len(mentions)})
+            details={"private": c.private, "mentions": len(mentions), "color": c.color, "page": c.page})
+    db.commit()
+    return _comment_out(c, {p.user.id: p.user.full_name}, p.user.id)
+
+
+@router.patch("/documents/{document_id}/comments/{comment_id}")
+def move_sticky(document_id: uuid.UUID, comment_id: uuid.UUID, body: StickyMoveIn, p: Principal = Depends(require("document:read")),
+                db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    """Move, recolour or edit a sticky note (its author only)."""
+    c = get_owned(db, DocumentComment, p.tenant_id, comment_id, label="Comment")
+    if c.document_id != document_id or not c.color:
+        raise ValidationFailed("Seules les notes colorées se déplacent")
+    if c.author_id != p.user.id:
+        raise Forbidden("Seul l'auteur peut modifier cette note")
+    for k, v in body.model_dump(exclude_none=True).items():
+        setattr(c, k, v)
     db.commit()
     return _comment_out(c, {p.user.id: p.user.full_name}, p.user.id)
 

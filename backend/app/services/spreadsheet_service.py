@@ -51,15 +51,26 @@ def read_tables(doc: Document) -> list[dict[str, Any]]:
     storage = get_storage(doc.storage_provider)
     with storage.open(doc.storage_path) as fh:
         data = fh.read()
+    return read_tables_bytes(data, doc.extension.lower())
+
+
+def read_tables_bytes(data: bytes, extension: str) -> list[dict[str, Any]]:
+    """Sheets of an xlsx / csv file: header row detected, rows as dicts, column kinds guessed."""
     sheets: list[tuple[str, list[list[Any]]]] = []
-    if doc.extension.lower() == "csv":
+    if extension == "csv":
         text = data.decode("utf-8-sig", errors="replace")
-        dialect = csv.Sniffer().sniff(text[:4000], delimiters=";,\t|") if text.strip() else csv.excel
+        try:
+            dialect = csv.Sniffer().sniff(text[:4000], delimiters=";,\t|") if text.strip() else csv.excel
+        except csv.Error:
+            dialect = csv.excel
         sheets.append(("CSV", [list(r) for r in csv.reader(io.StringIO(text), dialect)][: MAX_ROWS + 20]))
     else:
         from openpyxl import load_workbook
 
-        wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+        try:
+            wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+        except Exception as exc:  # noqa: BLE001 — not a readable workbook
+            raise ValidationFailed("Fichier Excel illisible (xlsx attendu)", code="bad_spreadsheet") from exc
         for ws in wb.worksheets[:10]:
             rows = []
             for i, r in enumerate(ws.iter_rows(values_only=True)):

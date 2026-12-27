@@ -3,12 +3,19 @@ from __future__ import annotations
 
 from urllib.parse import urlparse
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.security.crypto import decode_access_token
 from tests.conftest import auth
 from tests.test_documents import text_pdf
 
+
+@pytest.fixture(autouse=True)
+def _external_sharing_on(client: TestClient, two_tenants: dict) -> None:
+    """External sharing is off until each organisation's administrator turns it on."""
+    for t in ("token_a", "token_b"):
+        assert client.put("/api/v1/shares/settings", headers=auth(two_tenants[t]), json={"external_enabled": True}).status_code == 200
 
 def test_service_document_in_public_share_and_signature(client: TestClient, two_tenants: dict) -> None:
     token = two_tenants["token_a"]
