@@ -1,14 +1,14 @@
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Download, FileUp, Link2 } from "lucide-react";
+import { Download, FileUp, Link2, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { api, downloadFile } from "@/api/client";
-import { useInvalidateDocs, useJobs, usePages, useRelations, useVersions } from "@/hooks/queries";
-import { useCan } from "@/stores/session";
+import { useDocument, useInvalidateDocs, useJobs, usePages, useRelations, useVersions } from "@/hooks/queries";
+import { useCan, useSessionStore } from "@/stores/session";
 import type { DocumentDetail } from "@/types/api";
-import { formatBytes, formatDateTime } from "@/utils/format";
-import { Button, Field, Input, Spinner } from "@/components/ui/primitives";
-import { Dialog } from "@/components/ui/overlay";
+import { cn, formatBytes, formatDateTime } from "@/utils/format";
+import { Badge, Button, Field, Input, Spinner } from "@/components/ui/primitives";
+import { ConfirmDialog, Dialog } from "@/components/ui/overlay";
 import { STEP_LABELS, StepBadge } from "@/components/StatusBadge";
 import { t } from "@/i18n";
 
@@ -85,13 +85,16 @@ export function ProcessingPanel({ doc }: { doc: DocumentDetail }) {
 }
 
 export function VersionsPanel({ doc }: { doc: DocumentDetail }) {
-  const { data, refetch } = useVersions(doc.id);
+  const { data, refetch, isLoading } = useVersions(doc.id);
   const can = useCan();
+  const me = useSessionStore((s) => s.session?.user.id);
   const invalidate = useInvalidateDocs();
   const [open, setOpen] = useState(false);
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
+  const [restoreOf, setRestoreOf] = useState<number | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const lockedByOther = !!doc.checked_out_by && doc.checked_out_by !== me;
 
   const upload = async () => {
     const file = fileRef.current?.files?.[0];
@@ -113,32 +116,75 @@ export function VersionsPanel({ doc }: { doc: DocumentDetail }) {
       setBusy(false);
     }
   };
+  const restore = async () => {
+    if (restoreOf === null) return;
+    try {
+      await api(`/documents/${doc.id}/versions/${restoreOf}/restore`, { method: "POST" });
+      toast.success(t("La version {n} est redevenue la version courante (nouvelle version créée)", { n: restoreOf }));
+      invalidate();
+      refetch();
+    } catch (e) { toast.error((e as Error).message); } finally { setRestoreOf(null); }
+  };
 
   return (
     <div className="h-full overflow-y-auto p-5">
-      {can("document:update") && !doc.deleted_at && (
-        <Button size="sm" variant="outline" className="mb-4" onClick={() => setOpen(true)}>
-          <FileUp /> {t("Nouvelle version")}
-        </Button>
-      )}
-      <ul className="space-y-2">
-        {data?.map((v) => (
-          <li key={v.id} className="flex items-center gap-3 rounded-md border p-3">
-            <span className="flex size-8 items-center justify-center rounded-md bg-accent text-xs font-semibold text-accent-foreground">v{v.version_number}</span>
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-sm font-medium">{v.comment || v.file_name}</div>
-              <div className="text-xs text-muted-foreground">{formatDateTime(v.created_at)} · {formatBytes(v.file_size)}</div>
-              <div className="truncate font-mono text-[10px] text-muted-foreground" title={t("SHA-256")}>{v.sha256}</div>
-            </div>
-            {can("document:download") && (
-              <Button variant="ghost" size="icon" aria-label={`Télécharger v${v.version_number}`}
-                      onClick={() => downloadFile(`/documents/${doc.id}/download`, v.file_name, { version: v.version_number }).catch((e) => toast.error(e.message))}>
-                <Download />
-              </Button>
-            )}
-          </li>
-        ))}
-      </ul>
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <div className="mr-auto">
+          <div className="text-sm font-semibold">{t("Historique des versions")}</div>
+          <div className="text-xs text-muted-foreground">{data ? t("{n} version(s) · courante : v{v}", { n: data.length, v: doc.current_version }) : ""}</div>
+        </div>
+        {can("document:update") && !doc.deleted_at && (
+          <Button size="sm" variant="outline" disabled={lockedByOther} title={lockedByOther ? t("Document extrait par un autre utilisateur") : undefined}
+                  onClick={() => setOpen(true)}>
+            <FileUp /> {t("Nouvelle version")}
+          </Button>
+        )}
+      </div>
+      {isLoading && <Spinner />}
+      <ol className="relative space-y-3 border-l pl-5">
+        {data?.map((v, i) => {
+          const prev = data[i + 1];
+          return (
+            <li key={v.id} className="relative">
+              <span className={cn("absolute -left-[27px] top-3 flex size-3.5 rounded-full border-2 border-card", v.is_current ? "bg-primary" : "bg-muted-foreground/40")} />
+              <div className={cn("rounded-md border p-3", v.is_current && "border-primary/40 bg-accent/40")}>
+                <div className="flex items-start gap-3">
+                  <span className="flex h-8 min-w-8 items-center justify-center rounded-md bg-accent px-1.5 text-xs font-semibold text-accent-foreground">v{v.version_number}</span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="truncate text-sm font-medium">{v.comment || (v.version_number === 1 ? t("Version initiale") : v.file_name)}</span>
+                      {v.is_current && <Badge tone="blue">{t("Courante")}</Badge>}
+                      {v.change_reason === "checkin" && <Badge tone="outline">{t("check-in")}</Badge>}
+                      {v.change_reason?.startsWith("restore") && <Badge tone="outline">{t("restaurée")}</Badge>}
+                    </div>
+                    <div className="text-xs text-muted-foreground">
+                      {v.author_name ?? t("Système")} · {formatDateTime(v.created_at)} · {formatBytes(v.file_size)}
+                      {prev && v.file_size !== prev.file_size && <> · {v.file_size > prev.file_size ? "+" : "−"}{formatBytes(Math.abs(v.file_size - prev.file_size))}</>}
+                      {prev && v.sha256 === prev.sha256 && <> · {t("contenu identique à v{n}", { n: prev.version_number })}</>}
+                    </div>
+                    <div className="truncate text-xs text-muted-foreground">{v.file_name}</div>
+                    <div className="truncate font-mono text-[10px] text-muted-foreground" title={t("SHA-256")}>{v.sha256}</div>
+                  </div>
+                  <div className="flex shrink-0 gap-1">
+                    {can("document:download") && (
+                      <Button variant="ghost" size="icon" aria-label={`Télécharger v${v.version_number}`} title={t("Télécharger")}
+                              onClick={() => downloadFile(`/documents/${doc.id}/download`, v.file_name, { version: v.version_number }).catch((e) => toast.error(e.message))}>
+                        <Download />
+                      </Button>
+                    )}
+                    {can("document:update") && !v.is_current && !doc.deleted_at && (
+                      <Button variant="ghost" size="icon" aria-label={`Restaurer v${v.version_number}`} title={t("Restaurer cette version")}
+                              disabled={lockedByOther} onClick={() => setRestoreOf(v.version_number)}>
+                        <RotateCcw />
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
       <Dialog open={open} onOpenChange={setOpen} title={t("Déposer une nouvelle version")} size="sm"
               footer={<><Button variant="outline" onClick={() => setOpen(false)}>{t("Annuler")}</Button><Button loading={busy} onClick={upload}>{t("Déposer")}</Button></>}>
         <div className="space-y-4">
@@ -146,7 +192,21 @@ export function VersionsPanel({ doc }: { doc: DocumentDetail }) {
           <Field label={t("Commentaire")}><Input value={comment} onChange={(e) => setComment(e.target.value)} maxLength={1000} /></Field>
         </div>
       </Dialog>
+      <ConfirmDialog open={restoreOf !== null} onOpenChange={(o) => !o && setRestoreOf(null)} title={t("Restaurer la version {n} ?", { n: restoreOf ?? "" })}
+                     description={t("Une nouvelle version est créée à partir de celle-ci : rien n'est effacé, l'historique reste complet.")}
+                     confirmLabel={t("Restaurer")} onConfirm={restore} />
     </div>
+  );
+}
+
+/** Version history of a document selected in a list. */
+export function VersionHistoryDialog({ docId, onClose }: { docId: string | null; onClose: () => void }) {
+  const { data: doc } = useDocument(docId ?? "");
+  if (!docId) return null;
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()} title={doc ? `${t("Versions")} — ${doc.title}` : t("Versions")} size="lg">
+      <div className="-m-5 max-h-[70vh]">{doc ? <VersionsPanel doc={doc} /> : <div className="p-6"><Spinner /></div>}</div>
+    </Dialog>
   );
 }
 

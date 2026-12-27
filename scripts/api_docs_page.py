@@ -126,6 +126,33 @@ console.log(await res.json());""")
  "metadata": {"numero": "F-2026-77", "montant_ttc": "1200.00"}, "link": "/documents/0b7d…"}""")
     + "<p><code>duplicate_of</code> indique un document identique déjà présent (même empreinte SHA-256) : le fichier est tout de même enregistré.</p>"))
 
+SECTIONS.append(("versions", "Extraire, réintégrer, versions", "".join([
+    "<p>Pour modifier un document depuis votre logiciel sans risque d'écrasement : extrayez-le (check-out), modifiez-le, puis réintégrez-le "
+    "(check-in) avec le fichier modifié, qui devient une nouvelle version. Tant qu'il est extrait, personne d'autre ne peut le modifier. "
+    "Le document est désigné par son identifiant ou par votre <code>external_id</code>. Au-delà de 48 h d'extraction (délai réglable par "
+    "l'administrateur), le document est signalé en alerte à son créateur et aux personnes qui interviennent dessus.</p>",
+    endpoint("GET", "/ingest/documents/{ref}", "document:read", "État du document (version courante, extraction, alerte) et historique des versions."),
+    endpoint("POST", "/ingest/documents/{ref}/checkout", "document:update", "Extraire (verrouiller) le document. Refusé (409) s'il est déjà extrait par quelqu'un d'autre."),
+    endpoint("POST", "/ingest/documents/{ref}/checkin", "document:update",
+             "Réintégrer. Multipart facultatif : <code>file</code> (fichier modifié → nouvelle version) et <code>comment</code> (commentaire de version)."),
+    endpoint("POST", "/ingest/documents/{ref}/versions", "document:update", "Ajouter une version sans extraction (refusé si un autre utilisateur détient l'extraction)."),
+    code("curl", """
+# 1. extraire
+curl -X POST https://api.doctasensai.zirconai.fr/api/v1/ingest/documents/ERP-77/checkout \\
+  -H "Authorization: Bearer $DOCTASENS_KEY"
+# 2. réintégrer avec le fichier modifié
+curl -X POST https://api.doctasensai.zirconai.fr/api/v1/ingest/documents/ERP-77/checkin \\
+  -H "Authorization: Bearer $DOCTASENS_KEY" -F file=@facture-corrigee.pdf -F comment="Montant corrigé"
+# 3. historique
+curl https://api.doctasensai.zirconai.fr/api/v1/ingest/documents/ERP-77 -H "Authorization: Bearer $DOCTASENS_KEY"
+"""),
+    code("Réponse", """{"id": "…", "title": "Facture F-2026-77", "version": 2, "checked_out": false,
+ "checked_out_by": null, "checkout_overdue": false, "alert_hours": 48,
+ "versions": [{"version": 2, "comment": "Montant corrigé", "author": "ERP", "created_at": "…"},
+              {"version": 1, "comment": null, "author": "ERP", "created_at": "…"}]}"""),
+    "<p>Dans l'API générale, la liste des documents accepte aussi <code>GET /documents?checked_out=any|overdue|mine</code>.</p>",
+])))
+
 SECTIONS.append(("lire", "Rechercher et lire", "".join([
     endpoint("GET", "/documents?q=…&document_type_id=…&status=…&tag=…&page=1&page_size=50", "document:read",
              "Recherche plein texte (y compris dans le texte océrisé) avec filtres. <code>tag=ext:ERP-77</code> retrouve un document par votre identifiant."),
@@ -160,7 +187,7 @@ SECTIONS.append(("erreurs", "Erreurs et limites", """
     ("401", "non authentifié", "Clé absente, expirée ou révoquée"),
     ("403", "interdit", "La clé n'a pas le droit demandé, ou le module n'est pas activé pour l'organisation"),
     ("404", "introuvable", "<code>unknown_document_type</code>, <code>unknown_object_type</code>, <code>unknown_reference</code>"),
-    ("409", "conflit", "Référence déjà utilisée, quota de stockage atteint"),
+    ("409", "conflit", "Référence déjà utilisée, quota de stockage atteint, document extrait par un autre utilisateur (<code>checked_out</code>)"),
     ("422", "invalide", "<code>unknown_fields</code>, <code>invalid_json</code>, <code>type_required</code>, valeur hors liste"),
     ("429", "trop de requêtes", "Ralentissez : réessayez après le délai indiqué"),
 ]) + "<p>Chaque organisation est isolée : une clé ne voit jamais les codes, documents ou fiches d'une autre organisation. Chaque appel est tracé dans le journal d'audit.</p>"))

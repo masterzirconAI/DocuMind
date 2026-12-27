@@ -28,6 +28,7 @@ import { DocumentCertification } from "@/features/signatures/Certification";
 import { ServiceBadge } from "@/features/ServiceSwitcher";
 import { ShareDialog, type ShareTarget } from "@/features/sharing/ShareDialog";
 import { SplitBanner } from "@/features/splitting/SplitBanner";
+import { CheckinDialog, CheckoutBanner } from "@/features/documents/Checkout";
 import { InfoPanel, ProcessingPanel, RelationsPanel, TextPanel, VersionsPanel } from "@/features/viewer/Panels";
 import { t } from "@/i18n";
 
@@ -53,6 +54,7 @@ export default function DocumentViewerPage() {
   const navigate = useNavigate();
   const can = useCan();
   const me = useSessionStore((s) => s.session?.user.id);
+  const [checkin, setCheckin] = useState(false);
   const invalidate = useInvalidateDocs();
   const { data: doc, isLoading, error } = useDocument(id);
   const { data: types = [] } = useDocumentTypes();
@@ -91,6 +93,7 @@ export default function DocumentViewerPage() {
 
   const type = types.find((t) => t.id === doc.document_type?.id);
   const lockedByOther = !!doc.checked_out_by && doc.checked_out_by !== me;
+  const checkinDialog = checkin && <CheckinDialog doc={doc} force={lockedByOther} onClose={() => setCheckin(false)} />;
 
   const run = async (fn: () => Promise<unknown>, success: string) => {
     setBusy(true);
@@ -195,9 +198,9 @@ export default function DocumentViewerPage() {
                     {doc.checked_out_by && (
                       <DropdownItem
                         disabled={lockedByOther && !can("tenant_settings:administer")}
-                        onSelect={() => run(() => api(`/documents/${doc.id}/checkin`, { method: "POST", query: { force: lockedByOther } }), t("Document libéré"))}
+                        onSelect={() => setCheckin(true)}
                       >
-                        <Unlock /> Libérer (check-in)
+                        <Unlock /> {lockedByOther ? t("Forcer la réintégration (check-in)") : t("Réintégrer (check-in)")}
                       </DropdownItem>
                     )}
                     {can("document:create") && doc.mime_type === "application/pdf" && (doc.page_count ?? 0) > 1
@@ -250,6 +253,7 @@ export default function DocumentViewerPage() {
           )}
         </div>
       </div>
+      {doc.checked_out_by && <div className="-mt-2 mb-3 overflow-hidden rounded-lg border"><CheckoutBanner doc={doc} /></div>}
 
       {!doc.deleted_at && <SplitBanner doc={doc} />}
       {doc.legal_hold && (
@@ -400,6 +404,7 @@ export default function DocumentViewerPage() {
                      description={t("Le document restera récupérable depuis la corbeille.")}
                      confirmLabel={t("Mettre à la corbeille")}
                      onConfirm={() => run(async () => { await api(`/documents/${doc.id}`, { method: "DELETE" }); setConfirmTrash(false); navigate("/documents"); }, t("Document placé dans la corbeille"))} />
+      {checkinDialog}
     </div>
   );
 }

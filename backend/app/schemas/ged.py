@@ -210,6 +210,8 @@ class VersionOut(ORM):
     sha256: str
     status: str = "available"
     created_at: datetime
+    author_name: str | None = None
+    is_current: bool = False
 
 
 class OcrPageOut(ORM):

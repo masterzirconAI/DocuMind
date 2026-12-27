@@ -3,7 +3,7 @@ import { AssignDialog, type AssignTarget } from "@/features/assign/AssignDialog"
 import { ActiveServiceNotice } from "@/features/ServiceSwitcher";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Download, Eye, FileStack, Search, Share2, SlidersHorizontal, Trash2, Upload, X, Mail, Columns2, Send, Languages, PenLine, MessagesSquare, Wand2 } from "lucide-react";
+import { Download, Eye, FileStack, Search, Share2, SlidersHorizontal, Trash2, Upload, X, Mail, Columns2, Send, Languages, PenLine, MessagesSquare, Wand2, History } from "lucide-react";
 import { DisplaySwitch, DocumentGallery, useDisplayMode } from "@/features/documents/DocumentGallery";
 import { StartDiscussionDialog, type DiscussionTarget } from "@/features/discussions/StartDiscussionDialog";
 import { FilterAssistDialog } from "@/features/views/FilterAssistDialog";
@@ -20,6 +20,8 @@ import { FolderTree } from "@/features/FolderTree";
 import { UploadDialog } from "@/features/UploadDialog";
 import { ShareDialog, type ShareTarget } from "@/features/sharing/ShareDialog";
 import { ViewsBar } from "@/features/views/ViewsBar";
+import { CheckoutFilters } from "@/features/documents/Checkout";
+import { VersionHistoryDialog } from "@/features/viewer/Panels";
 import { AdvancedFilters } from "@/features/views/AdvancedFilters";
 import { countFilters, filtersFromParams, hasActiveFilters, paramsFromFilters } from "@/features/views/filters";
 import { locale, t } from "@/i18n";
@@ -37,6 +39,7 @@ export default function DocumentsPage() {
   const invalidate = useInvalidateDocs();
   const { data: types = [] } = useDocumentTypes();
   const { data: folders = [] } = useFolders();
+  const [versionsOf, setVersionsOf] = useState<string | null>(null);
   const views = useViews();
 
   const filters = useMemo(() => filtersFromParams(params), [params]);
@@ -87,6 +90,7 @@ export default function DocumentsPage() {
     object_id: filters.object_id || undefined,
     attention: filters.attention || undefined,
     on_hold: filters.on_hold || undefined,
+    checked_out: filters.checked_out || undefined,
     binder: filters.binder || undefined,
     created_from: filters.created_from || undefined,
     created_to: filters.created_to ? `${filters.created_to}T23:59:59` : undefined,
@@ -108,6 +112,7 @@ export default function DocumentsPage() {
   if (filters.mine) chips.push({ label: t("Mes documents"), clear: { mine: false } });
   if (filters.attention) chips.push({ label: t("Refusés ou en attente"), clear: { attention: false } });
   if (filters.on_hold) chips.push({ label: t("En attente"), clear: { on_hold: false } });
+  if (filters.checked_out) chips.push({ label: { any: t("Extraits (check-out)"), overdue: t("Extraits au-delà du délai d'alerte"), mine: t("Extraits par moi") }[filters.checked_out], clear: { checked_out: null } });
   if (filters.binder) chips.push({ label: `Classeur : ${filters.binder}`, clear: { binder: null } });
   if (filters.object_id) chips.push({ label: `Objet : ${objectLabel ? `${objectLabel.code} — ${objectLabel.name}` : t("sélectionné")}`, clear: { object_id: null } });
   if (filters.created_from) chips.push({ label: `Depuis le ${filters.created_from}`, clear: { created_from: null } });
@@ -185,6 +190,7 @@ export default function DocumentsPage() {
           <div className="min-w-0 flex-1"><ViewsBar activeViewId={viewId} current={filters} onApply={applyView} /></div>
           {canVictor && <Button size="sm" variant="outline" onClick={() => setFilterAssist(true)}><Wand2 /> {t("Créer un filtre avec l'IA")}</Button>}
         </div>
+        <CheckoutFilters value={filters.checked_out ?? null} onChange={(v) => setFilters({ checked_out: v })} />
 
         <Card>
           <div className="flex flex-wrap items-center gap-2 border-b p-3">
@@ -266,6 +272,7 @@ export default function DocumentsPage() {
                   }}><Languages /> {t("Traduire")}</Button>
                   <Button size="sm" variant="outline" onClick={() => setAssignTarget({ type: "document", ref: [...selected].join(","), label: `${selected.size} ${t("document(s) sélectionné(s)")}` })}><Send /> {t("Assigner")}</Button>
                   <Button size="sm" variant="outline" onClick={() => setDiscussTarget({ type: "document", ref: [...selected].join(","), label: `${selected.size} ${t("document(s) sélectionné(s)")}` })}><MessagesSquare /> {t("Discuter")}</Button>
+                  {selected.size === 1 && <Button size="sm" variant="outline" onClick={() => setVersionsOf([...selected][0])}><History /> {t("Versions")}</Button>}
                   {can("metadata:update") && canVictor && (
                     <Button size="sm" variant="outline" onClick={async () => {
                       try { const r = await api<{ queued: number }>("/documents/ai/classify", { method: "POST", body: { document_ids: [...selected] } });
@@ -291,6 +298,7 @@ export default function DocumentsPage() {
                 rowActions={(d) => (
                   <>
                     <DropdownItem onSelect={() => navigate(`/documents/${d.id}`)}><Eye /> {t("Ouvrir")}</DropdownItem>
+                    <DropdownItem onSelect={() => setVersionsOf(d.id)}><History /> {t("Historique des versions")} <span className="ml-auto text-xs text-muted-foreground">v{d.current_version}</span></DropdownItem>
                     <DropdownItem onSelect={() => setDiscussTarget({ type: "document", ref: d.id, label: d.title })}><MessagesSquare /> {t("Lancer une discussion")}</DropdownItem>
                     {can("document:download") && (
                       <DropdownItem onSelect={() => downloadFile(`/documents/${d.id}/download`, d.file_name).catch((e) => toast.error(e.message))}>
@@ -319,6 +327,7 @@ export default function DocumentsPage() {
       <ShareDialog target={shareTarget} onClose={() => { setShareTarget(null); setSelected(new Set()); }} />
       <AssignDialog target={assignTarget} onClose={() => setAssignTarget(null)} />
       <StartDiscussionDialog target={discussTarget} onClose={() => setDiscussTarget(null)} />
+      <VersionHistoryDialog docId={versionsOf} onClose={() => setVersionsOf(null)} />
       <FilterAssistDialog open={filterAssist} onClose={() => setFilterAssist(false)}
                           onApply={(f) => setParams(paramsFromFilters(f as DocumentFilters), { replace: true })} />
       <UploadDialog open={uploadOpen} onOpenChange={(o) => { setUploadOpen(o); if (!o) setDropped(null); }}

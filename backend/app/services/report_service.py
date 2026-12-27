@@ -84,8 +84,19 @@ def _documents_base(db: Session, tenant_id: uuid.UUID, f: DocumentFilters, user_
         created_from=datetime.combine(f.created_from, datetime.min.time()) if f.created_from else None,
         created_to=datetime.combine(f.created_to, datetime.max.time()) if f.created_to else None,
         trashed=False, sort="created_at", order="desc", metadata_filters=f.meta or None, object_id=f.object_id,
-        access=doc_access.condition(db), attention=f.attention, on_hold=f.on_hold,
+        access=doc_access.condition(db), attention=f.attention, on_hold=f.on_hold, **_checkout(db, tenant_id, user_id, f),
     ).order_by(None).subquery()
+
+
+def _checkout(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, f: Any) -> dict:
+    from app.services import checkout_service
+
+    v = getattr(f, "checked_out", None)
+    if v == "overdue":
+        return {"checked_out_before": checkout_service.cutoff(checkout_service.alert_hours(db, tenant_id))}
+    if v == "mine":
+        return {"checked_out_by": user_id}
+    return {"checked_out": True} if v == "any" else {}
 
 
 def _meta_defs(db: Session, tenant_id: uuid.UUID, technical_name: str) -> list[uuid.UUID]:

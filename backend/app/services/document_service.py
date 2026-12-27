@@ -195,7 +195,8 @@ def build_search(
     created_from: datetime | None, created_to: datetime | None, trashed: bool, sort: str, order: str,
     metadata_filters: dict[str, str] | None = None, object_id: uuid.UUID | None = None,
     access: Any = None, binder: str | None = None, attention: bool = False, on_hold: bool = False,
-    service_id: uuid.UUID | None = None,
+    service_id: uuid.UUID | None = None, checked_out: bool = False, checked_out_before: datetime | None = None,
+    checked_out_by: uuid.UUID | None = None,
 ) -> Select:
     stmt = select(Document).where(Document.tenant_id == tenant_id)
     if service_id is None:
@@ -223,6 +224,12 @@ def build_search(
                               Document.on_hold.is_(True)))
     if on_hold:  # « en attente » with a reason (status filter)
         stmt = stmt.where(Document.on_hold.is_(True))
+    if checked_out or checked_out_before or checked_out_by:  # built-in technical filter: extracted (check-out)
+        stmt = stmt.where(Document.checked_out_by.is_not(None))
+        if checked_out_before:
+            stmt = stmt.where(Document.checked_out_at <= checked_out_before)
+        if checked_out_by:
+            stmt = stmt.where(Document.checked_out_by == checked_out_by)
     if status:
         stmt = stmt.where(Document.status == status)
     if owner_id:

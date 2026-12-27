@@ -6,6 +6,7 @@ import { Badge, Skeleton } from "@/components/ui/primitives";
 import { DocumentStatusBadge } from "@/components/StatusBadge";
 import { DropdownContent, DropdownMenu, DropdownTrigger } from "@/components/ui/overlay";
 import { t } from "@/i18n";
+import { heldHours, useCheckouts } from "@/features/documents/Checkout";
 
 export function fileIcon(mime: string) {
   if (mime.startsWith("image/")) return FileImage;
@@ -43,6 +44,7 @@ function SortHeader({ label, field, sort, order, onSort, className }: {
 
 export function DocumentTable({ items, loading, sort, order, onSort, rowActions, showDeleted, selected, onToggle, onToggleAll }: Props) {
   const selectable = !!selected && !!onToggle;
+  const alertHours = useCheckouts().data?.alert_hours ?? 48;
   const allSelected = selectable && !!items?.length && items.every((d) => selected!.has(d.id));
   return (
     <div className="overflow-x-auto">
@@ -89,7 +91,9 @@ export function DocumentTable({ items, loading, sort, order, onSort, rowActions,
                     <span className="min-w-0">
                       <span className="flex items-center gap-1.5">
                         <span className="truncate font-medium group-hover:text-primary">{d.title}</span>
-                        {d.checked_out_by && <Lock className="size-3 shrink-0 text-warning" aria-label="Extrait (check-out)" />}
+                        {d.checked_out_by && (heldHours(d.checked_out_at) >= alertHours
+                          ? <Lock className="size-3 shrink-0 text-destructive" aria-label={t("Extrait depuis plus de {h} h", { h: alertHours })} />
+                          : <Lock className="size-3 shrink-0 text-warning" aria-label="Extrait (check-out)" />)}
                         {d.duplicate_of_id && <Copy className="size-3 shrink-0 text-muted-foreground" aria-label={t("Doublon")} />}
                       </span>
                       <span className="block truncate text-xs text-muted-foreground">

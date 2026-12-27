@@ -8,6 +8,8 @@ and indexed by the usual pipeline.
 * ``GET  /ingest/schema``               document types (fields), référentiels (fields): what can be sent
 * ``POST /ingest/references``           create or update référentiel entries by reference (up to 500 per call)
 * ``POST /ingest/documents``            one file + type + metadata + references (+ folder path, tags) in one call
+* ``GET  /ingest/documents/{ref}``      state (version, check-out) and version history — ref = id or external_id
+* ``POST /ingest/documents/{ref}/checkout`` / ``checkin`` (optional file → new version) / ``versions``
 """
 from __future__ import annotations
 
@@ -191,3 +193,80 @@ def ingest_document(
     return {"id": str(doc.id), "title": doc.title, "type": dtype.code if dtype else None, "status": doc.status.value, "sha256": doc.sha256,
             "folder_id": str(doc.folder_id) if doc.folder_id else None, "duplicate_of": str(outcome.duplicate_of.id) if outcome.duplicate_of else None,
             "references": [{"id": str(o), "role": r} for o, r in resolved], "metadata": meta, "link": f"/documents/{doc.id}"}
+
+
+# --------------------------------------------------------------------------- check-out / check-in / versions
+def _doc(db: Session, p: Principal, ref: str):  # noqa: ANN202
+    """A document by its id, or by your external_id (tag ext:<id>)."""
+    from app.models import Document, DocumentTag
+    from app.repositories.base import get_owned
+
+    try:
+        return get_owned(db, Document, p.tenant_id, uuid.UUID(ref), label="Document")
+    except ValueError:
+        pass
+    doc_id = db.scalar(select(DocumentTag.document_id).join(Document, Document.id == DocumentTag.document_id).where(
+        DocumentTag.tenant_id == p.tenant_id, DocumentTag.tag == f"ext:{ref.strip()}".lower()[:80], Document.deleted_at.is_(None)))
+    if doc_id is None:
+        raise NotFound(f"Aucun document avec l'identifiant « {ref} »", code="document_not_found")
+    return get_owned(db, Document, p.tenant_id, doc_id, label="Document")
+
+
+def _state(db: Session, doc) -> dict[str, Any]:  # noqa: ANN001
+    from app.services import checkout_service
+
+    names = document_service.user_names(db, [doc.checked_out_by])
+    hours = checkout_service.alert_hours(db, doc.tenant_id)
+    return {"id": str(doc.id), "title": doc.title, "status": doc.status.value, "version": doc.current_version, "sha256": doc.sha256,
+            "checked_out": doc.checked_out_by is not None,
+            "checked_out_by": names.get(doc.checked_out_by) if doc.checked_out_by else None,
+            "checked_out_at": doc.checked_out_at.isoformat() if doc.checked_out_at else None,
+            "checkout_overdue": checkout_service.is_overdue(doc, hours), "alert_hours": hours}
+
+
+@router.get("/documents/{ref}")
+def document_state(ref: str, p: Principal = Depends(require("document:read")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    """State of a document (version, check-out) and its version history."""
+    from app.models import DocumentVersion
+
+    doc = _doc(db, p, ref)
+    rows = db.scalars(select(DocumentVersion).where(DocumentVersion.tenant_id == p.tenant_id, DocumentVersion.document_id == doc.id)
+                      .order_by(DocumentVersion.version_number.desc())).all()
+    names = document_service.user_names(db, [v.author_id for v in rows])
+    return {**_state(db, doc), "versions": [
+        {"version": v.version_number, "file_name": v.file_name, "size": v.file_size, "sha256": v.sha256, "comment": v.comment,
+         "author": names.get(v.author_id) if v.author_id else None, "created_at": v.created_at.isoformat()} for v in rows]}
+
+
+@router.post("/documents/{ref}/checkout")
+def checkout(ref: str, p: Principal = Depends(require("document:update")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    """Extract (lock) the document: nobody else can change it until it is checked in."""
+    doc = document_service.checkout(db, p.tenant_id, _doc(db, p, ref).id, p.user.id)
+    p.audit(db, "document.checked_out", resource_type="document", resource_id=doc.id, details={"via": "ingest_api"})
+    return _state(db, doc)
+
+
+@router.post("/documents/{ref}/checkin")
+def checkin(ref: str, file: UploadFile | None = File(default=None, description="Modified file: becomes the new version"),
+            comment: str | None = Form(default=None, max_length=1000),
+            p: Principal = Depends(require("document:update")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    """Check the document back in, optionally with the modified file (new version)."""
+    from app.api.v1.routers.documents import checkin_document
+
+    doc = checkin_document(db, p, _doc(db, p, ref).id, file=file, comment=comment)
+    return _state(db, doc)
+
+
+@router.post("/documents/{ref}/versions", status_code=201)
+def new_version(ref: str, file: UploadFile = File(...), comment: str | None = Form(default=None, max_length=1000),
+                p: Principal = Depends(require("document:update")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    """Add a version without checking out (refused if someone else holds the check-out)."""
+    from app.workers.celery_app import enqueue_processing
+
+    doc = document_service.add_version(db, tenant_id=p.tenant_id, user_id=p.user.id, document_id=_doc(db, p, ref).id,
+                                       stream=file.file, filename=file.filename or "document", comment=comment, change_reason=None)
+    p.audit(db, "document.version_added", resource_type="document", resource_id=doc.id, details={"version": doc.current_version, "via": "ingest_api"})
+    db.commit()
+    enqueue_processing(p.tenant_id, doc.id)
+    db.refresh(doc)
+    return _state(db, doc)

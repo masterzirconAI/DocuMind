@@ -1,5 +1,6 @@
 import { LaunchVictor } from "@/features/victor/LaunchVictor";
 import { PendingForMe, PinnedReports } from "@/features/home/PendingForMe";
+import { CheckoutAlertsCard } from "@/features/documents/Checkout";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -155,6 +156,7 @@ export default function DashboardPage() {
         </Card>
       )}
 
+      <CheckoutAlertsCard />
       <PendingForMe />
       <PinnedReports />
 

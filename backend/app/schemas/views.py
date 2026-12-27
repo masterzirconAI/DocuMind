@@ -21,6 +21,7 @@ class DocumentFilters(BaseModel):
     mine: bool = False
     attention: bool = Field(default=False, description="Rejected or on hold")
     on_hold: bool = Field(default=False, description="On hold only")
+    checked_out: Literal["any", "overdue", "mine"] | None = Field(default=None, description="Extracted (check-out)")
     object_id: uuid.UUID | None = None
     created_from: date | None = None
     created_to: date | None = None

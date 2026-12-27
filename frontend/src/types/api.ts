@@ -187,7 +187,10 @@ export interface Version {
   mime_type: string;
   file_size: number;
   sha256: string;
+  status?: string;
   created_at: string;
+  author_name?: string | null;
+  is_current?: boolean;
 }
 
 export interface OcrPage {
@@ -301,6 +304,7 @@ export interface DocumentFilters {
   meta?: Record<string, string>;
   attention?: boolean;
   on_hold?: boolean;
+  checked_out?: "any" | "overdue" | "mine" | null;
   binder?: string | null;
   sort?: string;
   order?: "asc" | "desc";

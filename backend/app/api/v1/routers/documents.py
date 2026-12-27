@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, Literal
 from urllib.parse import quote
 
@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.errors import Forbidden
+from app.core.errors import Conflict, Forbidden
 from app.core.logging import get_logger
 from app.database.session import get_db
 from app.models import Document, DocumentStatus, OcrPage, ProcessingJob, StepStatus
@@ -63,6 +63,8 @@ def list_documents(
     object_id: uuid.UUID | None = None, binder: str | None = Query(default=None, max_length=300),
     attention: bool = Query(default=False, description="Rejected (incl. in a workflow) or on hold"),
     on_hold: bool = Query(default=False, description="Put on hold with a reason"),
+    checked_out: Literal["any", "overdue", "mine"] | None = Query(
+        default=None, description="Extracted documents (check-out): any, past the alert delay (48 h by default), or by me"),
     meta: list[str] = Query(default=[], description="Metadata filters as technical_name:value"),
     sort: Literal["created_at", "updated_at", "title", "file_size", "status", "relevance"] = "created_at",
     order: Literal["asc", "desc"] = "desc", page: int = Query(1, ge=1), page_size: int = Query(25, ge=1, le=200),
@@ -73,8 +75,21 @@ def list_documents(
         document_type_id=document_type_id, status=status, tag=tag, owner_id=p.user.id if mine else owner_id,
         created_from=created_from, created_to=created_to, trashed=trashed, sort=sort, order=order,
         metadata_filters=metadata_filters, object_id=object_id, binder=binder, attention=attention, on_hold=on_hold,
+        **_checkout_filter(db, p, checked_out),
     )
     return Page(items=[DocumentOut.model_validate(d) for d in items], total=total, page=page, page_size=page_size)
+
+
+def _checkout_filter(db: Session, p: Principal, value: str | None) -> dict:
+    from app.services import checkout_service
+
+    if not value:
+        return {}
+    if value == "overdue":
+        return {"checked_out_before": checkout_service.cutoff(checkout_service.alert_hours(db, p.tenant_id))}
+    if value == "mine":
+        return {"checked_out_by": p.user.id}
+    return {"checked_out": True}
 
 
 @router.post("", response_model=DocumentDetail, status_code=201)
@@ -257,10 +272,14 @@ def versions(document_id: uuid.UUID, p: Principal = Depends(require("document:re
              db: Session = Depends(get_db, scope="function")) -> list:
     from app.models import DocumentVersion
 
-    get_owned(db, Document, p.tenant_id, document_id, include_deleted=True, label="Document")
-    return list(db.scalars(select(DocumentVersion).where(DocumentVersion.document_id == document_id,
+    doc = get_owned(db, Document, p.tenant_id, document_id, include_deleted=True, label="Document")
+    rows = list(db.scalars(select(DocumentVersion).where(DocumentVersion.document_id == document_id,
                                                          DocumentVersion.tenant_id == p.tenant_id)
                            .order_by(DocumentVersion.version_number.desc())))
+    names = document_service.user_names(db, [v.author_id for v in rows])
+    return [VersionOut.model_validate(v).model_copy(update={
+        "author_name": names.get(v.author_id) if v.author_id else None,
+        "is_current": v.version_number == doc.current_version}) for v in rows]
 
 
 @router.post("/{document_id}/versions/{number}/restore", response_model=DocumentDetail, status_code=201)
@@ -354,13 +373,40 @@ def checkout(document_id: uuid.UUID, p: Principal = Depends(require("document:up
 
 
 @router.post("/{document_id}/checkin", response_model=DocumentDetail)
-def checkin(document_id: uuid.UUID, force: bool = False, p: Principal = Depends(require("document:update")),
+def checkin(document_id: uuid.UUID, force: bool = False, file: UploadFile | None = File(default=None),
+            comment: str | None = Form(default=None, max_length=1000),
+            p: Principal = Depends(require("document:update")),
             db: Session = Depends(get_db, scope="function")) -> DocumentDetail:
+    """Release the lock. Optionally send the modified file at the same time: it becomes a new version first."""
     if force and not p.can("tenant_settings:administer"):
         raise Forbidden("Force check-in requires administrator rights")
-    doc = document_service.checkin(db, p.tenant_id, document_id, p.user.id, force=force)
-    p.audit(db, "document.checked_in", resource_type="document", resource_id=doc.id, details={"force": force})
+    doc = checkin_document(db, p, document_id, force=force, file=file, comment=comment)
     return _detail(db, doc)
+
+
+def checkin_document(db: Session, p: Principal, document_id: uuid.UUID, *, force: bool = False,
+                     file: UploadFile | None = None, comment: str | None = None) -> Document:
+    current = get_owned(db, Document, p.tenant_id, document_id, label="Document")
+    new_version = None
+    if file is not None and file.filename:
+        if current.checked_out_by and current.checked_out_by != p.user.id:
+            raise Conflict("Seule la personne qui a extrait le document peut déposer sa nouvelle version", code="checked_out")
+        doc = document_service.add_version(db, tenant_id=p.tenant_id, user_id=p.user.id, document_id=document_id,
+                                           stream=file.file, filename=file.filename, comment=comment or "Réintégration (check-in)",
+                                           change_reason="checkin")
+        new_version = doc.current_version
+        p.audit(db, "document.version_added", resource_type="document", resource_id=doc.id,
+                details={"version": new_version, "comment": comment, "via": "checkin"})
+    held = current.checked_out_at
+    doc = document_service.checkin(db, p.tenant_id, document_id, p.user.id, force=force)
+    p.audit(db, "document.checked_in", resource_type="document", resource_id=doc.id,
+            details={"force": force, "new_version": new_version,
+                     "held_hours": int((datetime.now(UTC) - held).total_seconds() // 3600) if held else None})
+    if new_version:
+        db.commit()
+        enqueue_processing(p.tenant_id, doc.id)
+        db.refresh(doc)
+    return doc
 
 
 @router.post("/{document_id}/copy", response_model=DocumentDetail, status_code=201)
