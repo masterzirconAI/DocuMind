@@ -1,0 +1,420 @@
+"""Builds the public, crawler-readable pages of Doctasens AI (static HTML, no JavaScript needed) into frontend/public.
+
+Run:  python scripts/build_public_site.py   (then commit frontend/public). Vercel serves them with cleanUrls:
+/ged-intelligente -> frontend/public/ged-intelligente.html. The application itself (login, workspace) is untouched.
+"""
+from __future__ import annotations
+
+import html
+import json
+from datetime import date
+from pathlib import Path
+
+SITE = "https://doctasensai.zirconai.fr"
+OUT = Path(__file__).resolve().parents[1] / "frontend" / "public"
+TODAY = date.today().isoformat()
+BRAND = "Doctasens AI"
+
+NAV = [("ged-intelligente", "GED intelligente"), ("ocr-extraction", "OCR"), ("ia-documentaire", "IA documentaire"),
+       ("securite-rgpd", "Sécurité"), ("tarifs", "Tarifs"), ("faq", "FAQ")]
+METIERS = [("ged-cabinet-comptable", "Cabinets comptables"), ("ged-ressources-humaines", "Ressources humaines"),
+           ("ged-transport-logistique", "Transport & logistique"), ("ged-pme", "PME")]
+
+# Each page: slug, title (<title>), h1, description (meta), lead (first paragraph = citable definition), sections, faq
+PAGES: list[dict] = [
+    {
+        "slug": "ged-intelligente",
+        "title": "GED intelligente avec IA et OCR — Doctasens AI",
+        "h1": "La GED intelligente qui classe, lit et retrouve vos documents",
+        "description": "Doctasens AI est une GED intelligente française : OCR automatique, classement et extraction des métadonnées par IA, recherche en langage naturel, workflows et signature électronique.",
+        "lead": "Doctasens AI est une GED intelligente (gestion électronique des documents) conçue en France : chaque document reçu est océrisé, classé dans le bon type et décrit par ses métadonnées grâce à l'intelligence artificielle, puis retrouvé en quelques secondes par une recherche plein texte ou une question posée en langage naturel.",
+        "sections": [
+            ("Ce que fait une GED intelligente", [
+                "Une GED classique stocke des fichiers dans des dossiers. Une GED intelligente comprend leur contenu : elle reconnaît une facture, un contrat ou un bulletin de paie, en extrait les informations utiles (fournisseur, montant, échéance, salarié…) et les rend exploitables.",
+                ["Dépôt par glisser-déposer, par e-mail, depuis un scanner ou un connecteur (OneDrive, SharePoint, Google Drive, S3, Azure Blob, SFTP, boîte mail).",
+                 "OCR automatique de tous les documents entrants, y compris les PDF scannés et les images.",
+                 "Classement automatique dans le bon type de document, avec un seuil de confiance et une validation humaine quand l'IA hésite.",
+                 "Extraction des métadonnées, chacune avec sa page et son extrait source pour vérification.",
+                 "Recherche plein texte et recherche par le sens (sémantique), filtres et vues enregistrées."]]),
+            ("Organisation et contrôle", [
+                ["Types de documents et métadonnées configurables (Metadata Designer), règles de nommage, classeurs automatiques.",
+                 "Versions, extraction / réintégration (check-out / check-in), corbeille et restauration.",
+                 "Workflows de validation à états, tâches, relances et escalade.",
+                 "Droits d'accès par rôle, par groupe et par type de document, journal d'audit infalsifiable.",
+                 "Conservation et échéances : durées de conservation par type, rappels avant échéance, blocage juridique."]]),
+            ("Un poste de traitement inspiré des grandes GED", [
+                "Le poste de traitement regroupe en un écran les corbeilles (mes tâches, à valider, à traiter), les files de workflow, la fiche du document avec ses métadonnées, son état dans le circuit et ses droits d'accès. Les habitués d'OnBase ou de M-Files y retrouvent leurs repères, avec l'IA en plus."]),
+        ],
+        "faq": [
+            ("Qu'est-ce qu'une GED intelligente ?", "C'est une gestion électronique des documents qui utilise l'OCR et l'intelligence artificielle pour lire les documents, les classer, en extraire les informations clés et permettre de les retrouver par une simple question."),
+            ("Doctasens AI remplace-t-il nos dossiers partagés ?", "Oui. Les documents sont centralisés, versionnés, recherchables et protégés par des droits d'accès, au lieu d'être dispersés dans des dossiers et des boîtes mail."),
+        ],
+    },
+    {
+        "slug": "ocr-extraction",
+        "title": "OCR et extraction automatique des documents — Doctasens AI",
+        "h1": "OCR automatique et extraction des données de vos documents",
+        "description": "OCR de tous les documents entrants (PDF scannés, images, TIFF), extraction des métadonnées par IA avec page et texte source, contrôle des doublons par empreinte SHA-256.",
+        "lead": "Dans Doctasens AI, chaque document entrant passe par l'OCR (reconnaissance optique de caractères) : le texte des PDF scannés, des images et des TIFF multipages devient lisible, recherchable et exploitable par l'IA, sans aucune manipulation.",
+        "sections": [
+            ("Un OCR qui fonctionne dès le premier jour", [
+                ["Moteur Tesseract inclus, en français et en anglais, exécuté sur nos serveurs.",
+                 "Moteurs alternatifs au choix : Azure AI Document Intelligence, Google Cloud Vision, OCR.space ou une API personnalisée.",
+                 "Position de chaque mot et niveau de confiance conservés, pour surligner la source d'une donnée.",
+                 "Secours automatique sur Tesseract si un fournisseur externe ne répond pas."]]),
+            ("Extraction des métadonnées par l'IA", [
+                "Après l'OCR, l'IA identifie le type de document et remplit ses métadonnées : numéro et montant d'une facture, parties et dates d'un contrat, salarié et période d'un bulletin. Chaque valeur indique sa page et son extrait source ; les champs sensibles ou financiers peuvent exiger une validation humaine.",
+                "Si l'OCR trouve des informations qui ne sont pas encore configurées, Doctasens AI le signale (« 34 métadonnées trouvées, 22 déjà configurées ») et propose de les ajouter au type de document."]),
+            ("Doublons, découpage et tableaux", [
+                ["Empreinte SHA-256 de chaque fichier et du contenu océrisé : un document déjà présent est signalé avant import.",
+                 "Découpage des lots scannés : un PDF de plusieurs factures est séparé en documents distincts après revue page par page.",
+                 "Lecture des fichiers Excel : détection des colonnes et import des lignes vers les référentiels (fournisseurs, clients…)."]]),
+        ],
+        "faq": [
+            ("Quels formats sont océrisés ?", "Les PDF scannés, les images (JPEG, PNG) et les TIFF multipages. Les PDF qui contiennent déjà du texte sont lus directement, sans OCR."),
+            ("L'OCR est-il inclus ?", "Oui, le moteur Tesseract est inclus. Les moteurs cloud (Azure, Google, OCR.space) sont optionnels et utilisent les clés de l'organisation."),
+        ],
+    },
+    {
+        "slug": "ia-documentaire",
+        "title": "IA documentaire : assistant, agents et rédaction — Doctasens AI",
+        "h1": "Une IA qui travaille sur vos documents, dans vos droits",
+        "description": "Assistants IA Lina et Victor : réponses sourcées sur vos documents (RAG), orchestration de tâches, agents spécialisés, rédaction de documents avec vos modèles, traduction automatique.",
+        "lead": "Doctasens AI intègre des assistants d'intelligence artificielle qui répondent à partir de vos propres documents, avec leurs sources, et réalisent des tâches pour vous, toujours dans la limite des droits de l'utilisateur.",
+        "sections": [
+            ("Lina : poser une question à ses documents", [
+                "Lina répond aux questions en s'appuyant uniquement sur les documents accessibles à l'utilisateur (recherche augmentée, RAG) et cite ses sources, page par page. Sans passage pertinent, elle répond qu'elle n'a rien trouvé plutôt que d'inventer."]),
+            ("Victor : l'orchestrateur", [
+                ["Accessible depuis chaque écran (« Lancer Victor ») : rechercher, résumer, compter, préparer un rapport, lancer un workflow.",
+                 "Délégation de tâches à l'IA, par l'administrateur ou l'utilisateur, avec historique complet des traitements.",
+                 "Agents spécialisés (expert documentaire, chef de projet, analyste…) qui échangent entre eux, sous la supervision de Victor.",
+                 "Toute action qui modifie des données attend la confirmation de l'utilisateur."]]),
+            ("Rédaction, traduction et règles", [
+                ["Rédaction assistée : Victor rédige un document à partir de consignes, avec le modèle (charte) du type de document ; l'utilisateur relit, puis le document est créé avec ses métadonnées.",
+                 "Traduction automatique ou à la demande, en conservant l'original.",
+                 "Règles et gestionnaires d'événements décrits en langage naturel, convertis en règles vérifiées."]]),
+            ("Modèles d'IA ouverts", [
+                "Doctasens AI fonctionne avec plusieurs fournisseurs (Anthropic Claude, OpenAI, Azure OpenAI, Google Gemini, OpenRouter, modèles compatibles OpenAI ou locaux), avec bascule automatique, suivi de la consommation et quotas par organisation."]),
+        ],
+        "faq": [
+            ("L'IA peut-elle voir des documents auxquels je n'ai pas accès ?", "Non. Chaque recherche et chaque réponse passent par les droits de l'utilisateur ; les assistants n'utilisent que les documents qu'il peut ouvrir."),
+            ("Les réponses sont-elles vérifiables ?", "Oui, Lina cite les documents et les pages utilisés. Les valeurs extraites par l'IA indiquent leur extrait source."),
+        ],
+    },
+    {
+        "slug": "securite-rgpd",
+        "title": "Sécurité, RGPD et hébergement en Europe — Doctasens AI",
+        "h1": "Sécurité et confidentialité par conception",
+        "description": "Isolation stricte entre organisations (RLS PostgreSQL), chiffrement des secrets, audit infalsifiable, droits fins, données hébergées en Europe, protection anti-OCR et empreinte des copies.",
+        "lead": "Doctasens AI isole chaque organisation au niveau de la base de données, trace chaque action dans un journal infalsifiable et héberge ses données en Europe, dans le respect du RGPD.",
+        "sections": [
+            ("Isolation et contrôle d'accès", [
+                ["Isolation multi-organisation double : filtres applicatifs et Row Level Security PostgreSQL forcée.",
+                 "Rôles, groupes de sécurité, matrice d'accès par type de document, droit de téléchargement par rôle.",
+                 "Connexion Google ou Microsoft (SSO) par organisation, verrouillage après échecs répétés.",
+                 "Mots de passe hachés en Argon2id, secrets (clés IA, stockage, e-mail) chiffrés et jamais réaffichés."]]),
+            ("Traçabilité", [
+                ["Journal d'audit en ajout seul, chaîné par hachage, avec vérification d'intégrité et export.",
+                 "Historique métier et historique technique de chaque document.",
+                 "Partages externes avec expiration, mot de passe, lecture seule et journal d'accès."]]),
+            ("Protection des documents sensibles", [
+                "Pour les types de documents protégés, les copies téléchargées ou partagées sont rendues difficiles à océriser et portent une empreinte invisible qui identifie le téléchargement d'origine en cas de fuite. Aucune technique n'empêche totalement une lecture humaine ou une ressaisie : cette protection freine l'extraction automatique et permet de remonter à la source.",
+                "Signature électronique simple (eIDAS SES) avec preuves, et certification des documents par l'organisation."]),
+        ],
+        "faq": [
+            ("Où sont hébergées les données ?", "La base de données est hébergée en Europe (Irlande) ; l'organisation peut aussi choisir son propre stockage de fichiers (Cloudflare R2, Amazon S3, Azure Blob ou Azure Files)."),
+            ("Une organisation peut-elle voir les données d'une autre ?", "Non. L'isolation est appliquée par la base de données elle-même, en plus des contrôles applicatifs."),
+        ],
+    },
+    {
+        "slug": "tarifs",
+        "title": "Tarifs et démo gratuite — Doctasens AI",
+        "h1": "Tarifs adaptés à votre organisation",
+        "description": "Démo gratuite de 3 jours sans engagement, offres par organisation et par module, licences par utilisateur. Demandez votre accès à Doctasens AI.",
+        "lead": "Doctasens AI se découvre gratuitement pendant 3 jours, sans engagement ; les offres sont ensuite composées selon le nombre d'utilisateurs et les modules choisis (IA, workflows, signature, connecteurs…).",
+        "sections": [
+            ("Comment sont construites les offres", [
+                ["Un plan par organisation, avec ses quotas (utilisateurs, stockage, crédits IA).",
+                 "Des modules activables à la carte, facturés par utilisateur ou par organisation.",
+                 "Des licences supplémentaires à tout moment, validées par l'administrateur.",
+                 "L'OCR Tesseract et les modèles d'IA gratuits via OpenRouter sont utilisables sans surcoût d'IA."]]),
+            ("Démarrer", [
+                "Créez une démo gratuite de 3 jours depuis la page de connexion : votre organisation et votre compte administrateur sont prêts en une minute. Les offres en vigueur sont publiées sur la page de présentation de la plateforme."]),
+        ],
+        "faq": [
+            ("La démo est-elle vraiment gratuite ?", "Oui, 3 jours sans engagement et sans carte bancaire. À l'issue, la démo peut être prolongée ou convertie en abonnement."),
+        ],
+    },
+    {
+        "slug": "faq",
+        "title": "Questions fréquentes sur la GED intelligente — Doctasens AI",
+        "h1": "Questions fréquentes",
+        "description": "Réponses aux questions sur Doctasens AI : GED intelligente, OCR, IA, sécurité, hébergement, connecteurs, workflows, signature électronique et démo gratuite.",
+        "lead": "Doctasens AI est une GED intelligente française : voici les réponses aux questions les plus fréquentes sur son fonctionnement, sa sécurité et sa mise en place.",
+        "sections": [],
+        "faq": [
+            ("Qu'est-ce que Doctasens AI ?", "Une plateforme SaaS de gestion électronique des documents (GED) qui utilise l'OCR et l'intelligence artificielle pour classer, décrire, rechercher et faire circuler les documents d'une organisation."),
+            ("Qu'est-ce qu'une GED ?", "La gestion électronique des documents regroupe le dépôt, le classement, la recherche, le partage, la validation et la conservation des documents d'une organisation sous forme numérique."),
+            ("Quelle différence entre une GED et une GED intelligente ?", "Une GED intelligente lit le contenu des documents (OCR), les classe et en extrait les données automatiquement avec l'IA, et permet de les interroger en langage naturel."),
+            ("Doctasens AI fait-il de l'OCR ?", "Oui, tous les documents entrants sont océrisés automatiquement (PDF scannés, images, TIFF), avec le moteur Tesseract inclus ou un moteur cloud au choix."),
+            ("Quels connecteurs sont disponibles ?", "Boîte e-mail (IMAP, Outlook), SharePoint (bibliothèques et listes), OneDrive, Google Drive, Amazon S3, Azure Blob, SFTP, dossier surveillé, API HTTP, avec import planifié."),
+            ("Y a-t-il des workflows de validation ?", "Oui : circuits à états dessinés graphiquement, droits par transition, commentaires obligatoires, relances, escalade, et assignation à un humain ou à un assistant IA."),
+            ("La signature électronique est-elle incluse ?", "Oui, une signature électronique simple (eIDAS SES) avec signataires internes ou externes, ordre de signature, preuves et certificat."),
+            ("Les données sont-elles en Europe ?", "Oui, la base de données est hébergée en Europe et la plateforme est conçue pour le RGPD."),
+            ("Peut-on essayer gratuitement ?", "Oui, une démo gratuite de 3 jours se crée en une minute depuis la page de connexion."),
+            ("Pour quels métiers ?", "Toute organisation, avec des socles prêts à l'emploi pour les PME (administration et finance), les cabinets comptables, les ressources humaines et le transport / transit."),
+        ],
+    },
+    {
+        "slug": "ged-cabinet-comptable",
+        "title": "GED pour cabinet comptable : OCR et IA — Doctasens AI",
+        "h1": "GED pour cabinet comptable",
+        "description": "GED intelligente pour experts-comptables : collecte des pièces par e-mail, OCR et extraction automatique des factures, dossiers par client, échéances fiscales et partage sécurisé.",
+        "lead": "Pour un cabinet comptable, Doctasens AI collecte les pièces des clients, les océrise, reconnaît factures et relevés, en extrait montants et dates, et les range automatiquement dans le dossier du bon client.",
+        "sections": [
+            ("Ce que le socle « Cabinet comptable » apporte", [
+                ["Types prêts : factures d'achat et de vente, relevés bancaires, liasses, déclarations, lettres de mission.",
+                 "Référentiel clients relié aux documents, avec remplissage automatique des métadonnées.",
+                 "Collecte par boîte e-mail dédiée avec expéditeurs autorisés et pré-classement.",
+                 "Suivi des échéances fiscales et alertes, détection des doublons de factures.",
+                 "Espace de partage sécurisé avec chaque client (lien, mot de passe, expiration)."]]),
+        ],
+        "faq": [("Les factures sont-elles lues automatiquement ?", "Oui : OCR, reconnaissance du type et extraction du fournisseur, du numéro, des montants HT/TVA/TTC et de l'échéance, avec validation humaine si besoin.")],
+    },
+    {
+        "slug": "ged-ressources-humaines",
+        "title": "GED RH : dossiers du personnel dématérialisés — Doctasens AI",
+        "h1": "GED pour les ressources humaines",
+        "description": "Dossier du personnel numérique : contrats, avenants, bulletins de paie, visites médicales, titres de séjour, échéances et droits d'accès stricts.",
+        "lead": "Doctasens AI dématérialise le dossier du personnel : contrats, avenants, bulletins de paie et justificatifs sont classés par salarié, protégés par des droits stricts et suivis avec leurs échéances.",
+        "sections": [
+            ("Ce que le socle « RH, paie, formation » apporte", [
+                ["Types prêts : contrats, avenants, bulletins, attestations, formations, visites médicales.",
+                 "Alertes sur les fins de CDD, titres de séjour, visites médicales et habilitations.",
+                 "Accès restreint par groupe de sécurité, journal de consultation.",
+                 "Workflows de validation (embauche, avenant, départ) et signature électronique."]]),
+        ],
+        "faq": [("Qui peut voir un dossier salarié ?", "Seuls les rôles et groupes autorisés sur ce type de document ; chaque consultation est tracée.")],
+    },
+    {
+        "slug": "ged-transport-logistique",
+        "title": "GED transport, transit et logistique — Doctasens AI",
+        "h1": "GED pour le transport, le transit et la logistique",
+        "description": "Gestion documentaire pour transitaires et transporteurs : dossiers d'expédition, documents douaniers, documents de flotte, échéances et litiges.",
+        "lead": "Pour les transitaires et transporteurs, Doctasens AI rassemble les documents de chaque expédition, suit les dédouanements en attente et les échéances de la flotte, et retrouve n'importe quelle pièce en quelques secondes.",
+        "sections": [
+            ("Ce que le socle « Transit, transport » apporte", [
+                ["Types prêts : connaissements, déclarations en douane, factures transport, documents de véhicules et de chauffeurs.",
+                 "Rattachement de chaque pièce au dossier d'expédition et au client.",
+                 "Alertes sur les dédouanements en attente, documents de flotte expirés et litiges ouverts.",
+                 "Import automatique depuis la boîte mail des opérations."]]),
+        ],
+        "faq": [("Peut-on retrouver tous les documents d'une expédition ?", "Oui, chaque document est relié à son dossier d'expédition ; la recherche plein texte couvre aussi le contenu océrisé.")],
+    },
+    {
+        "slug": "ged-pme",
+        "title": "GED pour PME : simple, intelligente et abordable — Doctasens AI",
+        "h1": "Une GED intelligente pour les PME",
+        "description": "GED pour PME : factures, contrats, devis et documents administratifs classés automatiquement par l'IA, workflows de validation, démo gratuite de 3 jours.",
+        "lead": "Doctasens AI donne aux PME une GED intelligente prête à l'emploi : factures, contrats, devis et documents administratifs sont océrisés, classés et retrouvés automatiquement, sans projet informatique lourd.",
+        "sections": [
+            ("Ce que le socle « Administration & finance PME » apporte", [
+                ["Types prêts : factures fournisseurs et clients, devis, bons de commande, contrats, documents administratifs.",
+                 "Circuit de validation des factures, relances et suivi des échéances de paiement.",
+                 "Détection des factures échues et des doublons, risques estimés en euros.",
+                 "Mise en route en une minute avec la démo gratuite."]]),
+        ],
+        "faq": [("Faut-il un informaticien pour démarrer ?", "Non : l'organisation, les types de documents et les rôles sont créés automatiquement ; l'administrateur ajuste ensuite selon ses besoins.")],
+    },
+    {
+        "slug": "a-propos",
+        "title": "À propos de Doctasens AI — GED intelligente française",
+        "h1": "À propos de Doctasens AI",
+        "description": "Doctasens AI est une plateforme SaaS française de GED intelligente, éditée par ZirconAI : OCR, IA documentaire, workflows, signature et sécurité multi-organisation.",
+        "lead": "Doctasens AI est une plateforme SaaS de gestion électronique des documents augmentée par l'intelligence artificielle, éditée par ZirconAI. Elle s'adresse aux PME, aux cabinets et aux services qui veulent que leurs documents travaillent pour eux.",
+        "sections": [
+            ("En bref", [
+                ["Nom : Doctasens AI (anciennement DocuMind AI).",
+                 "Éditeur : ZirconAI (zirconai.fr).",
+                 "Catégorie : GED intelligente / gestion documentaire avec IA, en mode SaaS multi-organisation.",
+                 "Fonctions clés : OCR, classement et extraction par IA, recherche sémantique, assistants IA, workflows, signature électronique, conservation, connecteurs.",
+                 "Langues de l'interface : français et anglais."]]),
+        ],
+        "faq": [],
+    },
+]
+
+
+CSS = """:root{--ink:#0f172a;--muted:#475569;--line:#e2e8f0;--bg:#f8fafc;--card:#fff;--a1:#2563eb;--a2:#7c3aed}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}body{margin:0;font-family:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg);line-height:1.65}
+a{color:var(--a1)}a:focus-visible{outline:3px solid var(--a2);outline-offset:2px}
+.wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+header{background:#0b1220;color:#e2e8f0}header .wrap{display:flex;align-items:center;gap:24px;min-height:64px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;color:#fff;text-decoration:none;font-weight:600;font-size:1.05rem}.brand img{width:28px;height:28px}
+nav{display:flex;gap:18px;flex-wrap:wrap;flex:1}nav a{color:#cbd5e1;text-decoration:none;font-size:.92rem}nav a:hover{color:#fff}
+.cta{margin-left:auto;background:linear-gradient(90deg,var(--a1),var(--a2));color:#fff;text-decoration:none;padding:9px 16px;border-radius:8px;font-weight:600;font-size:.92rem}
+.hero{background:#0b1220;color:#f1f5f9;padding:56px 0 64px}.hero h1{font-size:clamp(1.9rem,4vw,2.9rem);line-height:1.15;margin:0 0 18px;max-width:22ch;letter-spacing:-.01em}
+.hero p{max-width:68ch;color:#cbd5e1;font-size:1.08rem;margin:0}
+main{padding:48px 0}section{margin:0 0 40px}h2{font-size:1.45rem;margin:0 0 12px;letter-spacing:-.005em}
+main p,main li{max-width:72ch;color:#1e293b}ul{padding-left:1.2em}li{margin:6px 0}
+.faq details{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 18px;margin:10px 0;max-width:80ch}
+.faq summary{font-weight:600;cursor:pointer}.faq p{margin:10px 0 0}
+.metiers{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:12px}
+.metiers a{display:block;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--a1);border-radius:8px;padding:14px 16px;text-decoration:none;color:var(--ink);font-weight:600}
+.band{background:var(--card);border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:32px 0}
+.band p{margin:0 0 14px}
+footer{padding:32px 0;color:var(--muted);font-size:.9rem}footer a{color:var(--muted)}
+@media (max-width:720px){header .wrap{gap:10px;padding-top:12px;padding-bottom:12px}nav{order:3;flex-basis:100%;flex-wrap:nowrap;overflow-x:auto;gap:16px;padding-bottom:4px}
+.cta{padding:8px 12px;font-size:.85rem}.hero{padding:36px 0 40px}main{padding:32px 0}}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+"""
+
+
+def esc(s: str) -> str:
+    return html.escape(s, quote=True)
+
+
+def render_block(block) -> str:
+    if isinstance(block, list):
+        return "<ul>" + "".join(f"<li>{esc(x)}</li>" for x in block) + "</ul>"
+    return f"<p>{esc(block)}</p>"
+
+
+def page_html(p: dict) -> str:
+    url = f"{SITE}/{p['slug']}"
+    nav = "".join(f'<a href="/{s}"{" aria-current=\"page\"" if s == p["slug"] else ""}>{esc(n)}</a>' for s, n in NAV)
+    body = "".join(f"<section><h2>{esc(h)}</h2>{''.join(render_block(b) for b in blocks)}</section>" for h, blocks in p["sections"])
+    faq_html = ""
+    if p["faq"]:
+        faq_title = "Les réponses" if p["slug"] == "faq" else "Questions fréquentes"
+        faq_html = f"<section class=\"faq\"><h2>{faq_title}</h2>" + "".join(
+            f"<details{' open' if i < 3 else ''}><summary>{esc(q)}</summary><p>{esc(a)}</p></details>" for i, (q, a) in enumerate(p["faq"])) + "</section>"
+    metiers = "<section><h2>Par métier</h2><div class=\"metiers\">" + "".join(
+        f'<a href="/{s}">GED — {esc(n)}</a>' for s, n in METIERS if s != p["slug"]) + "</div></section>"
+    ld: list[dict] = [
+        {"@context": "https://schema.org", "@type": "WebPage", "name": p["title"], "url": url, "description": p["description"],
+         "inLanguage": "fr-FR", "dateModified": TODAY, "isPartOf": {"@type": "WebSite", "name": BRAND, "url": SITE},
+         "about": {"@type": "SoftwareApplication", "name": BRAND}},
+        {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
+            {"@type": "ListItem", "position": 1, "name": BRAND, "item": SITE + "/a-propos"},
+            {"@type": "ListItem", "position": 2, "name": p["h1"], "item": url}]},
+    ]
+    if p["faq"]:
+        ld.append({"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [
+            {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in p["faq"]]})
+    if p["slug"] == "a-propos":
+        ld.append(SOFTWARE_LD)
+        ld.append(ORG_LD)
+    return f"""<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{esc(p['title'])}</title>
+<meta name="description" content="{esc(p['description'])}">
+<link rel="canonical" href="{url}">
+<meta name="robots" content="index,follow,max-snippet:-1,max-image-preview:large">
+<meta property="og:type" content="website"><meta property="og:locale" content="fr_FR"><meta property="og:site_name" content="{BRAND}">
+<meta property="og:title" content="{esc(p['title'])}"><meta property="og:description" content="{esc(p['description'])}">
+<meta property="og:url" content="{url}"><meta property="og:image" content="{SITE}/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/site.css">
+<script type="application/ld+json">{json.dumps(ld, ensure_ascii=False)}</script>
+</head>
+<body>
+<header><div class="wrap"><a class="brand" href="/a-propos"><img src="/logo.svg" alt="" width="28" height="28">{BRAND}</a>
+<nav aria-label="Navigation principale">{nav}</nav><a class="cta" href="/login">Essai gratuit 3 jours</a></div></header>
+<div class="hero"><div class="wrap"><h1>{esc(p['h1'])}</h1><p>{esc(p['lead'])}</p></div></div>
+<main><div class="wrap">{body}{faq_html}{metiers}</div></main>
+<div class="band"><div class="wrap"><p><strong>{BRAND}</strong> est une GED intelligente française : OCR automatique, classement et extraction par IA, recherche en langage naturel, workflows, signature électronique et sécurité multi-organisation.</p>
+<a class="cta" href="/login">Créer une démo gratuite</a></div></div>
+<footer><div class="wrap">© {date.today().year} ZirconAI — {BRAND}. <a href="/a-propos">À propos</a> · <a href="/faq">FAQ</a> · <a href="/securite-rgpd">Sécurité et RGPD</a> · <a href="/llms.txt">llms.txt</a></div></footer>
+</body>
+</html>
+"""
+
+
+SOFTWARE_LD = {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": BRAND, "alternateName": ["DocuMind AI", "Doctasens"],
+               "applicationCategory": "BusinessApplication", "applicationSubCategory": "Gestion électronique des documents (GED)",
+               "operatingSystem": "Web", "url": SITE, "inLanguage": ["fr-FR", "en"],
+               "description": "GED intelligente française : OCR automatique, classement et extraction des métadonnées par IA, recherche sémantique, assistants IA, workflows, signature électronique.",
+               "featureList": ["OCR automatique", "Classification par IA", "Extraction des métadonnées", "Recherche sémantique (RAG)", "Workflows de validation",
+                               "Signature électronique eIDAS SES", "Connecteurs SharePoint, OneDrive, Google Drive, e-mail", "Conservation et échéances", "Multi-organisation (SaaS)"],
+               "offers": {"@type": "Offer", "description": "Démo gratuite de 3 jours", "price": "0", "priceCurrency": "EUR"},
+               "publisher": {"@type": "Organization", "name": "ZirconAI", "url": "https://zirconai.fr"}}
+ORG_LD = {"@context": "https://schema.org", "@type": "Organization", "name": "ZirconAI", "url": "https://zirconai.fr",
+          "brand": {"@type": "Brand", "name": BRAND}, "logo": f"{SITE}/logo.svg"}
+
+
+def llms_txt() -> str:
+    lines = [f"# {BRAND}", "",
+             "> Doctasens AI est une GED intelligente (gestion électronique des documents) française, éditée par ZirconAI. "
+             "Elle océrise automatiquement chaque document, le classe et en extrait les métadonnées grâce à l'IA, permet de le retrouver par une "
+             "question en langage naturel avec sources (RAG), et le fait circuler dans des workflows de validation, avec signature électronique "
+             "et sécurité multi-organisation. Démo gratuite de 3 jours.", "",
+             "## Pages principales"]
+    for p in PAGES:
+        lines.append(f"- [{p['h1']}]({SITE}/{p['slug']}): {p['description']}")
+    lines += ["", "## Faits clés",
+              "- Catégorie : GED intelligente / gestion documentaire avec IA, SaaS multi-organisation.",
+              "- OCR : Tesseract inclus ; Azure AI Document Intelligence, Google Cloud Vision, OCR.space en option.",
+              "- IA : Anthropic Claude, OpenAI, Azure OpenAI, Google Gemini, OpenRouter, modèles compatibles OpenAI.",
+              "- Connecteurs : e-mail (IMAP, Outlook), SharePoint, OneDrive, Google Drive, Amazon S3, Azure Blob, SFTP, API HTTP.",
+              "- Sécurité : isolation par Row Level Security PostgreSQL, audit chaîné, SSO Google/Microsoft, données en Europe (RGPD).",
+              "- Métiers : PME, cabinets comptables, ressources humaines, transport et transit.",
+              f"- Essai : démo gratuite de 3 jours sur {SITE}/login", ""]
+    return "\n".join(lines)
+
+
+def main() -> None:
+    (OUT / "site.css").write_text(CSS, encoding="utf-8")
+    for p in PAGES:
+        (OUT / f"{p['slug']}.html").write_text(page_html(p), encoding="utf-8")
+    urls = [f"{SITE}/{p['slug']}" for p in PAGES] + [f"{SITE}/login"]
+    (OUT / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + "".join(
+        f"  <url><loc>{u}</loc><lastmod>{TODAY}</lastmod></url>\n" for u in urls) + "</urlset>\n", encoding="utf-8")
+    (OUT / "robots.txt").write_text(f"""# {BRAND} — public pages are open to search engines and AI search assistants; the application is private.
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /workspace
+Disallow: /admin
+Disallow: /platform
+Disallow: /documents
+Disallow: /s/
+
+# AI search and answer engines (citations in ChatGPT, Claude, Perplexity, Copilot, Gemini)
+User-agent: OAI-SearchBot
+Allow: /
+User-agent: ChatGPT-User
+Allow: /
+User-agent: GPTBot
+Allow: /
+User-agent: Claude-SearchBot
+Allow: /
+User-agent: Claude-User
+Allow: /
+User-agent: ClaudeBot
+Allow: /
+User-agent: PerplexityBot
+Allow: /
+User-agent: Perplexity-User
+Allow: /
+User-agent: Google-Extended
+Allow: /
+User-agent: Bingbot
+Allow: /
+User-agent: Googlebot
+Allow: /
+
+Sitemap: {SITE}/sitemap.xml
+""", encoding="utf-8")
+    (OUT / "llms.txt").write_text(llms_txt(), encoding="utf-8")
+    print(f"{len(PAGES)} pages, sitemap, robots.txt, llms.txt -> {OUT}")
+
+
+if __name__ == "__main__":
+    main()

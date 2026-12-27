@@ -1,0 +1,22 @@
+:root{--ink:#0f172a;--muted:#475569;--line:#e2e8f0;--bg:#f8fafc;--card:#fff;--a1:#2563eb;--a2:#7c3aed}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}body{margin:0;font-family:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg);line-height:1.65}
+a{color:var(--a1)}a:focus-visible{outline:3px solid var(--a2);outline-offset:2px}
+.wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+header{background:#0b1220;color:#e2e8f0}header .wrap{display:flex;align-items:center;gap:24px;min-height:64px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;color:#fff;text-decoration:none;font-weight:600;font-size:1.05rem}.brand img{width:28px;height:28px}
+nav{display:flex;gap:18px;flex-wrap:wrap;flex:1}nav a{color:#cbd5e1;text-decoration:none;font-size:.92rem}nav a:hover{color:#fff}
+.cta{margin-left:auto;background:linear-gradient(90deg,var(--a1),var(--a2));color:#fff;text-decoration:none;padding:9px 16px;border-radius:8px;font-weight:600;font-size:.92rem}
+.hero{background:#0b1220;color:#f1f5f9;padding:56px 0 64px}.hero h1{font-size:clamp(1.9rem,4vw,2.9rem);line-height:1.15;margin:0 0 18px;max-width:22ch;letter-spacing:-.01em}
+.hero p{max-width:68ch;color:#cbd5e1;font-size:1.08rem;margin:0}
+main{padding:48px 0}section{margin:0 0 40px}h2{font-size:1.45rem;margin:0 0 12px;letter-spacing:-.005em}
+main p,main li{max-width:72ch;color:#1e293b}ul{padding-left:1.2em}li{margin:6px 0}
+.faq details{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 18px;margin:10px 0;max-width:80ch}
+.faq summary{font-weight:600;cursor:pointer}.faq p{margin:10px 0 0}
+.metiers{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:12px}
+.metiers a{display:block;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--a1);border-radius:8px;padding:14px 16px;text-decoration:none;color:var(--ink);font-weight:600}
+.band{background:var(--card);border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:32px 0}
+.band p{margin:0 0 14px}
+footer{padding:32px 0;color:var(--muted);font-size:.9rem}footer a{color:var(--muted)}
+@media (max-width:720px){header .wrap{gap:10px;padding-top:12px;padding-bottom:12px}nav{order:3;flex-basis:100%;flex-wrap:nowrap;overflow-x:auto;gap:16px;padding-bottom:4px}
+.cta{padding:8px 12px;font-size:.85rem}.hero{padding:36px 0 40px}main{padding:32px 0}}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto}}

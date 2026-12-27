@@ -1,0 +1,35 @@
+# Doctasens AI — public pages are open to search engines and AI search assistants; the application is private.
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /workspace
+Disallow: /admin
+Disallow: /platform
+Disallow: /documents
+Disallow: /s/
+
+# AI search and answer engines (citations in ChatGPT, Claude, Perplexity, Copilot, Gemini)
+User-agent: OAI-SearchBot
+Allow: /
+User-agent: ChatGPT-User
+Allow: /
+User-agent: GPTBot
+Allow: /
+User-agent: Claude-SearchBot
+Allow: /
+User-agent: Claude-User
+Allow: /
+User-agent: ClaudeBot
+Allow: /
+User-agent: PerplexityBot
+Allow: /
+User-agent: Perplexity-User
+Allow: /
+User-agent: Google-Extended
+Allow: /
+User-agent: Bingbot
+Allow: /
+User-agent: Googlebot
+Allow: /
+
+Sitemap: https://doctasensai.zirconai.fr/sitemap.xml

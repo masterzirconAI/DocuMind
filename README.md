@@ -1,9 +1,18 @@
-# Doctasens AI (ex-DocuMind AI / SmartGED)
+# Doctasens AI — GED intelligente française avec OCR et IA
 
-Plateforme SaaS de GED intelligente, multi-tenant et AI-native.
+**Doctasens AI** est une plateforme SaaS de **GED intelligente** (gestion électronique des documents) éditée par [ZirconAI](https://zirconai.fr).
+Chaque document reçu est **océrisé (OCR)**, **classé** et décrit par ses **métadonnées grâce à l'intelligence artificielle**, puis retrouvé
+en quelques secondes par une recherche plein texte ou une **question en langage naturel avec sources (RAG)**. Workflows de validation,
+signature électronique, conservation, connecteurs (SharePoint, OneDrive, Google Drive, e-mail…) et sécurité multi-organisation.
 
-> **État : v0.4 — Phases 1-3 : GED, vues, référentiels et Intelligence IA (classification, extraction, Prompt Studio, crédits).**
-> Voir [`PROJECT_STATUS.md`](PROJECT_STATUS.md) pour le détail et la suite.
+- Site : **https://doctasensai.zirconai.fr** — [GED intelligente](https://doctasensai.zirconai.fr/ged-intelligente) ·
+  [OCR et extraction](https://doctasensai.zirconai.fr/ocr-extraction) · [IA documentaire](https://doctasensai.zirconai.fr/ia-documentaire) ·
+  [Sécurité et RGPD](https://doctasensai.zirconai.fr/securite-rgpd) · [FAQ](https://doctasensai.zirconai.fr/faq)
+- Par métier : [cabinets comptables](https://doctasensai.zirconai.fr/ged-cabinet-comptable) · [RH](https://doctasensai.zirconai.fr/ged-ressources-humaines) ·
+  [transport et transit](https://doctasensai.zirconai.fr/ged-transport-logistique) · [PME](https://doctasensai.zirconai.fr/ged-pme)
+- Essai : démo gratuite de 3 jours sur https://doctasensai.zirconai.fr/login
+
+*Doctasens AI (ex-DocuMind AI / SmartGED). État détaillé du projet : [`PROJECT_STATUS.md`](PROJECT_STATUS.md).*
 
 ## Ce qui fonctionne aujourd'hui
 
