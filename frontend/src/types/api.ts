@@ -510,7 +510,7 @@ export interface WorkflowDefinition {
   kind?: "approval" | "state_machine"; states?: unknown[]; transitions?: unknown[];
 }
 export interface WorkflowTaskT {
-  id: UUID; instance_id: UUID; workflow: string; step_index: number; step_name: string; steps_total: number;
+  id: UUID; instance_id: UUID; workflow: string; step_index: number; step_name: string; steps_total: number; kind?: "approval" | "assignment";
   status: "pending" | "approved" | "rejected" | "cancelled"; due_at: string | null; overdue: boolean; is_escalation: boolean;
   assignee_id: UUID; assignee_name: string | null; decided_by_name: string | null; decided_at: string | null;
   comment: string | null; created_at: string;

@@ -14,6 +14,10 @@
       "destination": "/fonctionnalites.html"
     },
     {
+      "source": "/api-rest",
+      "destination": "/api-rest.html"
+    },
+    {
       "source": "/ocr-rapide",
       "destination": "/ocr-rapide.html"
     },

@@ -78,7 +78,7 @@ class Settings(BaseSettings):
     allowed_extensions: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: [
             "pdf", "png", "jpg", "jpeg", "tif", "tiff", "txt", "csv", "md",
-            "docx", "xlsx", "pptx", "eml",
+            "docx", "xlsx", "pptx", "eml", "mp4", "mov", "webm", "mkv", "mp3", "m4a", "wav",
         ]
     )
 

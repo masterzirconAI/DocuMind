@@ -243,6 +243,8 @@ def _finish(db: Session, inst: WorkflowInstance, status: InstanceStatus, doc: Do
 def hold_task(db: Session, task: WorkflowTask, *, user_id: uuid.UUID, reason: str | None,
               follow_up_days: int | None = None) -> WorkflowInstance:
     """Put the document on hold at this step: the task stays open, the reason and a follow-up date are recorded."""
+    if task.step_index == AUTO:
+        raise Conflict("Ce document vous est affecté dans un workflow à états : utilisez ses transitions", code="use_transitions")
     from app.services.document_service import set_reason
 
     if task.assignee_id != user_id:
@@ -263,6 +265,8 @@ def hold_task(db: Session, task: WorkflowTask, *, user_id: uuid.UUID, reason: st
 
 
 def decide(db: Session, task: WorkflowTask, *, user_id: uuid.UUID, approve: bool, comment: str | None) -> WorkflowInstance:
+    if task.step_index == AUTO:
+        raise Conflict("Ce document vous est affecté dans un workflow à états : ouvrez-le et choisissez l'action à faire", code="use_transitions")
     if task.assignee_id != user_id:
         raise Forbidden("This task is assigned to someone else", code="not_assignee")
     if task.status != TaskStatus.pending:
@@ -382,6 +386,7 @@ def task_out(db: Session, t: WorkflowTask, names: dict[uuid.UUID, str] | None = 
     overdue = bool(t.due_at and t.status == TaskStatus.pending and t.due_at < datetime.now(UTC))
     return {"id": str(t.id), "instance_id": str(inst.id), "workflow": inst.definition_name, "step_index": t.step_index,
             "step_name": t.step_name, "steps_total": len(inst.steps), "status": t.status.value, "due_at": t.due_at,
+            "kind": "assignment" if t.step_index == AUTO else "approval",
             "overdue": overdue, "is_escalation": t.is_escalation, "assignee_id": str(t.assignee_id),
             "assignee_name": names.get(t.assignee_id), "decided_by_name": names.get(t.decided_by) if t.decided_by else None,
             "decided_at": t.decided_at, "comment": t.comment, "created_at": t.created_at,
@@ -428,6 +433,117 @@ def open_tasks_for(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, *, sta
                            .limit(200)))
 
 
+# ================================================================== automatic assignment (load balancing)
+AUTO = -1  # WorkflowTask.step_index of a state-machine assignment
+
+
+def _auto_assign_rule(db: Session, tenant_id: uuid.UUID, s: dict[str, Any]) -> dict[str, Any] | None:
+    """{pool: [{kind, id}], strategy: least_loaded | round_robin, exclusive: bool, max_open: int | None}"""
+    r = s.get("auto_assign")
+    if not isinstance(r, dict) or not r.get("pool") or s.get("final"):
+        return None
+    pool = [_check_assignee(db, tenant_id, a, f"State {s.get('key')}: automatic assignment") for a in r["pool"][:20]]
+    max_open = r.get("max_open")
+    return {"pool": pool, "strategy": r.get("strategy") if r.get("strategy") in ("least_loaded", "round_robin") else "least_loaded",
+            "exclusive": bool(r.get("exclusive")), "max_open": max(1, min(int(max_open), 1000)) if max_open else None}
+
+
+def _open_load(db: Session, tenant_id: uuid.UUID, users: list[uuid.UUID]) -> dict[uuid.UUID, int]:
+    from sqlalchemy import func
+
+    rows = db.execute(select(WorkflowTask.assignee_id, func.count()).where(
+        WorkflowTask.tenant_id == tenant_id, WorkflowTask.status == TaskStatus.pending, WorkflowTask.assignee_id.in_(users))
+        .group_by(WorkflowTask.assignee_id)).all()
+    load = {u: 0 for u in users}
+    load.update({u: int(n) for u, n in rows})
+    return load
+
+
+def pick_assignee(db: Session, inst: WorkflowInstance, doc: Document, state: dict[str, Any]) -> uuid.UUID | None:
+    """The pool member who can open the document and has the fewest open tasks (or the next one in turn)."""
+    from app.models import TenantSetting
+    from app.security import doc_access
+
+    rule = state.get("auto_assign") or {}
+    users: list[uuid.UUID] = []
+    for a in rule.get("pool") or []:
+        users += [u for u in resolve_assignees(db, inst.tenant_id, a) if u not in users]
+    eligible = []
+    for u in sorted(users, key=str):
+        scope = doc_access.compute(db, inst.tenant_id, u)
+        if db.scalar(select(Document.id).where(Document.id == doc.id, doc_access.condition(db, scope))):
+            eligible.append(u)
+    if not eligible:
+        return None
+    load = _open_load(db, inst.tenant_id, eligible)
+    if rule.get("max_open"):
+        eligible = [u for u in eligible if load[u] < rule["max_open"]]
+        if not eligible:
+            return None
+    key = f"workflow.rr.{inst.definition_id}.{state['key']}"
+    row = db.scalar(select(TenantSetting).where(TenantSetting.tenant_id == inst.tenant_id, TenantSetting.key == key))
+    last = str(row.value) if row is not None else None
+    if rule.get("strategy") == "round_robin":
+        ids = [str(u) for u in eligible]
+        nxt = eligible[(ids.index(last) + 1) % len(eligible)] if last in ids else eligible[0]
+    else:  # least loaded; ties go to the one served least recently
+        low = min(load[u] for u in eligible)
+        tied = [u for u in eligible if load[u] == low]
+        ids = [str(u) for u in tied]
+        nxt = tied[(ids.index(last) + 1) % len(tied)] if last in ids else tied[0]
+    if row is None:
+        db.add(TenantSetting(tenant_id=inst.tenant_id, key=key, value=str(nxt)))
+    else:
+        row.value = str(nxt)
+    return nxt
+
+
+def _auto_assign(db: Session, inst: WorkflowInstance, doc: Document, state: dict[str, Any]) -> uuid.UUID | None:
+    uid = pick_assignee(db, inst, doc, state)
+    if uid is None:
+        if not (inst.history and inst.history[-1].get("waiting_assignment")):
+            inst.history = [*inst.history, {"state": state["key"], "state_name": state["name"], "waiting_assignment": True,
+                                            "comment": "En attente d'affectation : personne de disponible dans le groupe", "at": datetime.now(UTC).isoformat()}]
+        return None
+    db.add(WorkflowTask(tenant_id=inst.tenant_id, instance_id=inst.id, step_index=AUTO, step_name=state["name"], assignee_id=uid,
+                        status=TaskStatus.pending))
+    inst.history = [*inst.history, {"state": state["key"], "state_name": state["name"], "assigned_to": str(uid),
+                                    "comment": "Affecté automatiquement (équilibrage de charge)", "at": datetime.now(UTC).isoformat()}]
+    notify(db, inst.tenant_id, [uid], kind="workflow_task", title=f"{doc.title} vous est affecté : {state['name']}",
+           body=f"Circuit « {inst.definition_name} » — affectation automatique", link=f"/documents/{doc.id}")
+    return uid
+
+
+def _close_auto_tasks(db: Session, inst: WorkflowInstance, user_id: uuid.UUID | None) -> None:
+    now = datetime.now(UTC)
+    for t in db.scalars(select(WorkflowTask).where(WorkflowTask.instance_id == inst.id, WorkflowTask.step_index == AUTO,
+                                                   WorkflowTask.status == TaskStatus.pending)):
+        done_by_assignee = user_id is not None and t.assignee_id == user_id
+        t.status = TaskStatus.approved if done_by_assignee else TaskStatus.cancelled
+        t.decided_by, t.decided_at = user_id, now
+
+
+def current_assignee(db: Session, inst: WorkflowInstance) -> uuid.UUID | None:
+    return db.scalar(select(WorkflowTask.assignee_id).where(WorkflowTask.instance_id == inst.id, WorkflowTask.step_index == AUTO,
+                                                            WorkflowTask.status == TaskStatus.pending).limit(1))
+
+
+def assign_waiting(now: datetime | None = None) -> int:
+    """Platform job: give a person to the documents waiting in a state with automatic assignment."""
+    done = 0
+    with session_scope(bypass_rls=True) as db:
+        rows = db.execute(select(WorkflowInstance, Document).join(Document, Document.id == WorkflowInstance.document_id)
+                          .where(WorkflowInstance.kind == "state_machine", WorkflowInstance.status == InstanceStatus.running)).all()
+        for inst, doc in rows:
+            state = _state(inst, inst.current_state)
+            if not state.get("auto_assign") or current_assignee(db, inst):
+                continue
+            db.info["service_id"] = doc.service_id
+            if _auto_assign(db, inst, doc, state):
+                done += 1
+    return done
+
+
 # ================================================================== state machines (designer)
 def validate_state_machine(db: Session, tenant_id: uuid.UUID, states: list[dict[str, Any]],
                            transitions: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -453,7 +569,8 @@ def validate_state_machine(db: Session, tenant_id: uuid.UUID, states: list[dict[
                            "on_hold": bool(s.get("on_hold")) and not s.get("final"),
                            "mail_template": _mail_template(s.get("mail_template")),
                            # workflow step « traduire » : translations started when the state is reached
-                           "translate_to": [x for x in (s.get("translate_to") or []) if isinstance(x, str) and len(x) <= 5][:5]})
+                           "translate_to": [x for x in (s.get("translate_to") or []) if isinstance(x, str) and len(x) <= 5][:5],
+                           "auto_assign": _auto_assign_rule(db, tenant_id, s)})
     tkeys = set()
     out_t = []
     for t in transitions:
@@ -495,6 +612,11 @@ def _state(inst: WorkflowInstance, key: str | None) -> dict[str, Any]:
 
 
 def can_use(db: Session, inst: WorkflowInstance, t: dict[str, Any], user_id: uuid.UUID) -> bool:
+    rule = (_state(inst, t["from"]) or {}).get("auto_assign") or {}
+    if rule.get("exclusive"):
+        who = current_assignee(db, inst)
+        if who is not None:  # the state's work is reserved to the person it was assigned to
+            return who == user_id
     if not t.get("allowed"):
         return True  # anyone who can see and edit the document
     return any(user_id in resolve_assignees(db, inst.tenant_id, a) for a in t["allowed"])
@@ -519,6 +641,7 @@ def available_transitions(db: Session, inst: WorkflowInstance, user_id: uuid.UUI
 def _enter(db: Session, inst: WorkflowInstance, doc: Document, key: str, user_id: uuid.UUID | None,
            comment: str | None, via: str | None) -> None:
     state = _state(inst, key)
+    _close_auto_tasks(db, inst, user_id)
     inst.current_state = key
     inst.history = [*inst.history, {"state": key, "state_name": state["name"], "transition": via, "by": str(user_id) if user_id else None,
                                     "comment": comment, "at": datetime.now(UTC).isoformat()}]
@@ -544,6 +667,8 @@ def _enter(db: Session, inst: WorkflowInstance, doc: Document, key: str, user_id
             notify(db, inst.tenant_id, [inst.started_by], kind="workflow_result",
                    title=f"{inst.definition_name} : {doc.title} → {state['name']}", link=f"/documents/{doc.id}")
         return
+    if state.get("auto_assign") and _auto_assign(db, inst, doc, state):
+        return  # the assignee is notified; nobody else needs to be
     # tell the people who can act next
     targets: list[uuid.UUID] = []
     for t in inst.transitions:

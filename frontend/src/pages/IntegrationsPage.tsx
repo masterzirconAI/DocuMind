@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Cloud, Copy, FolderInput, HardDrive, KeyRound, Mail, Play, Plug, Plus, Server, Share2, Trash2, Webhook, CheckCircle2, AlertCircle, Settings2, FolderTree } from "lucide-react";
+import { Cloud, Copy, FolderInput, HardDrive, KeyRound, Mail, Play, Plug, Plus, Server, Share2, Trash2, Webhook, CheckCircle2, AlertCircle, Settings2, FolderTree, FileSignature } from "lucide-react";
 import { toast } from "sonner";
+import { DocuSignCard } from "@/features/signatures/DocuSignCard";
 import { api } from "@/api/client";
 import { act } from "@/lib/act";
 import { useDocumentTypes, useFolders, useObjectTypes } from "@/hooks/queries";
@@ -18,7 +19,8 @@ type Conn = { id: string; name: string; kind: string; kind_label: string; config
 type Kinds = Record<string, { label: string; config: string[]; secrets: string[]; enabled?: boolean; records?: boolean }>;
 const LABELS: Record<string, string> = {
   host: "Serveur", port: "Port", username: "Identifiant", mailbox: "Dossier IMAP", use_ssl: "SSL", allowed_senders: "Expéditeurs / domaines autorisés (séparés par des virgules)",
-  mark_seen: "Marquer comme lu", require_review: "Pré-classer et attendre la validation", password: "Mot de passe", azure_tenant_id: "Tenant Azure", client_id: "Client ID",
+  mark_seen: "Marquer comme lu", require_review: "Pré-classer et attendre la validation",
+  keep_email: "Classer aussi l'e-mail (pièces jointes rattachées, liens vidéo notés)", folder_by: "Ranger dans des sous-dossiers", password: "Mot de passe", azure_tenant_id: "Tenant Azure", client_id: "Client ID",
   drive_id: "Drive ID", folder_path: "Dossier", client_secret: "Secret client", path: "Chemin (sous la racine autorisée)",
   bucket: "Bucket", region: "Région (ex. eu-west-3)", prefix: "Préfixe (dossier)", endpoint: "Endpoint compatible S3 (optionnel, https://…)",
   access_key_id: "Access key ID", secret_access_key: "Secret access key", account: "Compte de stockage", container: "Conteneur",
@@ -47,7 +49,7 @@ const HELP: Record<string, string> = {
   http_files: "L'API doit répondre en JSON sur HTTPS ; chaque élément porte l'URL du fichier. Les adresses privées ou locales sont refusées.",
   http_records: "L'API doit répondre en JSON sur HTTPS ; chaque élément devient une fiche du référentiel (créée ou mise à jour par sa référence).",
 };
-const BOOL = new Set(["use_ssl", "mark_seen", "require_review"]);
+const BOOL = new Set(["use_ssl", "mark_seen", "require_review", "keep_email"]);
 const KIND_ICON: Record<string, typeof Mail> = { imap: Mail, sharepoint: Share2, watched_folder: FolderInput, s3: Cloud, azure_blob: Cloud, google_drive: HardDrive, sftp: Server, onedrive: Cloud, sharepoint_library: Share2, sharepoint_list: Share2, outlook: Mail, http_files: Cloud, http_records: Cloud };
 const KIND_TINT: Record<string, string> = { imap: "from-blue-500 to-indigo-600", sharepoint: "from-teal-500 to-cyan-600", watched_folder: "from-amber-500 to-orange-600",
   s3: "from-orange-500 to-amber-600", azure_blob: "from-sky-500 to-blue-600", google_drive: "from-emerald-500 to-green-600", sftp: "from-slate-500 to-slate-700" };
@@ -79,7 +81,7 @@ export default function IntegrationsPage() {
             document_type_id: conn.document_type_id || null, tags: conn.tags ?? [], poll_minutes: conn.poll_minutes ?? 15, is_active: conn.is_active ?? true },
   }), { ok: "Connecteur enregistré", qc, keys: [["connectors"]] }).then((r) => r && setConn(null));
   const k = conn?.kind ? kinds[conn.kind] : undefined;
-  const [tab, setTab] = useState<"connectors" | "keys" | "hooks">("connectors");
+  const [tab, setTab] = useState<"connectors" | "keys" | "hooks" | "esign">("connectors");
   const failing = conns.filter((c) => c.last_status === "error").length + hooks.filter((h) => h.last_status === "failed").length;
 
   return (
@@ -92,10 +94,11 @@ export default function IntegrationsPage() {
         <StatCard label="En erreur" value={failing} icon={AlertCircle} tone={failing ? "rose" : "emerald"} hint={failing ? "À vérifier" : "Tout fonctionne"} />
       </div>
       <Tabs value={tab} onChange={setTab} items={[{ value: "connectors", label: "Connecteurs d'import", icon: Plug, count: conns.length },
-                                                  { value: "keys", label: "Clés API", icon: KeyRound, count: keys.length }, { value: "hooks", label: "Webhooks", icon: Webhook, count: hooks.length }]} />
+                                                  { value: "keys", label: "Clés API", icon: KeyRound, count: keys.length }, { value: "hooks", label: "Webhooks", icon: Webhook, count: hooks.length },
+                                                  ...(admin ? [{ value: "esign" as const, label: "Signature électronique", icon: FileSignature }] : [])]} />
       {tab === "connectors" && <Card>
         <CardHeader title="Connecteurs d'import" description="La boîte e-mail par défaut : les mails d'expéditeurs autorisés sont importés, lus en OCR, pré-classés et attendent la validation."
-                    actions={admin && <Button size="sm" onClick={() => setConn({ kind: "imap", name: "Boîte de réception", config: { port: 993, use_ssl: true, mailbox: "INBOX", mark_seen: true, require_review: true }, poll_minutes: 15, is_active: true, tags: [] })}><Plus /> Ajouter</Button>} />
+                    actions={admin && <Button size="sm" onClick={() => setConn({ kind: "imap", name: "Boîte de réception", config: { port: 993, use_ssl: true, mailbox: "INBOX", mark_seen: true, require_review: true, keep_email: true, folder_by: "sender_month" }, poll_minutes: 15, is_active: true, tags: [] })}><Plus /> Ajouter</Button>} />
         <div className="divide-y divide-border/60">{conns.map((c) => {
           const Icon = KIND_ICON[c.kind] ?? Plug;
           return (
@@ -115,7 +118,9 @@ export default function IntegrationsPage() {
           {!conns.length && <EmptyState icon={Plug} title="Aucun connecteur" description="Importez automatiquement les documents d'une boîte e-mail, de SharePoint, d'un stockage cloud ou d'un serveur SFTP." />}</div>
       </Card>}
       {tab === "keys" && <Card>
-        <CardHeader title="Clés API" description="Accès programmatique (en-tête Authorization: Bearer dmk_… ou X-API-Key)." actions={admin && <Button size="sm" onClick={() => setKeyForm({ name: "", scopes: "document:read" })}><KeyRound /> Nouvelle clé</Button>} />
+        <CardHeader title="Clés API" description="Accès programmatique (en-tête Authorization: Bearer dmk_… ou X-API-Key)."
+                    actions={<><a href="/api-rest" target="_blank" rel="noreferrer"><Button size="sm" variant="outline">Documentation de l'API</Button></a>
+                      {admin && <Button size="sm" onClick={() => setKeyForm({ name: "", scopes: "document:read,document:create,document:update,business_object:read,business_object:create,business_object:update" })}><KeyRound /> Nouvelle clé</Button>}</>} />
         <div className="divide-y">{keys.map((x) => (
           <div key={x.id} className="flex flex-wrap items-center gap-3 px-5 py-3 text-sm">
             <div className="min-w-0 flex-1"><div className="font-medium">{x.name} <code className="text-xs text-muted-foreground">{x.prefix}…</code></div>
@@ -124,6 +129,7 @@ export default function IntegrationsPage() {
             {admin && x.status === "active" && <Button size="sm" variant="outline" onClick={() => act(() => api(`/integrations/api-keys/${x.id}/revoke`, { method: "POST" }), { ok: "Clé révoquée", qc, keys: [["api-keys"]] })}>Révoquer</Button>}
           </div>))}{!keys.length && <EmptyState icon={KeyRound} title="Aucune clé API" description="Créez une clé pour connecter un logiciel tiers à vos documents, avec des permissions limitées." />}</div>
       </Card>}
+      {tab === "esign" && admin && <DocuSignCard />}
       {tab === "hooks" && <Card>
         <CardHeader title="Webhooks" description="Notifications HTTP signées (HMAC) vers vos systèmes." actions={admin && <Button size="sm" onClick={() => setHookForm({ url: "https://", description: "", events: ["document.published"] })}><Webhook /> Nouveau webhook</Button>} />
         <div className="divide-y">{hooks.map((h) => (
@@ -167,6 +173,10 @@ export default function IntegrationsPage() {
                     <Field key={f} label={label(conn.kind, f)} className="sm:col-span-2"><Textarea rows={3} className="font-mono text-xs" spellCheck={false}
                       value={typeof conn.config?.[f] === "string" ? String(conn.config?.[f]) : JSON.stringify(conn.config?.[f] ?? {})}
                       onChange={(e) => setConn({ ...conn, config: { ...conn.config, [f]: e.target.value } })} /></Field>
+                  ) : f === "folder_by" ? (
+                    <Field key={f} label={label(conn.kind, f)}><Select value={String(conn.config?.[f] ?? "none")} onChange={(e) => setConn({ ...conn, config: { ...conn.config, [f]: e.target.value } })}>
+                      <option value="none">Non : tout dans le dossier cible</option><option value="sender">Par expéditeur</option>
+                      <option value="sender_month">Par expéditeur puis par mois</option><option value="month">Par mois</option></Select></Field>
                   ) : BOOL.has(f) ? (
                     <div key={f} className="flex items-end"><SwitchField checked={!!conn.config?.[f]} onChange={(v) => setConn({ ...conn, config: { ...conn.config, [f]: v } })} label={label(conn.kind, f)} /></div>
                   ) : (

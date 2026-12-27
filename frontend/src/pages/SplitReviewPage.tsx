@@ -104,7 +104,7 @@ export default function SplitReviewPage() {
         </div>
         {editable && (
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" loading={busy === "detect"} onClick={detect}><RefreshCw /> Relancer la détection</Button>
+            <Button variant="outline" size="sm" loading={busy === "detect"} onClick={detect}><RefreshCw /> Smart Split : relancer le découpage intelligent</Button>
             {proposal && <Button variant="outline" size="sm" loading={busy === "dismiss"} onClick={dismiss}><Ban /> Un seul document</Button>}
             <Button size="sm" loading={busy === "apply"} disabled={!realSplit} onClick={apply}>
               <FileStack /> Créer {segments.length} document{segments.length > 1 ? "s" : ""}

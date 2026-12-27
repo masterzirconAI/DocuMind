@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>API REST de Doctasens AI : importer documents, métadonnées et référentiels</title>
+<meta name="description" content="Documentation de l&#x27;API REST de Doctasens AI : clé API, import de documents avec type et métadonnées, alimentation des référentiels, documents liés à des fiches, recherche, webhooks signés, erreurs. Exemples curl, Python et JavaScript.">
+<link rel="canonical" href="https://doctasensai.zirconai.fr/api-rest">
+<meta name="robots" content="index,follow,max-snippet:-1,max-image-preview:large">
+<meta property="og:type" content="website"><meta property="og:locale" content="fr_FR"><meta property="og:site_name" content="Doctasens AI">
+<meta property="og:title" content="API REST de Doctasens AI : importer documents, métadonnées et référentiels"><meta property="og:description" content="Documentation de l&#x27;API REST de Doctasens AI : clé API, import de documents avec type et métadonnées, alimentation des référentiels, documents liés à des fiches, recherche, webhooks signés, erreurs. Exemples curl, Python et JavaScript.">
+<meta property="og:url" content="https://doctasensai.zirconai.fr/api-rest"><meta property="og:image" content="https://doctasensai.zirconai.fr/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/site.css">
+<script type="application/ld+json">[{"@context": "https://schema.org", "@type": "WebPage", "name": "API REST de Doctasens AI : importer documents, métadonnées et référentiels", "url": "https://doctasensai.zirconai.fr/api-rest", "description": "Documentation de l'API REST de Doctasens AI : clé API, import de documents avec type et métadonnées, alimentation des référentiels, documents liés à des fiches, recherche, webhooks signés, erreurs. Exemples curl, Python et JavaScript.", "inLanguage": "fr-FR", "dateModified": "2026-12-27", "isPartOf": {"@type": "WebSite", "name": "Doctasens AI", "url": "https://doctasensai.zirconai.fr"}, "about": {"@type": "SoftwareApplication", "name": "Doctasens AI"}}, {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Doctasens AI", "item": "https://doctasensai.zirconai.fr/a-propos"}, {"@type": "ListItem", "position": 2, "name": "API REST : alimentez la GED depuis vos logiciels", "item": "https://doctasensai.zirconai.fr/api-rest"}]}, {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Faut-il un compte développeur ?", "acceptedAnswer": {"@type": "Answer", "text": "Non : un administrateur de l'organisation crée une clé API dans Intégrations ; la clé agit avec ses droits, limités à ceux choisis."}}, {"@type": "Question", "name": "Les documents envoyés par l'API sont-ils océrisés et classés ?", "acceptedAnswer": {"@type": "Answer", "text": "Oui, comme ceux déposés à la main : OCR, extraction, classement par l'IA si aucun type n'est indiqué, indexation pour la recherche et Lina."}}, {"@type": "Question", "name": "Comment éviter les doublons ?", "acceptedAnswer": {"@type": "Answer", "text": "Passez votre identifiant dans external_id puis recherchez tag=ext:<id> avant l'envoi ; le champ duplicate_of signale aussi un fichier identique déjà présent."}}]}]</script>
+</head>
+<body>
+<header><div class="wrap"><a class="brand" href="/a-propos"><img src="/logo.svg" alt="" width="28" height="28">Doctasens AI</a>
+<nav aria-label="Navigation principale"><a href="/fonctionnalites">Fonctionnalités</a><a href="/ocr-rapide">OCR gratuit</a><a href="/ged-intelligente">GED intelligente</a><a href="/ocr-extraction">OCR</a><a href="/ia-documentaire">IA documentaire</a><a href="/securite-rgpd">Sécurité</a><a href="/tarifs">Tarifs</a><a href="/faq">FAQ</a></nav><a class="cta" href="/login">Essai gratuit 3 jours</a></div></header>
+<div class="hero"><div class="wrap"><h1>API REST : alimentez la GED depuis vos logiciels</h1><p>Envoyez des documents avec leur type et leurs métadonnées, alimentez vos référentiels (fournisseurs, clients, salariés…) et reliez les deux en un seul appel, depuis votre ERP, votre CRM ou un script.</p></div></div>
+<main><div class="wrap"><div class="api"><nav class="toc" aria-label="Sommaire"><a href="#demarrer">Démarrer en 3 étapes</a><a href="#schema">Lire le schéma</a><a href="#references">Alimenter un référentiel</a><a href="#documents">Importer un document</a><a href="#lire">Rechercher et lire</a><a href="#webhooks">Être prévenu (webhooks)</a><a href="#erreurs">Erreurs et limites</a></nav><div><section id="demarrer" aria-labelledby="h-demarrer"><h2 id="h-demarrer">Démarrer en 3 étapes</h2>
+<ol class="steps">
+<li><strong>Créez une clé API</strong> — dans l'application : <em>Configuration → Intégrations → Clés API</em> (administrateur). Choisissez les droits de la clé,
+par exemple <code>document:create</code>, <code>document:read</code>, <code>business_object:create</code>. La clé (<code>dmk_…</code>) n'est affichée qu'une fois.</li>
+<li><strong>Appelez l'API</strong> avec l'en-tête <code>Authorization: Bearer dmk_…</code>. La clé agit avec les droits de la personne qui l'a créée, limités aux droits choisis.</li>
+<li><strong>Lisez le schéma</strong> de votre organisation (<code>GET /ingest/schema</code>) pour connaître les codes des types de documents, des référentiels et de leurs champs.</li>
+</ol>
+<p>Adresse de base : <code>https://api.doctasensai.zirconai.fr/api/v1</code>. Utilisez cette adresse directe pour l'envoi de fichiers : elle accepte des fichiers jusqu'à 100 Mo.
+La documentation technique complète (OpenAPI, tous les points d'accès) est disponible sur <code>https://api.doctasensai.zirconai.fr/api/v1/docs</code>.</p>
+<div class="code"><div class="code-bar"><span>curl</span><button type="button" class="copy">Copier</button></div><pre><code>curl -H &quot;Authorization: Bearer $DOCTASENS_KEY&quot; https://api.doctasensai.zirconai.fr/api/v1/ingest/schema</code></pre></div>
+</section><section id="schema" aria-labelledby="h-schema"><h2 id="h-schema">Lire le schéma</h2><p class="ep"><span class="m m-get">GET</span><code>/ingest/schema</code><span class="perm">droit : document:read</span></p><p>Les types de documents et les référentiels actifs, avec leurs champs : nom technique, libellé, type, obligatoire, valeurs possibles, référentiel visé.</p><div class="code"><div class="code-bar"><span>Réponse (extrait)</span><button type="button" class="copy">Copier</button></div><pre><code>{
+  &quot;document_types&quot;: [
+    {&quot;code&quot;: &quot;facture_fournisseur&quot;, &quot;name&quot;: &quot;Facture fournisseur&quot;,
+     &quot;fields&quot;: [{&quot;name&quot;: &quot;numero&quot;, &quot;label&quot;: &quot;Numéro&quot;, &quot;type&quot;: &quot;text&quot;, &quot;required&quot;: true, &quot;values&quot;: null},
+                {&quot;name&quot;: &quot;montant_ttc&quot;, &quot;label&quot;: &quot;Montant TTC&quot;, &quot;type&quot;: &quot;currency&quot;, &quot;required&quot;: false, &quot;values&quot;: null}]}
+  ],
+  &quot;reference_types&quot;: [
+    {&quot;code&quot;: &quot;fournisseur&quot;, &quot;name&quot;: &quot;Fournisseur&quot;, &quot;fields&quot;: [{&quot;name&quot;: &quot;ville&quot;, &quot;label&quot;: &quot;Ville&quot;, &quot;type&quot;: &quot;text&quot;}]}
+  ]
+}</code></pre></div></section><section id="references" aria-labelledby="h-references"><h2 id="h-references">Alimenter un référentiel</h2><p class="ep"><span class="m m-post">POST</span><code>/ingest/references</code><span class="perm">droit : business_object:create + business_object:update</span></p><p>Crée ou met à jour jusqu'à 500 fiches (fournisseurs, clients, salariés, projets…) en une fois, rapprochées par leur <em>référence</em>. Une fiche en erreur est signalée sans bloquer les autres.</p><div class="tbl"><table><thead><tr><th>Champ</th><th>Type</th><th>Description</th></tr></thead><tbody><tr><td><code>type</code></td><td>texte</td><td>Code du référentiel, ex. <code>fournisseur</code></td></tr><tr><td><code>items[].reference</code></td><td>texte</td><td>Clé métier unique dans le référentiel (code fournisseur, matricule…)</td></tr><tr><td><code>items[].name</code></td><td>texte</td><td>Libellé affiché</td></tr><tr><td><code>items[].attributes</code></td><td>objet</td><td>Valeurs des champs du référentiel, par nom technique</td></tr><tr><td><code>items[].archived</code></td><td>booléen</td><td>Archiver la fiche (elle reste liée à ses documents)</td></tr></tbody></table></div><div class="code"><div class="code-bar"><span>curl</span><button type="button" class="copy">Copier</button></div><pre><code>curl -X POST https://api.doctasensai.zirconai.fr/api/v1/ingest/references \
+  -H &quot;Authorization: Bearer $DOCTASENS_KEY&quot; -H &quot;Content-Type: application/json&quot; \
+  -d &#x27;{&quot;type&quot;: &quot;fournisseur&quot;, &quot;items&quot;: [
+        {&quot;reference&quot;: &quot;F001&quot;, &quot;name&quot;: &quot;Atlas SA&quot;, &quot;attributes&quot;: {&quot;ville&quot;: &quot;Lyon&quot;}},
+        {&quot;reference&quot;: &quot;F002&quot;, &quot;name&quot;: &quot;Beta Services&quot;}]}&#x27;</code></pre></div><div class="code"><div class="code-bar"><span>Réponse</span><button type="button" class="copy">Copier</button></div><pre><code>{&quot;type&quot;: &quot;fournisseur&quot;,
+ &quot;results&quot;: [{&quot;reference&quot;: &quot;F001&quot;, &quot;id&quot;: &quot;6f1c…&quot;, &quot;action&quot;: &quot;created&quot;},
+             {&quot;reference&quot;: &quot;F002&quot;, &quot;id&quot;: &quot;a93e…&quot;, &quot;action&quot;: &quot;updated&quot;}],
+ &quot;errors&quot;: []}</code></pre></div></section><section id="documents" aria-labelledby="h-documents"><h2 id="h-documents">Importer un document</h2><p class="ep"><span class="m m-post">POST</span><code>/ingest/documents</code><span class="perm">droit : document:create</span></p><p>Envoie un fichier avec, au choix, son type, ses métadonnées, son dossier, ses étiquettes et les fiches de référentiel auxquelles il se rapporte — en un seul appel. Le document est ensuite océrisé, indexé et, sans type indiqué, classé par l'IA. Format : <code>multipart/form-data</code>.</p><div class="tbl"><table><thead><tr><th>Champ</th><th>Type</th><th>Description</th></tr></thead><tbody><tr><td><code>file</code></td><td>fichier</td><td>PDF, image, Word, Excel, texte… (100 Mo au plus)</td></tr><tr><td><code>type</code></td><td>texte</td><td>Code du type de document. Absent : l'IA classe le document</td></tr><tr><td><code>metadata</code></td><td>JSON</td><td>Objet <code>{nom_technique: valeur}</code> ; un champ inconnu est refusé</td></tr><tr><td><code>references</code></td><td>JSON</td><td>Liste <code>[{type, reference, name?, role?}]</code> ; une fiche absente est créée si <code>name</code> est donné</td></tr><tr><td><code>folder</code></td><td>texte</td><td>Chemin du dossier, créé s'il n'existe pas : <code>Comptabilité/Factures</code></td></tr><tr><td><code>title</code></td><td>texte</td><td>Titre (sinon le nom du fichier)</td></tr><tr><td><code>tags</code></td><td>texte</td><td>Étiquettes séparées par des virgules</td></tr><tr><td><code>external_id</code></td><td>texte</td><td>Votre identifiant, enregistré comme étiquette <code>ext:&lt;id&gt;</code> pour retrouver le document</td></tr></tbody></table></div><div class="code"><div class="code-bar"><span>curl</span><button type="button" class="copy">Copier</button></div><pre><code>curl -X POST https://api.doctasensai.zirconai.fr/api/v1/ingest/documents \
+  -H &quot;Authorization: Bearer $DOCTASENS_KEY&quot; \
+  -F file=@facture-F2026-77.pdf \
+  -F type=facture_fournisseur \
+  -F folder=&quot;Comptabilité/Factures fournisseurs&quot; \
+  -F external_id=ERP-77 \
+  -F &#x27;metadata={&quot;numero&quot;: &quot;F-2026-77&quot;, &quot;montant_ttc&quot;: &quot;1200.00&quot;}&#x27; \
+  -F &#x27;references=[{&quot;type&quot;: &quot;fournisseur&quot;, &quot;reference&quot;: &quot;F001&quot;}]&#x27;</code></pre></div><div class="code"><div class="code-bar"><span>Python (requests)</span><button type="button" class="copy">Copier</button></div><pre><code>import json, os, requests
+
+API = &quot;https://api.doctasensai.zirconai.fr/api/v1&quot;
+headers = {&quot;Authorization&quot;: f&quot;Bearer {os.environ[&#x27;DOCTASENS_KEY&#x27;]}&quot;}
+
+with open(&quot;facture-F2026-77.pdf&quot;, &quot;rb&quot;) as f:
+    r = requests.post(f&quot;{API}/ingest/documents&quot;, headers=headers, files={&quot;file&quot;: f}, data={
+        &quot;type&quot;: &quot;facture_fournisseur&quot;,
+        &quot;folder&quot;: &quot;Comptabilité/Factures fournisseurs&quot;,
+        &quot;metadata&quot;: json.dumps({&quot;numero&quot;: &quot;F-2026-77&quot;, &quot;montant_ttc&quot;: &quot;1200.00&quot;}),
+        &quot;references&quot;: json.dumps([{&quot;type&quot;: &quot;fournisseur&quot;, &quot;reference&quot;: &quot;F001&quot;}]),
+        &quot;external_id&quot;: &quot;ERP-77&quot;,
+    })
+r.raise_for_status()
+print(r.json()[&quot;id&quot;], r.json()[&quot;link&quot;])</code></pre></div><div class="code"><div class="code-bar"><span>JavaScript (Node 18+)</span><button type="button" class="copy">Copier</button></div><pre><code>import { readFile } from &quot;node:fs/promises&quot;;
+
+const form = new FormData();
+form.append(&quot;file&quot;, new Blob([await readFile(&quot;facture.pdf&quot;)]), &quot;facture.pdf&quot;);
+form.append(&quot;type&quot;, &quot;facture_fournisseur&quot;);
+form.append(&quot;metadata&quot;, JSON.stringify({ numero: &quot;F-2026-77&quot;, montant_ttc: &quot;1200.00&quot; }));
+form.append(&quot;references&quot;, JSON.stringify([{ type: &quot;fournisseur&quot;, reference: &quot;F001&quot; }]));
+
+const res = await fetch(&quot;https://api.doctasensai.zirconai.fr/api/v1/ingest/documents&quot;, {
+  method: &quot;POST&quot;, headers: { Authorization: `Bearer ${process.env.DOCTASENS_KEY}` }, body: form,
+});
+console.log(await res.json());</code></pre></div><div class="code"><div class="code-bar"><span>Réponse</span><button type="button" class="copy">Copier</button></div><pre><code>{&quot;id&quot;: &quot;0b7d…&quot;, &quot;title&quot;: &quot;facture-F2026-77&quot;, &quot;type&quot;: &quot;facture_fournisseur&quot;, &quot;status&quot;: &quot;uploaded&quot;,
+ &quot;sha256&quot;: &quot;9f2c…&quot;, &quot;folder_id&quot;: &quot;41aa…&quot;, &quot;duplicate_of&quot;: null,
+ &quot;references&quot;: [{&quot;id&quot;: &quot;6f1c…&quot;, &quot;role&quot;: &quot;related&quot;}],
+ &quot;metadata&quot;: {&quot;numero&quot;: &quot;F-2026-77&quot;, &quot;montant_ttc&quot;: &quot;1200.00&quot;}, &quot;link&quot;: &quot;/documents/0b7d…&quot;}</code></pre></div><p><code>duplicate_of</code> indique un document identique déjà présent (même empreinte SHA-256) : le fichier est tout de même enregistré.</p></section><section id="lire" aria-labelledby="h-lire"><h2 id="h-lire">Rechercher et lire</h2><p class="ep"><span class="m m-get">GET</span><code>/documents?q=…&amp;document_type_id=…&amp;status=…&amp;tag=…&amp;page=1&amp;page_size=50</code><span class="perm">droit : document:read</span></p><p>Recherche plein texte (y compris dans le texte océrisé) avec filtres. <code>tag=ext:ERP-77</code> retrouve un document par votre identifiant.</p><p class="ep"><span class="m m-get">GET</span><code>/documents/{id}</code><span class="perm">droit : document:read</span></p><p>La fiche complète : type, statut, métadonnées et leur état de validation, étiquettes, versions.</p><p class="ep"><span class="m m-get">GET</span><code>/documents/{id}/download</code><span class="perm">droit : document:download</span></p><p>Le fichier (la copie protégée pour un type protégé).</p><p class="ep"><span class="m m-put">PUT</span><code>/documents/{id}/metadata</code><span class="perm">droit : document:update</span></p><p>Modifier des métadonnées : <code>{"values": {...}, "validate_fields": []}</code>.</p><p class="ep"><span class="m m-get">GET</span><code>/objects?object_type_id=…&amp;q=…</code><span class="perm">droit : business_object:read</span></p><p>Les fiches d'un référentiel.</p><div class="code"><div class="code-bar"><span>curl</span><button type="button" class="copy">Copier</button></div><pre><code>curl -H &quot;Authorization: Bearer $DOCTASENS_KEY&quot; &quot;https://api.doctasensai.zirconai.fr/api/v1/documents?tag=ext:ERP-77&quot;</code></pre></div></section><section id="webhooks" aria-labelledby="h-webhooks"><h2 id="h-webhooks">Être prévenu (webhooks)</h2>
+<p>Dans <em>Intégrations → Webhooks</em>, déclarez une adresse HTTPS et les événements voulus :
+<code>document.uploaded</code>, <code>document.published</code>, <code>document.rejected</code>, <code>document.split</code>,
+<code>workflow.approved</code>, <code>workflow.rejected</code>, <code>share.created</code>. Chaque envoi est un POST JSON avec les en-têtes
+<code>x-documind-event</code>, <code>x-documind-delivery</code> et <code>x-documind-signature</code> (<code>t=&lt;horodatage&gt;,v1=&lt;HMAC-SHA256&gt;</code>).
+Les échecs sont relancés 5 fois (30 s, 2 min, 10 min, 1 h, 6 h).</p>
+<div class="code"><div class="code-bar"><span>Python — vérifier la signature</span><button type="button" class="copy">Copier</button></div><pre><code>import hashlib, hmac, time
+
+def verify(secret: str, body: bytes, header: str, tolerance: int = 300) -&gt; bool:
+    parts = dict(p.split(&quot;=&quot;, 1) for p in header.split(&quot;,&quot;))
+    ts, sig = int(parts[&quot;t&quot;]), parts[&quot;v1&quot;]
+    if abs(time.time() - ts) &gt; tolerance:
+        return False
+    expected = hmac.new(secret.encode(), f&quot;{ts}.&quot;.encode() + body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, sig)</code></pre></div></section><section id="erreurs" aria-labelledby="h-erreurs"><h2 id="h-erreurs">Erreurs et limites</h2>
+<p>Toute erreur renvoie un JSON au même format, avec un code stable à tester dans votre programme :</p>
+<div class="code"><div class="code-bar"><span>Erreur</span><button type="button" class="copy">Copier</button></div><pre><code>{&quot;error&quot;: {&quot;code&quot;: &quot;unknown_fields&quot;, &quot;message&quot;: &quot;Champs inconnus pour « facture_fournisseur » : inconnu&quot;,
+           &quot;details&quot;: {&quot;fields&quot;: [&quot;inconnu&quot;]}, &quot;request_id&quot;: &quot;5c0e…&quot;}}</code></pre></div><div class="tbl"><table><thead><tr><th>Champ</th><th>Type</th><th>Description</th></tr></thead><tbody><tr><td><code>401</code></td><td>non authentifié</td><td>Clé absente, expirée ou révoquée</td></tr><tr><td><code>403</code></td><td>interdit</td><td>La clé n'a pas le droit demandé, ou le module n'est pas activé pour l'organisation</td></tr><tr><td><code>404</code></td><td>introuvable</td><td><code>unknown_document_type</code>, <code>unknown_object_type</code>, <code>unknown_reference</code></td></tr><tr><td><code>409</code></td><td>conflit</td><td>Référence déjà utilisée, quota de stockage atteint</td></tr><tr><td><code>422</code></td><td>invalide</td><td><code>unknown_fields</code>, <code>invalid_json</code>, <code>type_required</code>, valeur hors liste</td></tr><tr><td><code>429</code></td><td>trop de requêtes</td><td>Ralentissez : réessayez après le délai indiqué</td></tr></tbody></table></div><p>Chaque organisation est isolée : une clé ne voit jamais les codes, documents ou fiches d'une autre organisation. Chaque appel est tracé dans le journal d'audit.</p></section></div></div>
+<script>
+document.querySelectorAll('.code .copy').forEach(function(b){b.addEventListener('click',function(){
+  var t=b.closest('.code').querySelector('code').innerText;navigator.clipboard&&navigator.clipboard.writeText(t);b.textContent='Copié';
+  setTimeout(function(){b.textContent='Copier'},1500);})});
+</script><section class="faq"><h2>Questions fréquentes</h2><details open><summary>Faut-il un compte développeur ?</summary><p>Non : un administrateur de l&#x27;organisation crée une clé API dans Intégrations ; la clé agit avec ses droits, limités à ceux choisis.</p></details><details open><summary>Les documents envoyés par l&#x27;API sont-ils océrisés et classés ?</summary><p>Oui, comme ceux déposés à la main : OCR, extraction, classement par l&#x27;IA si aucun type n&#x27;est indiqué, indexation pour la recherche et Lina.</p></details><details open><summary>Comment éviter les doublons ?</summary><p>Passez votre identifiant dans external_id puis recherchez tag=ext:&lt;id&gt; avant l&#x27;envoi ; le champ duplicate_of signale aussi un fichier identique déjà présent.</p></details></section></div></main>
+<div class="band"><div class="wrap"><p><strong>Doctasens AI</strong> est une GED intelligente française : OCR automatique, classement et extraction par IA, recherche en langage naturel, workflows, signature électronique et sécurité multi-organisation.</p>
+<a class="cta" href="/login">Créer une démo gratuite</a></div></div>
+<footer><div class="wrap">© 2026 ZirconAI — Doctasens AI. <a href="/a-propos">À propos</a> · <a href="/faq">FAQ</a> · <a href="/securite-rgpd">Sécurité et RGPD</a> · <a href="/api-rest">API REST</a> · <a href="/llms.txt">llms.txt</a></div></footer>
+</body>
+</html>

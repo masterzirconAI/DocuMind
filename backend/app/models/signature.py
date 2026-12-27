@@ -44,6 +44,10 @@ class SignatureRequest(UUIDPk, Timestamps, TenantScoped, Base):
     signed_version_number: Mapped[int | None] = mapped_column(Integer)
     signed_sha256: Mapped[str | None] = mapped_column(String(64))
     cancelled_reason: Mapped[str | None] = mapped_column(Text)
+    # native (Doctasens signature pages) | docusign (envelope in the organisation's DocuSign account)
+    provider: Mapped[str] = mapped_column(String(20), nullable=False, default="native", server_default="native")
+    provider_ref: Mapped[str | None] = mapped_column(String(120))  # DocuSign envelope id
+    provider_status: Mapped[str | None] = mapped_column(String(40))
 
 
 class SignatureSigner(UUIDPk, TenantScoped, Base):

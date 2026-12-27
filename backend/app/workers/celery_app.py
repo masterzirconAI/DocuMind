@@ -217,10 +217,13 @@ def follow_up_sweep_task() -> dict:
 
 @celery_app.task(name="documind.workflow_sweep")
 def workflow_sweep_task() -> dict:
-    """Reminders and escalations of workflow tasks (runs every 10 minutes with celery beat)."""
-    from app.services.workflow_service import sweep
+    """Reminders and escalations of workflow tasks, and automatic assignment of the documents waiting for a person
+    (runs every 10 minutes with celery beat)."""
+    from app.services.workflow_service import assign_waiting, sweep
 
-    return sweep()
+    out = sweep()
+    out["assigned"] = assign_waiting()
+    return out
 
 
 @celery_app.task(name="documind.deliver_webhook", bind=True, max_retries=5)

@@ -45,6 +45,8 @@ export function SignatureRequestDialog({ docId, docTitle, onClose, onDone }: { d
   const [sequential, setSequential] = useState(false);
   const [days, setDays] = useState(14);
   const [reminder, setReminder] = useState(3);
+  const { data: providers } = useQuery({ queryKey: ["esign-providers"], queryFn: () => api<{ docusign: boolean }>("/esign/providers") });
+  const [provider, setProvider] = useState<"native" | "docusign">("native");
   const [busy, setBusy] = useState(false);
   const [links, setLinks] = useState<{ email: string; link: string }[] | null>(null);
 
@@ -56,12 +58,12 @@ export function SignatureRequestDialog({ docId, docTitle, onClose, onDone }: { d
     setBusy(true);
     try {
       const out = await api<SignatureRequestOut>(`/documents/${docId}/signatures`, { method: "POST", body: {
-        title, message: message || null, sequential, expires_in_days: days, reminder_days: reminder,
+        title, message: message || null, sequential, expires_in_days: days, reminder_days: reminder, provider,
         signers: rows.map((r) => (r.kind === "member" ? { user_id: r.user_id } : { email: r.email, full_name: r.full_name })),
       } });
       onDone();
       if (out.links?.length) setLinks(out.links);
-      else { toast.success("Demande de signature envoyée"); onClose(); }
+      else { toast.success(provider === "docusign" ? "Enveloppe DocuSign envoyée : DocuSign prévient les signataires" : "Demande de signature envoyée"); onClose(); }
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
   };
 
@@ -106,6 +108,14 @@ export function SignatureRequestDialog({ docId, docTitle, onClose, onDone }: { d
           </div>
         </div>
 
+        {providers?.docusign && (
+          <Field label="Signer avec">
+            <Select value={provider} onChange={(e) => setProvider(e.target.value as "native" | "docusign")}>
+              <option value="native">Doctasens AI (signature électronique simple)</option>
+              <option value="docusign">DocuSign (compte de l'organisation)</option>
+            </Select>
+          </Field>
+        )}
         <SwitchField checked={sequential} onChange={setSequential} label="Signature dans l'ordre (chaque signataire est invité après le précédent)" />
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Délai pour signer (jours)"><Input type="number" min={1} max={90} value={days} onChange={(e) => setDays(Number(e.target.value) || 14)} /></Field>

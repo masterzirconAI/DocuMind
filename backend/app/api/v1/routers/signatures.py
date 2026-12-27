@@ -48,6 +48,7 @@ class SignatureIn(BaseModel):
     sequential: bool = False
     expires_in_days: int = Field(default=14, ge=1, le=90)
     reminder_days: int = Field(default=3, ge=0, le=30)
+    provider: Literal["native", "docusign"] = "native"
 
 
 class ReasonIn(BaseModel):
@@ -79,15 +80,58 @@ def create(document_id: uuid.UUID, body: SignatureIn, p: Principal = Depends(req
     req, links = signature_service.create_request(
         db, tenant_id=p.tenant_id, user=p.user, document_id=document_id, title=body.title, message=body.message,
         signers=[s.model_dump() for s in body.signers], sequential=body.sequential,
-        expires_in_days=body.expires_in_days, reminder_days=body.reminder_days)
+        expires_in_days=body.expires_in_days, reminder_days=body.reminder_days, provider=body.provider)
     p.audit(db, "signature.requested", resource_type="document", resource_id=document_id,
-            details={"request_id": str(req.id), "signers": len(body.signers), "sequential": body.sequential})
+            details={"request_id": str(req.id), "signers": len(body.signers), "sequential": body.sequential, "provider": body.provider})
     db.commit()
     from app.services.notification_service import email_configured
 
     out = signature_service.request_out(db, req, viewer_id=p.user.id)
-    out["email_status"] = "sent" if email_configured() else "not_configured"
+    out["email_status"] = "sent" if email_configured() or req.provider != "native" else "not_configured"
     out["links"] = [] if email_configured() else [{"email": e, "link": u} for e, u in links.items()]
+    return out
+
+
+class DocuSignIn(BaseModel):
+    enabled: bool = False
+    environment: Literal["demo", "production"] = "demo"
+    integration_key: str | None = Field(default=None, max_length=100)
+    user_id: str | None = Field(default=None, max_length=100)
+    account_id: str | None = Field(default=None, max_length=100)
+    private_key: str | None = Field(default=None, max_length=8000, description="Write-only RSA private key (PEM)")
+
+
+@router.get("/esign/providers")
+def esign_providers(p: Principal = Depends(require("document:read")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    from app.services import esign_docusign
+
+    return {"docusign": esign_docusign.enabled(db, p.tenant_id)}
+
+
+@router.get("/esign/docusign")
+def docusign_config(p: Principal = Depends(require("tenant_settings:administer")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    from app.services import esign_docusign
+
+    return esign_docusign.public_config(db, p.tenant_id)
+
+
+@router.put("/esign/docusign", dependencies=[Depends(require_module("signature"))])
+def docusign_save(body: DocuSignIn, p: Principal = Depends(require("tenant_settings:administer")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    from app.services import esign_docusign
+
+    out = esign_docusign.save(db, p.tenant_id, body.model_dump())
+    p.audit(db, "esign.docusign_saved", resource_type="tenant_settings", details={"enabled": out["enabled"], "environment": out["environment"],
+                                                                                  "key_changed": bool(body.private_key)})
+    return out
+
+
+@router.post("/esign/docusign/test", dependencies=[Depends(require_module("signature"))])
+def docusign_test(p: Principal = Depends(require("tenant_settings:administer")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    from app.services import esign_docusign
+
+    out = esign_docusign.test(db, p.tenant_id)
+    p.audit(db, "esign.docusign_tested", resource_type="tenant_settings", details={"account": out.get("account_name")})
+    db.commit()
     return out
 
 

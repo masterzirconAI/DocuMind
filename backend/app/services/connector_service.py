@@ -18,6 +18,7 @@ import email
 import imaplib
 import io
 import json
+import re
 import shutil
 import uuid
 from collections.abc import Callable, Iterator
@@ -43,7 +44,7 @@ log = get_logger(__name__)
 
 KINDS: dict[str, dict[str, Any]] = {
     "imap": {"label": "Boîte e-mail (IMAP)", "config": ["host", "port", "username", "mailbox", "use_ssl",
-                                                       "allowed_senders", "mark_seen", "require_review"],
+                                                       "allowed_senders", "mark_seen", "require_review", "keep_email", "folder_by"],
              "secrets": ["password"]},
     "sharepoint": {"label": "SharePoint / OneDrive (Microsoft Graph)",
                    "config": ["azure_tenant_id", "client_id", "drive_id", "folder_path"], "secrets": ["client_secret"]},
@@ -87,6 +88,41 @@ class IncomingFile:
     name: str
     data: bytes
     finalize: Callable[[], None] | None = None  # e.g. move the local file once imported
+    parent: str | None = None  # external id of the e-mail an attachment came with
+    title: str | None = None
+    folder: list[str] | None = None  # sub-folders under the connector's target folder
+    tags: list[str] | None = None
+    note: str | None = None  # shared note added to the imported document (e.g. video links found in an e-mail)
+
+
+VIDEO_LINK = re.compile(r"https?://(?:www\.)?(?:youtube\.com/watch\?[^\s\"'<>]+|youtu\.be/[^\s\"'<>]+|vimeo\.com/[^\s\"'<>]+|"
+                        r"(?:[\w-]+\.)?loom\.com/share/[^\s\"'<>]+|dailymotion\.com/video/[^\s\"'<>]+|"
+                        r"[\w.-]+\.sharepoint\.com/[^\s\"'<>]*stream[^\s\"'<>]*|[^\s\"'<>]+\.(?:mp4|mov|webm|mkv)(?:\?[^\s\"'<>]*)?)", re.I)
+
+
+def _body_text(msg: Any) -> str:
+    plain, html = [], []
+    for part in msg.walk():
+        if part.get_content_disposition() == "attachment":
+            continue
+        ctype = part.get_content_type()
+        if ctype in ("text/plain", "text/html"):
+            try:
+                txt = part.get_payload(decode=True).decode(part.get_content_charset() or "utf-8", errors="replace")
+            except Exception:  # noqa: BLE001, S112 — an undecodable part is ignored
+                continue
+            (plain if ctype == "text/plain" else html).append(txt)
+    if plain:
+        return "\n".join(plain)
+    return re.sub(r"<[^>]+>", " ", "\n".join(html))
+
+
+def mail_folder(rule: str | None, sender_name: str, sender: str, date: datetime | None) -> list[str] | None:
+    if rule not in ("sender", "sender_month", "month"):
+        return None
+    who = (sender_name or sender.split("@")[-1] or "Expéditeur inconnu").strip()[:80].replace("/", "-")
+    month = (date or datetime.now(UTC)).strftime("%Y-%m")
+    return {"sender": [who], "sender_month": [who, month], "month": [month]}[rule]
 
 
 class ConnectorError(DomainError):
@@ -124,6 +160,8 @@ def validate(db: Session, tenant_id: uuid.UUID, kind: str, config: dict[str, Any
         clean["use_ssl"] = bool(clean.get("use_ssl", True))
         clean["mark_seen"] = bool(clean.get("mark_seen", True))
         clean["mailbox"] = clean.get("mailbox") or "INBOX"
+        clean["keep_email"] = bool(clean.get("keep_email", True))
+        clean["folder_by"] = clean.get("folder_by") if clean.get("folder_by") in ("sender", "sender_month", "month") else "none"
         senders = clean.get("allowed_senders") or []
         if isinstance(senders, str):
             senders = [s.strip().lower() for s in senders.split(",") if s.strip()]
@@ -226,16 +264,12 @@ def fetch_imap(c: Connector) -> Iterator[IncomingFile]:
             if raw is None:
                 continue
             msg = email.message_from_bytes(raw)
-            sender = email.utils.parseaddr(msg.get("From", ""))[1].lower()
+            sender_name, sender = email.utils.parseaddr(msg.get("From", ""))
+            sender = sender.lower()
             msg_id = (msg.get("Message-ID") or f"uid-{num.decode()}").strip()
             if allowed and not any(sender == a or sender.endswith("@" + a.lstrip("@")) for a in allowed):
                 continue
-            for i, part in enumerate(msg.walk()):
-                if part.get_content_disposition() not in ("attachment", "inline") or not part.get_filename():
-                    continue
-                payload = part.get_payload(decode=True)
-                if payload:
-                    yield IncomingFile(external_id=f"{msg_id}#{i}", name=_decode(part.get_filename()), data=payload)
+            yield from mail_files(msg, raw, msg_id, cfg, _decode(sender_name), sender)
             if cfg.get("mark_seen", True):
                 box.store(num, "+FLAGS", "\\Seen")
     finally:
@@ -243,6 +277,53 @@ def fetch_imap(c: Connector) -> Iterator[IncomingFile]:
             box.logout()
         except Exception as exc:  # noqa: BLE001
             log.debug("imap_logout_failed", extra={"error": str(exc)})
+
+
+def mail_files(msg: Any, raw: bytes, msg_id: str, cfg: dict[str, Any], sender_name: str, sender: str) -> Iterator[IncomingFile]:
+    """The e-mail itself (kept as a .eml document when ``keep_email``), then its attachments linked to it; all filed
+    under the connector's folder, by sender and/or month when ``folder_by`` says so."""
+    subject = _decode(msg.get("Subject") or "").strip() or "E-mail sans objet"
+    try:
+        date = email.utils.parsedate_to_datetime(msg.get("Date")) if msg.get("Date") else None
+    except (TypeError, ValueError):
+        date = None
+    folder = mail_folder(cfg.get("folder_by"), sender_name, sender, date)
+    links = list(dict.fromkeys(VIDEO_LINK.findall(_body_text(msg))))[:30]
+    keep = cfg.get("keep_email", True)
+    if keep:
+        note = None
+        if links:
+            note = "Liens vidéo trouvés dans l'e-mail :\n" + "\n".join(f"• {u}" for u in links)
+        safe = re.sub(r"[^\w\- ]+", " ", subject)[:80].strip() or "e-mail"
+        yield IncomingFile(external_id=msg_id, name=f"{safe}.eml", data=raw, title=f"{subject} — {sender_name or sender}"[:300],
+                           folder=folder, tags=["email", *(["lien-video"] if links else [])], note=note)
+    for i, part in enumerate(msg.walk()):
+        if part.get_content_disposition() not in ("attachment", "inline") or not part.get_filename():
+            continue
+        payload = part.get_payload(decode=True)
+        if payload:
+            yield IncomingFile(external_id=f"{msg_id}#{i}", name=_decode(part.get_filename()), data=payload,
+                               parent=msg_id if keep else None, folder=folder,
+                               tags=None if keep or not links else ["lien-video"],
+                               note=None if keep or not links else "Liens vidéo trouvés dans l'e-mail :\n" + "\n".join(f"• {u}" for u in links))
+
+
+def _subfolder(db: Session, tenant_id: uuid.UUID, parent_id: uuid.UUID | None, names: list[str], user_id: uuid.UUID | None) -> uuid.UUID | None:
+    from sqlalchemy import func
+
+    from app.models import Folder
+
+    current = parent_id
+    for name in names:
+        row = db.scalar(select(Folder).where(Folder.tenant_id == tenant_id, Folder.deleted_at.is_(None),
+                                             (Folder.parent_id == current) if current else Folder.parent_id.is_(None),
+                                             func.lower(Folder.name) == name.lower()))
+        if row is None:
+            row = Folder(tenant_id=tenant_id, service_id=db.info.get("service_id"), parent_id=current, name=name, created_by=user_id)
+            db.add(row)
+            db.flush()
+        current = row.id
+    return current
 
 
 def _graph_token(cfg: dict[str, Any], sec: dict[str, Any]) -> str:
@@ -316,6 +397,7 @@ def run(tenant_id: uuid.UUID, connector_id: uuid.UUID) -> dict[str, Any]:
     from app.workers.celery_app import enqueue_processing
 
     imported, skipped, errors, queued = 0, 0, [], []
+    imported_ids: dict[str, uuid.UUID] = {}
     with session_scope(tenant_id=tenant_id) as db:
         c = db.get(Connector, connector_id)
         if c is None:
@@ -332,11 +414,23 @@ def run(tenant_id: uuid.UUID, connector_id: uuid.UUID) -> dict[str, Any]:
                                      name=f.name[:500], status="imported")
                 try:
                     with db.begin_nested():
+                        folder_id = _subfolder(db, tenant_id, c.target_folder_id, f.folder, c.created_by) if f.folder else c.target_folder_id
                         outcome = upload_document(
                             db, tenant_id=tenant_id, user_id=c.created_by, stream=io.BytesIO(f.data), filename=f.name,
-                            folder_id=c.target_folder_id, document_type_id=c.document_type_id, title=None,
-                            tags=[*c.tags, f"source:{c.kind}",
-                                  *(["review:inbox"] if c.config.get("require_review", c.kind == "imap") else [])])
+                            folder_id=folder_id, document_type_id=None if f.name.lower().endswith(".eml") else c.document_type_id,
+                            title=f.title, tags=[*c.tags, f"source:{c.kind}", *(f.tags or []),
+                                                 *(["review:inbox"] if c.config.get("require_review", c.kind == "imap") else [])])
+                        if f.parent and f.parent in imported_ids:  # attachment ↔ the e-mail it came with
+                            from app.models import DocumentRelation
+
+                            db.add(DocumentRelation(tenant_id=tenant_id, source_document_id=imported_ids[f.parent],
+                                                    target_document_id=outcome.document.id, relation_type="attachment", created_by=c.created_by))
+                        if f.note and c.created_by:
+                            from app.models import DocumentComment
+
+                            db.add(DocumentComment(tenant_id=tenant_id, document_id=outcome.document.id, author_id=c.created_by,
+                                                   kind="note", private=False, body=f.note, mentions=[]))
+                    imported_ids[f.external_id] = outcome.document.id
                     item.document_id = outcome.document.id
                     queued.append(outcome.document.id)
                     emit(db, tenant_id, "document.uploaded", document_payload(outcome.document))

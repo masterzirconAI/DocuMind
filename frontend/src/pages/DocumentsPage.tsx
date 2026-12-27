@@ -266,6 +266,12 @@ export default function DocumentsPage() {
                   }}><Languages /> {t("Traduire")}</Button>
                   <Button size="sm" variant="outline" onClick={() => setAssignTarget({ type: "document", ref: [...selected].join(","), label: `${selected.size} ${t("document(s) sélectionné(s)")}` })}><Send /> {t("Assigner")}</Button>
                   <Button size="sm" variant="outline" onClick={() => setDiscussTarget({ type: "document", ref: [...selected].join(","), label: `${selected.size} ${t("document(s) sélectionné(s)")}` })}><MessagesSquare /> {t("Discuter")}</Button>
+                  {can("metadata:update") && canVictor && (
+                    <Button size="sm" variant="outline" onClick={async () => {
+                      try { const r = await api<{ queued: number }>("/documents/ai/classify", { method: "POST", body: { document_ids: [...selected] } });
+                            toast.success(t("{n} document(s) envoyés à l'auto-classification IA", { n: r.queued })); setSelected(new Set()); }
+                      catch (e) { toast.error((e as Error).message); } }}><Wand2 /> {t("Classer par l'IA")}</Button>
+                  )}
                   <LaunchVictor compact context={{ module: t("Documents"), label: `${selected.size} ${t("document(s) sélectionné(s)")}`, entity_type: "document", entity_ids: [...selected] }} />
                   <button className="text-xs text-primary hover:underline" onClick={() => setSelected(new Set())}>{t("Désélectionner")}</button>
                 </div>

@@ -12,6 +12,7 @@ import { AudiencePicker, type Audience } from "@/features/AudiencePicker";
 export interface SMState {
   key: string; name: string; color: string; initial: boolean; final: boolean; outcome: "approved" | "rejected" | null;
   document_status: string | null; on_hold: boolean; x: number; y: number; mail_template: { subject: string; body: string } | null; translate_to?: string[];
+  auto_assign?: { pool: Audience[]; strategy: "least_loaded" | "round_robin"; exclusive: boolean; max_open: number | null } | null;
 }
 export interface SMTransition {
   key: string; name: string; from: string; to: string; allowed: Audience[]; notify: Audience[];
@@ -218,6 +219,22 @@ export function StateMachineDesigner({ initial, onClose, onSaved, onApply, apply
             {selState.final && <Field label="Issue"><Select value={selState.outcome ?? ""} onChange={(e) => patchState(selState.key, { outcome: (e.target.value || null) as SMState["outcome"] })}>
               <option value="">Neutre</option><option value="approved">Approuvé</option><option value="rejected">Refusé (motif obligatoire)</option></Select></Field>}
             {!selState.final && <SwitchField checked={selState.on_hold} onChange={(v) => patchState(selState.key, { on_hold: v })} label="Mise en attente (motif obligatoire, relances)" />}
+            {!selState.final && (
+              <div className="space-y-2 rounded-lg border p-3">
+                <SwitchField checked={!!selState.auto_assign} label="Affectation automatique (équilibrage de charge)"
+                             onChange={(v) => patchState(selState.key, { auto_assign: v ? { pool: [], strategy: "least_loaded", exclusive: true, max_open: null } : null })} />
+                {selState.auto_assign && <>
+                  <Field label="Parmi" hint="Chaque document est affecté à une personne de ce groupe qui peut l'ouvrir."><AudiencePicker value={selState.auto_assign.pool}
+                         onChange={(pool) => patchState(selState.key, { auto_assign: { ...selState.auto_assign!, pool } })} /></Field>
+                  <Field label="Règle"><Select value={selState.auto_assign.strategy} onChange={(e) => patchState(selState.key, { auto_assign: { ...selState.auto_assign!, strategy: e.target.value as "least_loaded" } })}>
+                    <option value="least_loaded">La personne la moins chargée</option><option value="round_robin">À tour de rôle</option></Select></Field>
+                  <Field label="Documents en cours au plus par personne" hint="Au-delà, le document attend une personne disponible."><Input type="number" min={1} value={selState.auto_assign.max_open ?? ""}
+                         onChange={(e) => patchState(selState.key, { auto_assign: { ...selState.auto_assign!, max_open: e.target.value ? Number(e.target.value) : null } })} placeholder="Sans limite" /></Field>
+                  <SwitchField checked={selState.auto_assign.exclusive} onChange={(v) => patchState(selState.key, { auto_assign: { ...selState.auto_assign!, exclusive: v } })}
+                               label="Réserver le traitement à la personne affectée" />
+                </>}
+              </div>
+            )}
             <div className="text-xs">
               <div className="mb-1 font-medium">Étape de traduction (à l'arrivée dans cet état)</div>
               <div className="flex flex-wrap gap-1">

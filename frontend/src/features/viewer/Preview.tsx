@@ -20,7 +20,9 @@ function NativePreview({ doc, version }: { doc: DocumentDetail; version: number 
   const isPdf = doc.mime_type === "application/pdf";
   const isImage = doc.mime_type.startsWith("image/") && doc.mime_type !== "image/tiff";
   const isText = doc.mime_type.startsWith("text/");
-  const previewable = isPdf || isImage || isText;
+  const isVideo = doc.mime_type.startsWith("video/");
+  const isAudio = doc.mime_type.startsWith("audio/");
+  const previewable = isPdf || isImage || isText || isVideo || isAudio;
 
   useEffect(() => {
     if (!previewable) return;
@@ -59,6 +61,8 @@ function NativePreview({ doc, version }: { doc: DocumentDetail; version: number 
     );
 
   if (isPdf) return <iframe title="Aperçu PDF" src={`${url}#toolbar=1&view=FitH`} className="h-full w-full border-0" />;
+  if (isVideo && url) return <div className="flex h-full items-center justify-center bg-black"><video src={url} controls className="max-h-full max-w-full" /></div>;
+  if (isAudio && url) return <div className="flex h-full items-center justify-center p-8"><audio src={url} controls className="w-full max-w-xl" /></div>;
   if (isText)
     return <pre className="h-full overflow-auto whitespace-pre-wrap p-6 font-mono text-xs leading-relaxed">{text}</pre>;
 

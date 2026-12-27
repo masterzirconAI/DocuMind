@@ -90,6 +90,7 @@ def request_out(db: Session, req: SignatureRequest, *, viewer_id: uuid.UUID | No
         "id": str(req.id), "document_id": str(req.document_id), "document_title": doc.title if doc else None,
         "version_number": req.version_number, "document_sha256": req.document_sha256,
         "title": req.title, "message": req.message, "sequential": req.sequential, "status": req.status,
+        "provider": req.provider, "provider_status": req.provider_status,
         "created_by": str(req.created_by), "created_by_name": creator.full_name if creator else None,
         "created_at": req.created_at.isoformat(), "expires_at": req.expires_at.isoformat(),
         "reminder_days": req.reminder_days,
@@ -144,7 +145,7 @@ def _invite(db: Session, req: SignatureRequest, signer: SignatureSigner, *, remi
 
 def create_request(db: Session, *, tenant_id: uuid.UUID, user: User, document_id: uuid.UUID, title: str | None,
                    message: str | None, signers: list[dict[str, Any]], sequential: bool, expires_in_days: int,
-                   reminder_days: int) -> tuple[SignatureRequest, dict[str, str]]:
+                   reminder_days: int, provider: str = "native") -> tuple[SignatureRequest, dict[str, str]]:
     from app.repositories.base import get_owned
 
     doc = get_owned(db, Document, tenant_id, document_id, label="Document")
@@ -194,6 +195,15 @@ def create_request(db: Session, *, tenant_id: uuid.UUID, user: User, document_id
         db.add(row)
         rows.append(row)
     db.flush()
+    if provider == "docusign":
+        from app.services import esign_docusign
+
+        req.provider = "docusign"
+        pdf = b"".join(get_storage(doc.storage_provider).iter_chunks(version.storage_path))
+        req.provider_ref = esign_docusign.send_envelope(db, req, rows, pdf, file_name=version.file_name, page_count=doc.page_count)
+        req.provider_status = "sent"
+        db.flush()
+        return req, {}  # DocuSign e-mails the signers itself
     links = {s.email: _invite(db, req, s) for s in _turn(rows, req)}
     return req, links
 
@@ -215,6 +225,10 @@ def cancel(db: Session, tenant_id: uuid.UUID, request_id: uuid.UUID, user_id: uu
     req = _managed(db, tenant_id, request_id, user_id, is_admin)
     if req.status != "pending":
         raise Conflict("This request is no longer in progress", code="signature_closed")
+    if req.provider == "docusign" and req.provider_ref:
+        from app.services import esign_docusign
+
+        esign_docusign.void(db, req, reason)
     req.status = "cancelled"
     req.cancelled_reason = (reason or None) and reason[:2000]
     for s in signers_of(db, req):
@@ -534,6 +548,29 @@ def finalize(db: Session, req: SignatureRequest, signers: list[SignatureSigner])
     # The caller queues text extraction / indexing of the signed version once this transaction is committed.
 
 
+def finalize_external(db: Session, req: SignatureRequest, signers: list[SignatureSigner], data: bytes, *, provider: str) -> None:
+    """The provider returned the signed PDF (with its own certificate): store it as the new version."""
+    from app.services.event_rules import dispatch
+
+    doc = db.get(Document, req.document_id)
+    version = document_service.get_version(db, req.tenant_id, doc.id, req.version_number)
+    base = re.sub(r"\.pdf$", "", version.file_name, flags=re.I)
+    req.completed_at = _now()
+    with tempfile.TemporaryDirectory(prefix="documind-sign-") as tmp:
+        path = Path(tmp) / "signed.pdf"
+        path.write_bytes(data)
+        with path.open("rb") as fh:
+            document_service.add_version(db, tenant_id=req.tenant_id, user_id=doc.checked_out_by or req.created_by, document_id=doc.id,
+                                         stream=fh, filename=f"{base} - signé.pdf", change_reason="signature",
+                                         comment=f"Version signée via {provider} ({len(signers)} signataire(s))")
+    db.refresh(doc)
+    req.status = "completed"
+    req.signed_version_number = doc.current_version
+    req.signed_sha256 = hashlib.sha256(data).hexdigest()
+    db.flush()
+    dispatch(db, req.tenant_id, "document.signed", doc)
+
+
 # ----------------------------------------------------------------------------- periodic sweep
 def sweep(db: Session) -> dict[str, int]:
     """Expire overdue requests and send automatic reminders (platform session, all tenants)."""
@@ -541,7 +578,18 @@ def sweep(db: Session) -> dict[str, int]:
 
     now = _now()
     expired = reminded = 0
+    synced = 0
     for req in db.scalars(select(SignatureRequest).where(SignatureRequest.status == "pending")):
+        if req.provider == "docusign":  # DocuSign handles reminders and expiry: read the envelope's progress
+            from app.services import esign_docusign
+
+            try:
+                with db.begin_nested():
+                    if esign_docusign.sync(db, req):
+                        synced += 1
+            except Exception as exc:  # noqa: BLE001 — one unreachable envelope must not stop the sweep
+                log.warning("docusign_sync_failed", request_id=str(req.id), error=str(exc)[:200])
+            continue
         if req.expires_at <= now:
             req.status = "expired"
             expired += 1
@@ -554,4 +602,4 @@ def sweep(db: Session) -> dict[str, int]:
                 _invite(db, req, s, reminder=True)
                 reminded += 1
     db.flush()
-    return {"expired": expired, "reminded": reminded}
+    return {"expired": expired, "reminded": reminded, "docusign_updated": synced}

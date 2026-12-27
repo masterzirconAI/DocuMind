@@ -114,10 +114,12 @@ def step_text_extraction(db: Session, doc: Document, path: Path) -> dict:
         raise PipelineHold("ocr_on_processing")
     doc.ocr_status = StepStatus.running
     db.flush()
-    from app.services import ocr_config_service
+    from app.services import media_service, ocr_config_service
     from app.services.ai_service import get_setting
     from app.services.license_service import module_enabled
 
+    if media_service.is_media(doc.mime_type):  # videos and recordings: speech-to-text instead of OCR
+        return _transcribe(db, doc, path)
     provider, ocr_cfg = ocr_config_service.provider_for(db, doc.tenant_id)
     if ocr_cfg.get("auto_all", True):
         allow_ocr = True  # Pilot setting: every incoming document is OCR'd automatically
@@ -155,6 +157,29 @@ def step_text_extraction(db: Session, doc: Document, path: Path) -> dict:
             "pages": len(extraction.pages), "ocr_used": extraction.ocr_used, "provider": extraction.provider,
             "chars": len(extraction.full_text), "avg_confidence": round(sum(confs) / len(confs), 4) if confs else None,
             "methods": sorted({p.method for p in extraction.pages})}
+
+
+def _transcribe(db: Session, doc: Document, path: Path) -> dict:
+    from app.services import media_service
+
+    try:
+        result = media_service.transcribe(db, doc, path)
+    except media_service.TranscriptionUnavailable as exc:
+        doc.ocr_status = StepStatus.not_configured
+        raise StepSkip(StepStatus.not_configured, str(exc)) from exc
+    db.execute(delete(OcrPage).where(OcrPage.document_id == doc.id, OcrPage.version_number == doc.current_version))
+    pages = media_service.transcript_pages(result)
+    for n, text in pages:
+        db.add(OcrPage(tenant_id=doc.tenant_id, document_id=doc.id, version_number=doc.current_version, page_number=n, text=text,
+                       method="transcript", confidence=None, blocks=None))
+    doc.content_text = result["text"][:2_000_000] or None
+    doc.page_count = len(pages)
+    doc.ocr_status = StepStatus.completed
+    if result["text"]:
+        db.flush()
+        media_service.write_synthesis(db, doc)
+    return {"transcribed": True, "chars": len(result["text"]), "duration": result.get("duration"), "language": result.get("language"),
+            "provider": result["provider"], "model": result["model"], "segments": len(result["segments"])}
 
 
 def content_checksum(text: str | None) -> str | None:

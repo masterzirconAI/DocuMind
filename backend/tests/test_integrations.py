@@ -177,10 +177,44 @@ def test_imap_connector_imports_allowed_attachments(client: TestClient, two_tena
         "config": {"host": "imap.example.com", "username": "factures", "allowed_senders": "atlas.example.com"}}).json()
     assert c["secrets_set"] == {"password": True} and "password" not in json.dumps(c["config"])
     run = client.post(f"/api/v1/integrations/connectors/{c['id']}/run", headers=auth(admin)).json()
-    # .pdf with a fake body: the MIME check rejects it → recorded as skipped, nothing imported silently
-    assert run["errors"] == [] and run["imported"] + run["skipped"] == 1
+    # the e-mail itself is kept; the .pdf with a fake body is rejected by the MIME check → skipped, nothing imported silently
+    assert run["errors"] == [] and run["imported"] + run["skipped"] == 2
     items = client.get(f"/api/v1/integrations/connectors/{c['id']}/items", headers=auth(admin)).json()
-    assert [i["name"] for i in items] == ["facture.pdf"]  # the stranger's mail was ignored
+    names = sorted(i["name"] for i in items)
+    assert len(names) == 2 and "facture.pdf" in names and any(n.endswith(".eml") for n in names)  # the stranger's mail was ignored
+
+
+class FakeIMAPVideo(FakeIMAP):
+    def __init__(self, host: str, port: int) -> None:
+        m = EmailMessage()
+        m["From"], m["Subject"], m["Message-ID"] = "Marie Durand <marie@client.example.com>", "Compte rendu réunion", "<cr-1@mail>"
+        m["Date"] = "Mon, 14 Dec 2026 10:00:00 +0100"
+        m.set_content("Bonjour, voici le CR et l'enregistrement : https://www.youtube.com/watch?v=abc123 et https://vimeo.com/42 .")
+        m.add_attachment(b"Compte rendu : budget valide.", maintype="text", subtype="plain", filename="cr.txt")
+        self.messages = {b"1": m.as_bytes()}
+
+
+def test_imap_keeps_email_links_attachments_and_files_them(client: TestClient, two_tenants: dict, monkeypatch) -> None:
+    admin = two_tenants["token_a"]
+    FakeIMAP.seen = set()
+    monkeypatch.setattr(connector_service, "imap_factory", FakeIMAPVideo)
+    folder = client.post("/api/v1/folders", headers=auth(admin), json={"name": "Courriers entrants"}).json()
+    c = client.post("/api/v1/integrations/connectors", headers=auth(admin), json={
+        "name": "Boîte", "kind": "imap", "secrets": {"password": "imap-secret"}, "target_folder_id": folder["id"],
+        "config": {"host": "imap.example.com", "username": "boite", "folder_by": "sender_month"}}).json()
+    run = client.post(f"/api/v1/integrations/connectors/{c['id']}/run", headers=auth(admin)).json()
+    assert run["imported"] == 2 and run["errors"] == []
+    docs = client.get("/api/v1/documents", headers=auth(admin), params={"tag": "email"}).json()["items"]
+    mail = docs[0]
+    assert mail["title"].startswith("Compte rendu réunion") and "lien-video" in mail["tags"]
+    notes = client.get(f"/api/v1/documents/{mail['id']}/comments", headers=auth(admin)).json()
+    assert "youtube.com/watch?v=abc123" in notes[0]["body"] and "vimeo.com/42" in notes[0]["body"]
+    tree = {f["name"]: f for f in client.get("/api/v1/folders", headers=auth(admin)).json()}
+    assert "Marie Durand" in tree and "2026-12" in tree and tree["Marie Durand"]["parent_id"] == folder["id"]
+    assert mail["folder_id"] == tree["2026-12"]["id"]
+    rel = client.get(f"/api/v1/documents/{mail['id']}/relations", headers=auth(admin))
+    if rel.status_code == 200:
+        assert any(r.get("relation_type") == "attachment" for r in (rel.json() if isinstance(rel.json(), list) else rel.json().get("items", [])))
 
 
 def test_sharepoint_connector_via_graph(client: TestClient, two_tenants: dict, monkeypatch) -> None:

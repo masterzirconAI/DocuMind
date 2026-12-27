@@ -5,6 +5,7 @@ frontend/vercel.json: /ged-intelligente -> /ged-intelligente.html (add a rewrite
 """
 from __future__ import annotations
 
+import api_docs_page
 import features_page
 import html
 import json
@@ -317,7 +318,7 @@ def render_block(block) -> str:
 def page_html(p: dict) -> str:
     url = f"{SITE}/{p['slug']}"
     nav = "".join(f'<a href="/{s}"{" aria-current=\"page\"" if s == p["slug"] else ""}>{esc(n)}</a>' for s, n in NAV)
-    body = features_page.body() if p.get("custom") else "".join(f"<section><h2>{esc(h)}</h2>{''.join(render_block(b) for b in blocks)}</section>" for h, blocks in p["sections"])
+    body = (p["custom"]() if callable(p["custom"]) else features_page.body()) if p.get("custom") else "".join(f"<section><h2>{esc(h)}</h2>{''.join(render_block(b) for b in blocks)}</section>" for h, blocks in p["sections"])
     faq_html = ""
     if p["faq"]:
         faq_title = "Les réponses" if p["slug"] == "faq" else "Questions fréquentes"
@@ -365,7 +366,7 @@ def page_html(p: dict) -> str:
 <main><div class="wrap">{TOOL if p.get("tool") else ""}{body}{faq_html}{"" if p.get("custom") else metiers}</div></main>
 <div class="band"><div class="wrap"><p><strong>{BRAND}</strong> est une GED intelligente française : OCR automatique, classement et extraction par IA, recherche en langage naturel, workflows, signature électronique et sécurité multi-organisation.</p>
 <a class="cta" href="/login">Créer une démo gratuite</a></div></div>
-<footer><div class="wrap">© {date.today().year} ZirconAI — {BRAND}. <a href="/a-propos">À propos</a> · <a href="/faq">FAQ</a> · <a href="/securite-rgpd">Sécurité et RGPD</a> · <a href="/llms.txt">llms.txt</a></div></footer>
+<footer><div class="wrap">© {date.today().year} ZirconAI — {BRAND}. <a href="/a-propos">À propos</a> · <a href="/faq">FAQ</a> · <a href="/securite-rgpd">Sécurité et RGPD</a> · <a href="/api-rest">API REST</a> · <a href="/llms.txt">llms.txt</a></div></footer>
 </body>
 </html>
 """
@@ -429,10 +430,11 @@ def llms_txt() -> str:
 
 
 PAGES.insert(1, features_page.PAGE)
+PAGES.append(api_docs_page.PAGE)
 
 
 def main() -> None:
-    (OUT / "site.css").write_text(CSS + features_page.CSS, encoding="utf-8")
+    (OUT / "site.css").write_text(CSS + features_page.CSS + api_docs_page.CSS, encoding="utf-8")
     for p in PAGES:
         (OUT / f"{p['slug']}.html").write_text(page_html(p), encoding="utf-8")
     urls = [f"{SITE}/{p['slug']}" for p in PAGES] + [f"{SITE}/login"]

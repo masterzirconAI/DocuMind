@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Check, Clock, FileText, ListChecks, X } from "lucide-react";
 import { toast } from "sonner";
@@ -17,6 +17,7 @@ const STATUS: Record<WorkflowTaskT["status"], { label: string; tone: "green" | "
 };
 
 export default function TasksPage() {
+  const navigate = useNavigate();
   const qc = useQueryClient();
   const [tab, setTab] = useState<"pending" | "done">("pending");
   const { data: tasks = [], isLoading } = useQuery({
@@ -77,7 +78,11 @@ export default function TasksPage() {
                   <Clock className="size-3.5" /> {t.overdue ? "En retard depuis le " : "Avant le "}{formatDateTime(t.due_at)}
                 </span>
               )}
-              {t.status === "pending" && (
+              {t.status === "pending" && t.kind === "assignment" && (
+                <div className="flex items-center gap-2"><span className="text-xs text-muted-foreground">Affecté automatiquement</span>
+                  <Button size="sm" onClick={() => t.document && navigate(`/documents/${t.document.id}`)}>Traiter le document</Button></div>
+              )}
+              {t.status === "pending" && t.kind !== "assignment" && (
                 <div className="flex gap-2">
                   <Button size="sm" variant="ghost" onClick={() => setDecision({ task: t, approve: false, hold: true })}>Mettre en attente</Button>
                   <Button size="sm" variant="outline" onClick={() => setDecision({ task: t, approve: false })}><X /> Refuser</Button>

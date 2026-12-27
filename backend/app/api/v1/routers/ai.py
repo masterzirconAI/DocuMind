@@ -6,6 +6,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -348,6 +349,24 @@ def analyze_document(document_id: uuid.UUID, p: Principal = Depends(require("met
     enqueue_processing(p.tenant_id, doc.id, force=True, priority=True,
                        only_steps=["classification", "metadata_extraction", "publication"])
     return Message(message="AI analysis queued")
+
+
+class BulkAnalyzeIn(BaseModel):
+    document_ids: list[uuid.UUID] = Field(min_length=1, max_length=200)
+
+
+@router.post("/documents/ai/classify")
+def classify_documents(body: BulkAnalyzeIn, p: Principal = Depends(require("metadata:update")),
+                       db: Session = Depends(get_db, scope="function")) -> dict:
+    """Auto-classification of a selection: the AI recognises each document's type and fills its metadata (queued)."""
+    if ai_service.active_provider(db, p.tenant_id) is None:
+        raise ValidationFailed("Aucun fournisseur d'IA actif", code="ai_not_configured")
+    ids = [get_owned(db, Document, p.tenant_id, i, label="Document").id for i in dict.fromkeys(body.document_ids)]
+    p.audit(db, "document.ai_classification_requested", resource_type="document", details={"count": len(ids)})
+    db.commit()
+    for i in ids:
+        enqueue_processing(p.tenant_id, i, force=True, priority=False, only_steps=["classification", "metadata_extraction", "publication"])
+    return {"queued": len(ids)}
 
 
 @router.post("/documents/{document_id}/ai/summary")

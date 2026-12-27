@@ -99,7 +99,9 @@ def norm_workflow(db: Session, tenant_id: uuid.UUID, w: Any) -> dict[str, Any] |
                        "document_status": s.get("document_status") if s.get("document_status") in ("published", "pending_validation", "rejected", "archived")
                        else ("published" if final and outcome == "approved" else "rejected" if final and outcome == "rejected" else None),
                        "on_hold": bool(s.get("on_hold")) and not final, "x": float(s.get("x") or 0), "y": float(s.get("y") or 0),
-                       "mail_template": s.get("mail_template") if isinstance(s.get("mail_template"), dict) else None})
+                       "mail_template": s.get("mail_template") if isinstance(s.get("mail_template"), dict) else None,
+                       "auto_assign": ({**s["auto_assign"], "pool": [x for x in (_resolve(db, tenant_id, a) for a in s["auto_assign"].get("pool") or []) if x]}
+                                       if isinstance(s.get("auto_assign"), dict) and not final else None)})
     if states and not any(s["initial"] for s in states):
         next((s for s in states if not s["final"]), states[0])["initial"] = True
     by_name = {slug(s["name"]): s["key"] for s in states}
@@ -200,6 +202,12 @@ def _validate_one(db: Session, tenant_id: uuid.UUID, w: dict[str, Any]) -> list[
     if w.get("document_type_code") and not db.scalar(select(DocumentType.id).where(
             DocumentType.tenant_id == tenant_id, DocumentType.code == w["document_type_code"])):
         errs.append(f"Type de document « {w['document_type_code']} » introuvable (publiez d'abord la structure)")
+    if errs:
+        return errs
+    for st in w["states"]:
+        for a in (st.get("auto_assign") or {}).get("pool") or []:
+            if a.get("unresolved"):
+                errs.append(f"État « {st['name']} » : affectation automatique, « {a.get('code')} » introuvable")
     if errs:
         return errs
     try:

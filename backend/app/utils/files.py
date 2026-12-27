@@ -66,6 +66,23 @@ def spool_and_hash(stream: BinaryIO, max_bytes: int) -> tuple[Path, int, str]:
     return Path(tmp.name), size, digest.hexdigest()
 
 
+_MEDIA = {"mp4": "video/mp4", "mov": "video/quicktime", "m4a": "audio/mp4", "webm": "video/webm", "mkv": "video/x-matroska",
+          "mp3": "audio/mpeg", "wav": "audio/wav"}
+
+
+def _media_type(head: bytes, extension: str) -> str | None:
+    """Videos and recordings, recognised by their container signature (never by the extension alone)."""
+    if extension not in _MEDIA:
+        return None
+    ok = {"mp4": head[4:8] == b"ftyp", "mov": head[4:8] in (b"ftyp", b"moov", b"wide", b"mdat"), "m4a": head[4:8] == b"ftyp",
+          "webm": head.startswith(b"\x1a\x45\xdf\xa3"), "mkv": head.startswith(b"\x1a\x45\xdf\xa3"),
+          "mp3": head.startswith(b"ID3") or head[:2] in (b"\xff\xfb", b"\xff\xf3", b"\xff\xf2"),
+          "wav": head.startswith(b"RIFF") and head[8:12] == b"WAVE"}[extension]
+    if not ok:
+        raise ValidationFailed("File content does not match its extension", code="mime_mismatch")
+    return _MEDIA[extension]
+
+
 def detect_type(path: Path, extension: str) -> str:
     with open(path, "rb") as fh:
         head = fh.read(4096)
@@ -84,6 +101,9 @@ def detect_type(path: Path, extension: str) -> str:
             if any(n.lower().endswith("vbaproject.bin") for n in names):
                 raise ValidationFailed("Macro-enabled documents are not accepted", code="macro_rejected")
         return _OOXML[extension]
+    media = _media_type(head, extension)
+    if media:
+        return media
     if extension in _TEXT:
         if b"\x00" in head or any(sig in head.lower() for sig in _DANGEROUS_IN_TEXT):
             raise ValidationFailed("Text file contains binary or active content", code="mime_mismatch")

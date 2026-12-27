@@ -23,7 +23,11 @@ def _png(text: str) -> bytes:
 def test_public_ocr(client: TestClient) -> None:
     from app.core import rate_limit
 
-    rate_limit.reset_local()
+    def reset() -> None:
+        rate_limit.reset_local()
+        for key in ("ocr-try:all", "ocr-try:testclient"):
+            rate_limit.clear(key, 3600)
+    reset()
     r = client.post("/api/v1/public/ocr-try", files={"file": ("f.png", _png("FACTURE 2026 ATLAS"), "image/png")})
     assert r.status_code == 200, r.text
     body = r.json()
@@ -32,4 +36,4 @@ def test_public_ocr(client: TestClient) -> None:
     assert client.post("/api/v1/public/ocr-try", files={"file": ("big.png", b"\x89PNG\r\n\x1a\n" + b"0" * (4 * 1024 * 1024), "image/png")}).status_code == 422
     codes = [client.post("/api/v1/public/ocr-try", files={"file": ("f.png", _png("A"), "image/png")}).status_code for _ in range(8)]
     assert 429 in codes
-    rate_limit.reset_local()
+    reset()

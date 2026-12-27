@@ -9,6 +9,9 @@ import { recordError } from "@/stores/errors";
 import { t } from "@/i18n";
 
 export const API_BASE = import.meta.env.VITE_API_BASE ?? "/api/v1";
+/** File uploads go straight to the API host: the web host's proxy (Vercel) caps request bodies at about 4.5 MB. */
+export const UPLOAD_BASE: string = import.meta.env.VITE_UPLOAD_BASE
+  ?? (typeof window !== "undefined" && window.location.hostname === "doctasensai.zirconai.fr" ? "https://api.doctasensai.zirconai.fr/api/v1" : API_BASE);
 
 export class ApiError extends Error {
   constructor(
@@ -50,8 +53,8 @@ export async function refreshSession(): Promise<Session | null> {
 
 type Options = Omit<RequestInit, "body"> & { body?: unknown; query?: Record<string, unknown>; raw?: boolean };
 
-function buildUrl(path: string, query?: Record<string, unknown>) {
-  const url = new URL(`${API_BASE}${path}`, window.location.origin);
+function buildUrl(path: string, query?: Record<string, unknown>, base: string = API_BASE) {
+  const url = new URL(`${base}${path}`, window.location.origin);
   Object.entries(query ?? {}).forEach(([k, v]) => {
     if (v === undefined || v === null || v === "") return;
     if (Array.isArray(v)) v.forEach((item) => url.searchParams.append(k, String(item)));
@@ -72,7 +75,9 @@ export async function api<T>(path: string, opts: Options = {}, retry = true): Pr
     headers.set("Content-Type", "application/json");
     body = JSON.stringify(opts.body);
   }
-  const res = await fetch(buildUrl(path, opts.query), { ...opts, headers, body, credentials: "include" });
+  const direct = opts.body instanceof FormData && UPLOAD_BASE !== API_BASE;
+  const res = await fetch(buildUrl(path, opts.query, direct ? UPLOAD_BASE : API_BASE),
+                          { ...opts, headers, body, credentials: direct ? "omit" : "include" });
   if (res.status === 401 && useSessionStore.getState().session?.supervision) {
     // The supervision view expired or was closed: go back to the Pilot console, never silently elsewhere.
     void import("@/lib/supervision").then((m) => m.exitSupervision("expired"));
