@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from app.core.config import get_settings
 from app.core.logging import get_logger
@@ -19,6 +19,9 @@ log = get_logger(__name__)
 def bootstrap() -> None:
     settings = get_settings()
     with session_scope(bypass_rls=True) as db:
+        # several processes start together (API workers, Celery worker, beat): seed one at a time
+        if db.bind is not None and db.bind.dialect.name == "postgresql":
+            db.execute(text("SELECT pg_advisory_xact_lock(7271001)"))
         tenant_service.ensure_platform_defaults(db)
         from app.services.ai_service import ensure_default_prompts
 
