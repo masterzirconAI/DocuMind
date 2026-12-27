@@ -1,6 +1,6 @@
 # PROJECT_STATUS — Doctasens AI (ex-DocuMind AI / SmartGED)
 
-_Dernière mise à jour : 25 décembre 2026 (nuit) — règles par prompt et script restreint, échéances, modèles par type, rédaction avec Victor, protection anti-OCR ; traitement automatique, OpenRouter par défaut, Victor partout (délégations, historique, IA agentique), dépôt intelligent ; poste de traitement (OnBase / M-Files) et modes Traitement / Configuration, risques par métier, OCR paramétrable, moteur RAG ; annonces en pop-up, formulaires modernisés, gestion des utilisateurs, SSO, SMTP, stockage multi-fournisseurs. v1.2 : Infrastructure & stockage (Cloudflare R2), vue administrateur Pilote, édition des utilisateurs, nouvelle page de connexion. v1.1 : agents IA spécialisés, gestion de projet IA, connecteurs S3 / Azure Blob / Google Drive / SFTP, compte Pilote initial. v1.0 : réponses de Lina et Victor en direct, aperçu Word/Excel/PowerPoint/TIFF, signature électronique, multiservices et socles métier (PR n°1 fusionnée), certification documentaire, interface en anglais, version mobile, tests de bout en bout en CI_
+_Dernière mise à jour : 27 décembre 2026 (soir) — Smart Builder (structure et workflows), filtres et rapports par prompt, partage et affectation externes, notes colorées, discussions, affichages, affectation automatique, API d'alimentation et page /api-rest, DocuSign, e-mails et vidéos, auto-classification d'une sélection. Avant : 25 décembre 2026 (nuit) — règles par prompt et script restreint, échéances, modèles par type, rédaction avec Victor, protection anti-OCR ; traitement automatique, OpenRouter par défaut, Victor partout (délégations, historique, IA agentique), dépôt intelligent ; poste de traitement (OnBase / M-Files) et modes Traitement / Configuration, risques par métier, OCR paramétrable, moteur RAG ; annonces en pop-up, formulaires modernisés, gestion des utilisateurs, SSO, SMTP, stockage multi-fournisseurs. v1.2 : Infrastructure & stockage (Cloudflare R2), vue administrateur Pilote, édition des utilisateurs, nouvelle page de connexion. v1.1 : agents IA spécialisés, gestion de projet IA, connecteurs S3 / Azure Blob / Google Drive / SFTP, compte Pilote initial. v1.0 : réponses de Lina et Victor en direct, aperçu Word/Excel/PowerPoint/TIFF, signature électronique, multiservices et socles métier (PR n°1 fusionnée), certification documentaire, interface en anglais, version mobile, tests de bout en bout en CI_
 
 Dépôt : https://github.com/masterzirconAI/DocuMind (branches `main`, `dev`) — miroir historique : yassineelhif5-pixel/SmartGED
 
@@ -139,13 +139,13 @@ Dépôt : https://github.com/masterzirconAI/DocuMind (branches `main`, `dev`) �
 - **Auto-classification par l'IA d'une sélection** (bouton « Classer par l'IA ») en plus du classement automatique à la réception ; Smart Split nommé dans l'écran de découpage (découpage manuel avec type par partie, ou découpage intelligent avec type et métadonnées).
 - **Envois de fichiers** directement à `api.doctasensai.zirconai.fr` (le proxy Vercel limite les requêtes à ~4,5 Mo).
 - **Paramètres** modernisés : en-tête de profil, aperçu des thèmes, jauge de robustesse du mot de passe, tuiles d'état des services.
-- **Supabase** : révision 0046 (0045 notes et discussions, 0046 fournisseur de signature, appliquées le 27/12/2026, 103 tables). Avant : révision 0044. Migrations 0035 à 0041 appliquées le 24/12/2026 (`supabase/migrations/20261224000100_smartged_demo_sso_users_announcements.sql`), 0042 « risques » et 0043 « moteur RAG » le 25/12/2026 (`supabase/migrations/20261225000100_smartged_risks_rag.sql`), 0044 « assignations » le 26/12/2026. 101 tables, RLS forcée sur toutes les tables d'organisation, droits `smartged_app` accordés, advisors sécurité sans alerte.
+- **Supabase** : révision 0046 (0045 notes et discussions, 0046 fournisseur de signature, appliquées le 27/12/2026, 103 tables). Avant : révision 0044. Migrations 0035 à 0041 appliquées le 24/12/2026 (`supabase/migrations/20261224000100_smartged_demo_sso_users_announcements.sql`), 0042 « risques » et 0043 « moteur RAG » le 25/12/2026 (`supabase/migrations/20261225000100_smartged_risks_rag.sql`), 0044 « assignations » le 26/12/2026. 103 tables, RLS forcée sur toutes les tables d'organisation, droits `smartged_app` accordés, advisors sécurité sans alerte.
 
 ## Tests
 
 - Correctifs trouvés par les tests de bout en bout : dépendance `packaging` manquante (le dépôt de documents aurait échoué dans l'image Docker) ; déconnexion de toutes les sessions lors de deux rafraîchissements simultanés.
 
-- Backend : **192/192** sur PostgreSQL réel (25/12/2026, nuit) ; Playwright : **16 parcours** (poste de traitement, traitement automatique, Victor, dépôt intelligent, modèles / échéances / protection…)
+- Backend : **203/203** sur PostgreSQL réel (27/12/2026) ; avant : 192/192 (25/12/2026, nuit) ; Playwright : **16 parcours** (poste de traitement, traitement automatique, Victor, dépôt intelligent, modèles / échéances / protection…)
 - Ancien total : 147/147 sur PostgreSQL réel (dont agents IA, gestion de projet, connecteurs cloud et SFTP, multiservices, certification, signature, aperçus, streaming)
 - Frontend : **20** tests unitaires (Vitest) et **8 parcours Playwright** exécutés en CI sur la pile complète (connexion, langue, documents, signature externe, services, projets Kanban, mobile)
 - Ancien total backend (v0.9) : 103/103 (workflows, partage, intégrations, Pilote, licences/support, matrice d'accès & Victor, nommage, designer & règles, reporting, motifs/relances/demandes/e-mail, collaboration & logs)
@@ -160,7 +160,7 @@ Dépôt : https://github.com/masterzirconAI/DocuMind (branches `main`, `dev`) �
 
 ## Problèmes connus / limites
 
-- **Supabase à jour** (projet `gfndyqtkvfcdmnpugwdk`, révision 0044, 101 tables, pgvector dans le schéma `extensions`). Isolation vérifiée en tant que `smartged_app`, advisors sécurité sans alerte. Login de `smartged_app` activé le 26/12/2026 (mot de passe aléatoire généré localement, seul le hachage SCRAM a transité vers Supabase ; fichier `deploy/smartged_app.secret.txt` sur le poste, ignoré par Git). Reste à reporter l'URL dans `deploy/.env.prod` et à brancher l'API dessus.
+- **Supabase à jour** (projet `gfndyqtkvfcdmnpugwdk`, révision 0046, 103 tables, pgvector dans le schéma `extensions`). Isolation vérifiée en tant que `smartged_app`, advisors sécurité sans alerte. Login de `smartged_app` activé le 26/12/2026 (mot de passe aléatoire généré localement, seul le hachage SCRAM a transité vers Supabase ; fichier `deploy/smartged_app.secret.txt` sur le poste, ignoré par Git). Reste à reporter l'URL dans `deploy/.env.prod` et à brancher l'API dessus.
 - Les vues partagées ne mémorisent pas encore la sélection de colonnes du tableau.
 - **IA testée sans vraie clé** : adaptateurs vérifiés sur les formats de réponse officiels (transport HTTP simulé) et parcours navigateur avec un LLM local de test. Un essai avec une clé réelle reste à faire.
 - Recherche vectorielle exacte (pas d'index HNSW) : adaptée jusqu'à quelques centaines de milliers de passages par organisation ; un index par dimension sera ajouté au besoin.
@@ -170,6 +170,8 @@ Dépôt : https://github.com/masterzirconAI/DocuMind (branches `main`, `dev`) �
 - Gantt : dates de début déduites (échéance − estimation) quand elles ne sont pas saisies ; pas de chemin critique calculé.
 - Pas de tarifs IA préremplis : à saisir par le Super Admin (sinon 1 crédit / 1 000 tokens).
 
+- Client externe : l'aperçu Word est vide dans le portail de partage et la liste est serrée sur mobile (à corriger).
+- Boîte Microsoft 365 / Outlook : importe encore seulement les pièces jointes (l'e-mail et les liens vidéo sont classés pour la source IMAP).
 - Pas encore de SSO (Entra ID, SAML) ni MFA (bloc sécurité, en dernier).
 - Traduction anglaise : écrans principaux et parcours publics ; les écrans d'administration avancée (designers, Pilote, IA) restent en français.
 - Certification : nécessite une clé Azure Key Vault (EC P-256) et une URL publique en HTTPS.
