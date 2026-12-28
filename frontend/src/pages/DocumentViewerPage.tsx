@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Bot, Flame, Scale, ChevronDown, ChevronUp, GripHorizontal, Maximize2, PanelRight, PictureInPicture2, Download, Share2, Lock, Mail, MessageCircleQuestion, MessagesSquare, MoreHorizontal, PauseCircle, Pencil, PlayCircle, RotateCcw, Scissors, Trash2, Unlock, XCircle, FileSignature, Send, ScanText } from "lucide-react";
+import { ArrowLeft, Bot, Flame, Scale, ChevronDown, ChevronUp, GripHorizontal, Maximize2, PanelRight, PictureInPicture2, Download, Share2, Lock, Mail, MessageCircleQuestion, MessagesSquare, MoreHorizontal, PauseCircle, Pencil, PlayCircle, RotateCcw, Scissors, Trash2, Unlock, XCircle, FileSignature, Send, ScanText, FileStack } from "lucide-react";
 import { MailDialog, ReasonDialog, RequestDialog } from "@/features/documents/DocumentActionDialogs";
 import { CommentsPanel, HistoryPanel, RequestsPanel } from "@/features/viewer/CollabPanels";
 import { toast } from "sonner";
@@ -30,6 +30,7 @@ import { ShareDialog, type ShareTarget } from "@/features/sharing/ShareDialog";
 import { SplitBanner } from "@/features/splitting/SplitBanner";
 import { CheckinDialog, CheckoutBanner } from "@/features/documents/Checkout";
 import { OcrProgress, rerunOcr } from "@/features/documents/OcrProgress";
+import { ConcatenateDialog, KeywordsBar } from "@/features/viewer/KeywordsAndMerge";
 import { InfoPanel, ProcessingPanel, RelationsPanel, TextPanel, VersionsPanel } from "@/features/viewer/Panels";
 import { t } from "@/i18n";
 
@@ -57,6 +58,7 @@ export default function DocumentViewerPage() {
   const me = useSessionStore((s) => s.session?.user.id);
   const [checkin, setCheckin] = useState(false);
   const [ocrWatch, setOcrWatch] = useState(false);
+  const [mergeOpen, setMergeOpen] = useState(false);
   const invalidate = useInvalidateDocs();
   const { data: doc, isLoading, error } = useDocument(id);
   const { data: types = [] } = useDocumentTypes();
@@ -209,6 +211,9 @@ export default function DocumentViewerPage() {
                       onSelect={() => rerunOcr(doc.id).then(() => setOcrWatch(true)).catch((e) => toast.error((e as Error).message))}>
                       <ScanText /> {t("Relancer l'océrisation (OCR)")}
                     </DropdownItem>
+                    <DropdownItem disabled={lockedByOther || doc.legal_hold} onSelect={() => setMergeOpen(true)}>
+                      <FileStack /> {t("Concaténer avec d'autres documents…")}
+                    </DropdownItem>
                     {can("document:create") && doc.mime_type === "application/pdf" && (doc.page_count ?? 0) > 1
                       && doc.status !== "archived" && (
                       <DropdownItem onSelect={() => navigate(`/documents/${doc.id}/split`)}>
@@ -320,6 +325,7 @@ export default function DocumentViewerPage() {
               <button className="rounded p-0.5 hover:bg-muted" onPointerDown={(e) => e.stopPropagation()} onClick={() => setMinimized(!minimized)} aria-label={minimized ? "Déplier" : t("Réduire")}>{minimized ? <ChevronDown className="size-3.5" /> : <ChevronUp className="size-3.5" />}</button>
             </div>)}
           {!(layout === "floating" && minimized) && <>
+          <KeywordsBar doc={doc} />
           <div className="flex gap-1 overflow-x-auto border-b px-2" role="tablist">
             {TABS.map((t) => (
               <button
@@ -412,6 +418,7 @@ export default function DocumentViewerPage() {
                      confirmLabel={t("Mettre à la corbeille")}
                      onConfirm={() => run(async () => { await api(`/documents/${doc.id}`, { method: "DELETE" }); setConfirmTrash(false); navigate("/documents"); }, t("Document placé dans la corbeille"))} />
       {checkinDialog}
+      {mergeOpen && <ConcatenateDialog doc={doc} onClose={() => setMergeOpen(false)} />}
     </div>
   );
 }

@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.errors import Conflict, Forbidden
+from app.core.errors import Conflict, Forbidden, ValidationFailed
 from app.core.logging import get_logger
 from app.database.session import get_db
 from app.models import Document, DocumentStatus, OcrPage, ProcessingJob, StepStatus
@@ -372,6 +372,42 @@ def jobs(document_id: uuid.UUID, p: Principal = Depends(require("document:read")
     rows = db.scalars(select(ProcessingJob).where(ProcessingJob.document_id == doc.id,
                                                   ProcessingJob.version_number == doc.current_version)).all()
     return sorted(rows, key=lambda j: STEPS.index(j.step) if j.step in STEPS else 99)
+
+
+@router.get("/{document_id}/keywords")
+def document_keywords(document_id: uuid.UUID, p: Principal = Depends(require("document:read")),
+                      db: Session = Depends(get_db, scope="function")) -> dict:
+    """Tags and the most significant terms of the document's text (computed on demand)."""
+    from app.services import keyword_service
+
+    doc = get_owned(db, Document, p.tenant_id, document_id, include_deleted=True, label="Document")
+    return {"tags": sorted(t.tag for t in doc.tags), "keywords": keyword_service.keywords(doc.content_text),
+            "has_text": bool(doc.content_text)}
+
+
+@router.post("/{document_id}/concatenate", response_model=DocumentDetail)
+def concatenate(document_id: uuid.UUID, document_ids: str | None = Form(default=None, description="Comma-separated ids"),
+                position: Literal["end", "start"] = Form(default="end"), comment: str | None = Form(default=None, max_length=1000),
+                file: UploadFile | None = File(default=None), p: Principal = Depends(require("document:update")),
+                db: Session = Depends(get_db, scope="function")) -> DocumentDetail:
+    """Append other documents (or an uploaded file) to this one: the merged PDF becomes a new version."""
+    from app.security import doc_access
+    from app.services import merge_service
+
+    try:
+        ids = [uuid.UUID(x.strip()) for x in (document_ids or "").split(",") if x.strip()]
+    except ValueError as exc:
+        raise ValidationFailed("Identifiant de document invalide", code="invalid_id") from exc
+    upload = (file.file, file.filename) if file is not None and file.filename else None
+    doc = merge_service.concatenate(db, tenant_id=p.tenant_id, user_id=p.user.id, document_id=document_id, other_ids=ids,
+                                    upload=upload, position=position, comment=comment, access=doc_access.condition(db))
+    p.audit(db, "document.concatenated", resource_type="document", resource_id=doc.id,
+            details={"sources": [str(i) for i in ids], "uploaded": upload[1] if upload else None, "position": position,
+                     "version": doc.current_version})
+    db.commit()
+    enqueue_processing(p.tenant_id, doc.id)
+    db.refresh(doc)
+    return _detail(db, doc)
 
 
 OCR_STEPS = ["text_extraction", "language", "indexing"]
