@@ -104,7 +104,7 @@ export const en: Record<string, string> = {
   "Déposez vos fichiers": "Drop your files",
   "Mes documents": "My documents",
   "Refusés ou en attente": "Rejected or on hold",
-  "Rechercher dans le contenu OCR, le titre, le nom de fichier…": "Search OCR text, title, file name…",
+  "Rechercher dans le contenu OCR, le titre, le nom de fichier ou le GUID…": "Search OCR text, title, file name or GUID…",
   "Rechercher": "Search",
   "Tous les types": "All types",
   "Tous les statuts": "All statuses",
