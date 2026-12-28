@@ -50,10 +50,15 @@ def _check_storage_quota(db: Session, tenant_id: uuid.UUID, incoming: int) -> No
     limit = tenant_service.get_quota(db, tenant_id, "storage_bytes")
     if limit is None:
         return
-    used = tenant_service.tenant_usage(db, tenant_id)["storage_bytes"]
+    usage = tenant_service.tenant_usage(db, tenant_id)
+    used = usage["storage_bytes"]
     if used + incoming > limit:
         raise QuotaExceeded("Storage quota exceeded for this organisation",
                             details={"used": used, "limit": limit, "incoming": incoming})
+    max_docs = tenant_service.get_quota(db, tenant_id, "documents")  # set for demos
+    if max_docs is not None and usage["documents"] >= max_docs:
+        raise QuotaExceeded(f"Limite de la démo atteinte : {max_docs} documents au plus",
+                            details={"documents": usage["documents"], "limit": max_docs})
 
 
 def _normalise_tags(tags: list[str]) -> list[str]:

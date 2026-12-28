@@ -200,6 +200,41 @@ def demo_info() -> dict[str, object]:
     return {"enabled": s.demo_signup_enabled, "days": s.demo_trial_days}
 
 
+class DemoCheckIn(BaseModel):
+    email: EmailStr
+    organisation: str | None = Field(default=None, max_length=200)
+
+
+@router.post("/demo-check")
+def demo_check(body: DemoCheckIn, request: Request, db: Session = Depends(get_db, scope="function")) -> dict:
+    """Public: before creating a demo — is the address free, did the company (same pro domain) already have one?"""
+    from app.core.rate_limit import hit
+    from app.services import demo_service
+
+    ip, _ = _client(request)
+    hit(f"demo_check:ip:{ip}", 60, window_seconds=3600)
+    set_session_tenant(db, None, bypass_rls=True)
+    return demo_service.check(db, email=str(body.email), organisation=body.organisation)
+
+
+class DemoExtendIn(BaseModel):
+    email: EmailStr
+
+
+@router.post("/demo-extend")
+def demo_extend(body: DemoExtendIn, request: Request, db: Session = Depends(get_db, scope="function")) -> dict:
+    """Public: prolong the company's demo by 3 days (once). Gives no access; the administrators are told."""
+    from app.services import demo_service
+
+    set_session_tenant(db, None, bypass_rls=True)
+    ip, ua = _client(request)
+    tenant = demo_service.extend_by_colleague(db, email=str(body.email), ip=ip)
+    audit_service.record(db, action="auth.demo_extended_by_colleague", tenant_id=tenant.id, actor_user_id=None,
+                         actor_email=str(body.email).lower(), ip_address=ip, user_agent=ua,
+                         details={"trial_ends_at": tenant.trial_ends_at.isoformat() if tenant.trial_ends_at else None})
+    return {"organisation": tenant.name, "trial_ends_at": tenant.trial_ends_at.isoformat() if tenant.trial_ends_at else None}
+
+
 @router.post("/demo-signup", response_model=SessionOut, status_code=201)
 def demo_signup(body: DemoSignupIn, request: Request, response: Response, db: Session = Depends(get_db, scope="function")) -> SessionOut:
     """Public: create a demo organisation with the visitor as its administrator, then sign them in."""

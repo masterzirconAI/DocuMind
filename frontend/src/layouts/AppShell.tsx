@@ -62,6 +62,7 @@ import { exitSupervision } from "@/lib/supervision";
 import { TrialBanner } from "@/features/demo/TrialBanner";
 import { VictorDock } from "@/features/victor/VictorDock";
 import { AnnouncementPopup } from "@/features/announcements/AnnouncementPopup";
+import { GuideTour } from "@/features/onboarding/GuideTour";
 import { api } from "@/api/client";
 import { useCan, useSessionStore, useUiStore } from "@/stores/session";
 import type { Session } from "@/types/api";
@@ -421,6 +422,7 @@ export function AppShell() {
         )}
         {session.tenant && !session.supervision && can("ai_assistant:read") && hasModule("victor") && <VictorDock />}
         {session.tenant && !session.supervision && <AnnouncementPopup />}
+        <GuideTour />
         {session.user.must_change_password && <ForcePasswordDialog />}
       </div>
     </div>
