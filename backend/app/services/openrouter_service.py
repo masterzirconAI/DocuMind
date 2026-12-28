@@ -11,6 +11,13 @@
 * Token management: output caps per tier, prompts trimmed to fit the model's context window, daily paid-token
   budget per organisation (the free tier takes over once it is spent).
 
+* Model catalogue: the scheduled refresh stores every text model of OpenRouter (free and paid) with its window,
+  maximum answer, prices and capabilities; the prices of the Pilot's paid models are written to the platform
+  price list automatically, so costs and credits follow OpenRouter's prices.
+* Paid models: a list kept by the Pilot for all organisations, each with its roles (assistants, processing
+  fallback, long documents), priority and answer cap.
+* Router: see ``ai_router`` (health, cooldowns, task profiles, compaction, cache).
+
 Keys: the environment (`DOCUMIND_OPENROUTER_API_KEYS`) and the Pilot screen. Encrypted, never returned.
 """
 from __future__ import annotations
@@ -29,6 +36,7 @@ from app.core.config import get_settings
 from app.models import AIProvider, SystemSetting, TenantSetting
 from app.models.ai import AIUsageEvent, ProviderKind
 from app.security.secrets import decrypt, encrypt
+from app.services import ai_router
 
 log = logging.getLogger(__name__)
 
@@ -38,6 +46,8 @@ CONFIG_KEY = "openrouter.config"
 STATE_KEY = "openrouter.state"
 TENANT_KEY = "openrouter.tenant"
 MANAGED_KEY = "openrouter.managed"
+CATALOG_KEY = "openrouter.catalog"
+PAID_ROLES = ("interactive", "processing", "long_context")
 NAME_FREE = "OpenRouter · modèles gratuits"
 NAME_PAID = "OpenRouter · modèle payant"
 
@@ -57,12 +67,16 @@ DEFAULTS: dict[str, Any] = {
     "paid_model": None,             # e.g. anthropic/claude-sonnet-4.5 — used for interactive features
     "paid_fallbacks": [],
     "interactive_tier": "paid",     # paid | free (paid only applies when a paid model is set)
-    "scan_interval_minutes": 30,
+    "scan_interval_minutes": 15,    # scheduler: catalogue + free models renewed every 15 min (Pilot can change or force)
     "key_check_hours": 24,
     "max_output_tokens": {"free": 1500, "paid": 2048},
     "context_ratio": 0.75,          # share of the context window the prompt may use
     "paid_daily_tokens_per_tenant": 200_000,
+    # [{id, label, enabled, roles: [interactive|processing|long_context], priority, max_output}] — all organisations
+    "paid_models": [],
+    "optimize": {"compact": True, "cache": True, "cache_ttl_hours": 72, "feature_caps": {}},
 }
+OPTIMIZE_DEFAULTS = {"compact": True, "cache": True, "cache_ttl_hours": 72, "feature_caps": {}}
 TENANT_DEFAULTS: dict[str, Any] = {
     "use_platform": True,           # the organisation may opt out (it then needs its own provider)
     "interactive_tier": None,       # None = the Pilot's choice; "free" forces free for interactive work too
@@ -103,8 +117,41 @@ def config(db: Session) -> dict[str, Any]:
     raw = _sys(db, CONFIG_KEY)
     if isinstance(raw, dict):
         cfg.update({k: v for k, v in raw.items() if k in DEFAULTS})
+        if not raw.get("schedule_v2") and raw.get("scan_interval_minutes") == 30:
+            cfg["scan_interval_minutes"] = 15  # the former default (30) moves to the new default
     cfg["max_output_tokens"] = {**DEFAULTS["max_output_tokens"], **(cfg.get("max_output_tokens") or {})}
+    cfg["optimize"] = {**OPTIMIZE_DEFAULTS, **(cfg.get("optimize") or {})}
+    models = normalize_paid(cfg.get("paid_models") or [])
+    if not models and cfg.get("paid_model"):  # settings saved before the list existed
+        models = normalize_paid([{"id": cfg["paid_model"], "roles": ["interactive"], "priority": 1},
+                                 *({"id": m, "roles": ["interactive"], "priority": i + 2} for i, m in enumerate(cfg.get("paid_fallbacks") or []))])
+    cfg["paid_models"] = models
+    interactive = paid_chain_ids(cfg, "interactive")
+    cfg["paid_model"] = interactive[0] if interactive else None
+    cfg["paid_fallbacks"] = interactive[1:]
     return cfg
+
+
+def normalize_paid(items: list[Any]) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for i, raw in enumerate(items):
+        if not isinstance(raw, dict):
+            continue
+        mid = str(raw.get("id") or "").strip()
+        if not mid or mid in seen or len(mid) > 120:
+            continue
+        seen.add(mid)
+        roles = [r for r in raw.get("roles") or ["interactive"] if r in PAID_ROLES] or ["interactive"]
+        max_out = raw.get("max_output")
+        out.append({"id": mid, "label": str(raw.get("label") or "")[:80], "enabled": bool(raw.get("enabled", True)),
+                    "roles": roles, "priority": int(raw.get("priority") or i + 1),
+                    "max_output": max(128, min(int(max_out), 32_000)) if max_out else None})
+    return sorted(out, key=lambda m: m["priority"])[:12]
+
+
+def paid_chain_ids(cfg: dict[str, Any], role: str) -> list[str]:
+    return [m["id"] for m in cfg.get("paid_models") or [] if m["enabled"] and role in m["roles"]]
 
 
 def env_keys() -> list[str]:
@@ -131,7 +178,14 @@ def public_config(db: Session) -> dict[str, Any]:
     key_status = {k.get("id"): k for k in st.get("keys") or []}
     keys = [{"id": k["id"], "label": k["label"], "hint": k["hint"], "source": k["source"], "status": key_status.get(k["id"])}
             for k in all_keys(cfg)]
-    return {**{k: v for k, v in cfg.items() if k != "keys"}, "keys": keys, "state": {k: v for k, v in st.items() if k != "keys"}}
+    nxt = None
+    if st.get("models_checked_at"):
+        try:
+            nxt = (datetime.fromisoformat(st["models_checked_at"]) + timedelta(minutes=cfg["scan_interval_minutes"])).isoformat()
+        except ValueError:
+            nxt = None
+    return {**{k: v for k, v in cfg.items() if k != "keys"}, "keys": keys, "next_scan_at": nxt,
+            "state": {k: v for k, v in st.items() if k != "keys"}}
 
 
 def save_config(db: Session, patch: dict[str, Any]) -> dict[str, Any]:
@@ -139,11 +193,22 @@ def save_config(db: Session, patch: dict[str, Any]) -> dict[str, Any]:
     for k, v in patch.items():
         if k in DEFAULTS and k != "keys":
             cfg[k] = v
+    if "paid_models" in patch:
+        cfg["paid_models"] = normalize_paid(patch["paid_models"] or [])
+    elif "paid_model" in patch or "paid_fallbacks" in patch:  # older clients: rebuild the list
+        first = patch.get("paid_model", cfg.get("paid_model"))
+        rest = patch.get("paid_fallbacks", cfg.get("paid_fallbacks")) or []
+        cfg["paid_models"] = normalize_paid([{"id": m, "roles": ["interactive"], "priority": i + 1}
+                                             for i, m in enumerate([first, *rest]) if m])
+    cfg.pop("paid_model", None)
+    cfg.pop("paid_fallbacks", None)
+    cfg["schedule_v2"] = True
     cfg["max_fallbacks"] = max(1, min(int(cfg["max_fallbacks"]), 5))
     cfg["scan_interval_minutes"] = max(5, min(int(cfg["scan_interval_minutes"]), 24 * 60))
     cfg["key_check_hours"] = max(1, min(int(cfg["key_check_hours"]), 24 * 7))
     _sys_save(db, CONFIG_KEY, cfg)
-    return cfg
+    sync_paid_prices(db)
+    return config(db)
 
 
 def add_key(db: Session, secret: str, label: str | None) -> dict[str, Any]:
@@ -218,8 +283,64 @@ def _score(m: dict[str, Any]) -> float:
     return round(s, 2)
 
 
+def _per_mtok(v: Any) -> float | None:
+    try:
+        return round(float(v) * 1_000_000, 4)
+    except (TypeError, ValueError):
+        return None
+
+
+def _catalog_entry(m: dict[str, Any]) -> dict[str, Any]:
+    params = set(m.get("supported_parameters") or [])
+    pricing = m.get("pricing") or {}
+    top = m.get("top_provider") or {}
+    mid = str(m["id"])
+    return {"id": mid, "name": m.get("name") or mid, "vendor": mid.split("/")[0], "free": _is_free(m),
+            "context_length": int(m.get("context_length") or 0), "max_output": top.get("max_completion_tokens"),
+            "input_per_mtok": _per_mtok(pricing.get("prompt")), "output_per_mtok": _per_mtok(pricing.get("completion")),
+            "json": bool({"response_format", "structured_outputs"} & params), "tools": "tools" in params,
+            "created": m.get("created"), "score": _score(m)}
+
+
+def catalog(db: Session) -> dict[str, Any]:
+    raw = _sys(db, CATALOG_KEY)
+    return dict(raw) if isinstance(raw, dict) else {"models": [], "updated_at": None}
+
+
+def catalog_index(db: Session) -> dict[str, dict[str, Any]]:
+    return {m["id"]: m for m in catalog(db).get("models") or []}
+
+
+def sync_paid_prices(db: Session) -> int:
+    """Write the catalogue prices of the Pilot's paid models to the platform price list (new row on change)."""
+    from decimal import Decimal
+
+    from app.models import AIModelPrice
+
+    index = catalog_index(db)
+    if not index:
+        return 0
+    added = 0
+    now = datetime.now(UTC)
+    for m in config(db).get("paid_models") or []:
+        info = index.get(m["id"])
+        if not info or info.get("input_per_mtok") is None or info.get("output_per_mtok") is None:
+            continue
+        pin, pout = Decimal(str(info["input_per_mtok"])), Decimal(str(info["output_per_mtok"]))
+        last = db.scalar(select(AIModelPrice).where(AIModelPrice.provider_kind == ProviderKind.openai_compatible.value,
+                                                    AIModelPrice.model == m["id"]).order_by(AIModelPrice.effective_from.desc()).limit(1))
+        if last is not None and Decimal(last.input_per_mtok) == pin and Decimal(last.output_per_mtok) == pout:
+            continue
+        db.add(AIModelPrice(provider_kind=ProviderKind.openai_compatible.value, model=m["id"], input_per_mtok=pin,
+                            output_per_mtok=pout, currency="USD", effective_from=now))
+        added += 1
+    if added:
+        db.flush()
+    return added
+
+
 def scan_models(db: Session) -> dict[str, Any]:
-    """List OpenRouter's models (public endpoint), keep the free text models, ranked."""
+    """List OpenRouter's models (public endpoint): full text-model catalogue, free models ranked, paid prices."""
     st = state(db)
     try:
         with _client() as c:
@@ -237,17 +358,20 @@ def scan_models(db: Session) -> dict[str, Any]:
     index = {m["id"]: {"context_length": int(m.get("context_length") or 0),
                        "prompt": (m.get("pricing") or {}).get("prompt"), "completion": (m.get("pricing") or {}).get("completion")}
              for m in data if not _is_free(m) and m.get("id") in _paid_ids(db)}
+    text_models = [_catalog_entry(m) for m in data if m.get("id") and _text_model(m)]
+    _sys_save(db, CATALOG_KEY, {"updated_at": datetime.now(UTC).isoformat(), "count": len(text_models),
+                                "models": sorted(text_models, key=lambda x: (not x["free"], -x["score"]))})
     previous = [m["id"] for m in st.get("free_models") or []][:5]
     st.update({"models_checked_at": datetime.now(UTC).isoformat(), "models_error": None, "free_models": ranked[:40],
                "free_count": len(free), "paid_index": index, "models_total": len(data)})
     st["changed"] = previous != [m["id"] for m in ranked[:5]]
+    st["prices_updated"] = sync_paid_prices(db)
     _sys_save(db, STATE_KEY, st)
     return st
 
 
 def _paid_ids(db: Session) -> set[str]:
-    cfg = config(db)
-    return {x for x in [cfg.get("paid_model"), *(cfg.get("paid_fallbacks") or [])] if x}
+    return {m["id"] for m in config(db).get("paid_models") or []}
 
 
 def check_keys(db: Session) -> dict[str, Any]:
@@ -323,19 +447,37 @@ def refresh_if_stale(db: Session) -> bool:
 
 
 # ------------------------------------------------------------------ model selection
-def free_models(db: Session, tenant_id: uuid.UUID | None = None) -> list[str]:
+def free_models(db: Session, tenant_id: uuid.UUID | None = None, profile: str = "extract", need_tokens: int = 0) -> list[str]:
+    """Free chain for a request: pinned / preferred models first, then the scanned ones ranked by the router for the
+    profile (reliability, latency, window large enough), the `openrouter/free` router last."""
     cfg = config(db)
     st = state(db)
-    scanned = [m["id"] for m in st.get("free_models") or []]
+    scanned_rows = st.get("free_models") or []
+    scanned = [m["id"] for m in scanned_rows]
     chosen = list(cfg.get("free_pinned") or []) if cfg["free_mode"] == "manual" else []
     if tenant_id is not None:
         chosen = [m for m in tenant_config(db, tenant_id).get("preferred_free") or [] if m in scanned or m in chosen] + chosen
+    chosen = [m for m in chosen if not ai_router.cooling(m)] + [m for m in chosen if ai_router.cooling(m)]
+    ranked = [m["id"] for m in ai_router.rank(scanned_rows, profile, need_tokens)]
     seen: list[str] = []
-    for m in [*chosen, *scanned]:
+    for m in [*chosen, *ranked]:
         if m not in seen:
             seen.append(m)
     n = cfg["max_fallbacks"]
     return [*seen[: max(0, n - 1)], FREE_ROUTER] if seen else [FREE_ROUTER]
+
+
+def max_free_context(db: Session) -> int:
+    return max((int(m.get("context_length") or 0) for m in state(db).get("free_models") or []), default=0)
+
+
+def paid_models_for(db: Session, role: str, need_tokens: int = 0) -> list[str]:
+    """Enabled paid models with this role, by priority; cooling ones last; too-small windows dropped if others fit."""
+    cfg = config(db)
+    ids = paid_chain_ids(cfg, role)
+    fits = [m for m in ids if not need_tokens or context_length(db, m) >= need_tokens]
+    pool = fits or ids
+    return [m for m in pool if not ai_router.cooling(m)] + [m for m in pool if ai_router.cooling(m)]
 
 
 def context_length(db: Session, model: str) -> int:
@@ -343,18 +485,24 @@ def context_length(db: Session, model: str) -> int:
     for m in st.get("free_models") or []:
         if m["id"] == model:
             return int(m["context_length"]) or 32_000
-    info = (st.get("paid_index") or {}).get(model) or {}
+    info = (st.get("paid_index") or {}).get(model) or catalog_index(db).get(model) or {}
     return int(info.get("context_length") or 32_000)
 
 
 def paid_tokens_today(db: Session, tenant_id: uuid.UUID) -> int:
-    ids = managed_ids(db, tenant_id)
-    if not ids.get("paid"):
+    """Tokens spent today on the Pilot's paid models through the platform gateway (any managed provider)."""
+    ids = [v for v in managed_ids(db, tenant_id).values() if v]
+    paid = _paid_ids(db)
+    if not ids or not paid:
         return 0
     start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
     return int(db.scalar(select(func.coalesce(func.sum(AIUsageEvent.input_tokens + AIUsageEvent.output_tokens), 0)).where(
-        AIUsageEvent.tenant_id == tenant_id, AIUsageEvent.provider_id == uuid.UUID(ids["paid"]),
-        AIUsageEvent.created_at >= start)) or 0)
+        AIUsageEvent.tenant_id == tenant_id, AIUsageEvent.provider_id.in_([uuid.UUID(i) for i in ids]),
+        AIUsageEvent.model.in_(paid), AIUsageEvent.created_at >= start)) or 0)
+
+
+def paid_allowed(db: Session, tenant_id: uuid.UUID) -> bool:
+    return paid_tokens_today(db, tenant_id) < paid_budget(db, tenant_id)
 
 
 def paid_budget(db: Session, tenant_id: uuid.UUID) -> int:
@@ -434,7 +582,7 @@ def pick(db: Session, tenant_id: uuid.UUID, feature: str | None, own: AIProvider
     managed = ensure_managed(db, tenant_id)
     interactive = feature is not None and feature not in PROCESSING_FEATURES and not feature.startswith("embedding")
     tier = (tcfg.get("interactive_tier") or cfg["interactive_tier"]) if interactive else "free"
-    if tier == "paid" and "paid" in managed and paid_tokens_today(db, tenant_id) < paid_budget(db, tenant_id):
+    if tier == "paid" and "paid" in managed and paid_models_for(db, "interactive") and paid_allowed(db, tenant_id):
         return managed["paid"]
     return managed["free"]
 
@@ -448,27 +596,46 @@ def fallback_for(db: Session, tenant_id: uuid.UUID, primary: AIProvider) -> AIPr
     return None if free.id == primary.id else free
 
 
-def build_config(p: AIProvider, model: str | None) -> ProviderConfig:
-    """Request settings for a managed provider: platform keys, model + fallbacks, token caps."""
+def build_config(p: AIProvider, model: str | None, *, feature: str | None = None, need_tokens: int = 0) -> ProviderConfig:
+    """Request settings for a managed provider: platform keys, routed model chain, answer cap.
+
+    ``need_tokens`` (prompt + answer) lets the router prefer models whose window holds the whole request: when no
+    free model can, a paid model with the « long documents » role is put first (within the daily budget)."""
     db = object_session(p)
     assert db is not None
     cfg = config(db)
     keys = [k["secret"] for k in all_keys(cfg)]
+    profile = ai_router.profile_of(feature)
+    caps = (cfg.get("optimize") or {}).get("feature_caps") or {}
+    paid_ok = p.tenant_id is not None and paid_allowed(db, p.tenant_id)
+    extra_slot = 0
     if p.name == NAME_PAID:
-        chain = [model or cfg["paid_model"], *(cfg.get("paid_fallbacks") or [])]
-        chain += free_models(db, p.tenant_id)[:1]  # a free model as the last resort
-        max_out = cfg["max_output_tokens"]["paid"]
+        chain = paid_models_for(db, "interactive", need_tokens)
+        if model and model in chain:
+            chain = [model, *[m for m in chain if m != model]]
+        chain += free_models(db, p.tenant_id, profile, need_tokens)[:1]  # a free model as the last resort
+        entry = next((m for m in cfg["paid_models"] if chain and m["id"] == chain[0]), None)
+        max_out = ai_router.output_cap(feature, (entry or {}).get("max_output") or cfg["max_output_tokens"]["paid"], caps)
         extra: dict[str, Any] = {}
     else:
-        free = free_models(db, p.tenant_id)
-        chain = [model, *free] if model and model not in free else free
-        max_out = cfg["max_output_tokens"]["free"]
+        free = free_models(db, p.tenant_id, profile, need_tokens)
+        chain = [model, *free] if model and model not in free and model != FREE_ROUTER and not ai_router.cooling(model) else free
+        if need_tokens and paid_ok and max_free_context(db) and need_tokens > max_free_context(db):
+            longs = paid_models_for(db, "long_context", need_tokens)
+            if longs:  # no free window is large enough: a paid long-document model rather than truncation
+                chain = [longs[0], *chain]
+                ai_router.count("truncation_avoided")
+        elif paid_ok and (proc := paid_models_for(db, "processing", need_tokens)[:1]):
+            chain = [*chain, *proc]  # a paid model behind the free chain: the request still gets an answer
+            extra_slot = 1
+        max_out = ai_router.output_cap(feature, cfg["max_output_tokens"]["free"], caps)
         extra = {"response_format": None}  # many free models reject it; answers are parsed leniently
     seen: list[str] = []
     for m in chain:
         if m and m not in seen:
             seen.append(m)
-    seen = seen[: max(cfg["max_fallbacks"], 2)]
+    limit = min(6, max(cfg["max_fallbacks"], 2) + extra_slot)
+    seen = seen[:limit] if not extra_slot else [*seen[: limit - 1], seen[-1]]
     extra["models"] = seen
     extra["usage"] = {"include": True}
     settings = get_settings()
@@ -476,6 +643,14 @@ def build_config(p: AIProvider, model: str | None) -> ProviderConfig:
                           temperature=p.temperature, max_tokens=max_out, timeout_seconds=p.timeout_seconds,
                           extra_body=extra, extra_headers={"HTTP-Referer": settings.openrouter_site_url, "X-Title": "Filewit AI"},
                           alt_keys=tuple(keys[1:]))
+
+
+def expected_output(db: Session, p: AIProvider, feature: str | None) -> int:
+    """Answer tokens to reserve in the window for this feature on this managed provider."""
+    cfg = config(db)
+    caps = (cfg.get("optimize") or {}).get("feature_caps") or {}
+    tier = "paid" if p.name == NAME_PAID else "free"
+    return ai_router.output_cap(feature, cfg["max_output_tokens"][tier], caps)
 
 
 # ------------------------------------------------------------------ token management
@@ -505,7 +680,7 @@ def usage_summary(db: Session, tenant_id: uuid.UUID | None = None, days: int = 3
     if tenant_id is not None:
         q = q.where(AIUsageEvent.tenant_id == tenant_id)
     q = q.group_by(AIUsageEvent.tenant_id, AIUsageEvent.provider_id, AIUsageEvent.status)
-    tiers = {"free": {"requests": 0, "errors": 0, "tokens": 0}, "paid": {"requests": 0, "errors": 0, "tokens": 0}}
+    tiers = {"free": {"requests": 0, "errors": 0, "tokens": 0, "cached": 0}, "paid": {"requests": 0, "errors": 0, "tokens": 0, "cached": 0}}
     managed_cache: dict[uuid.UUID, dict[str, str]] = {}
     for tid, pid, status, n, tin, tout in db.execute(q):
         ids = managed_cache.setdefault(tid, managed_ids(db, tid))
@@ -514,6 +689,8 @@ def usage_summary(db: Session, tenant_id: uuid.UUID | None = None, days: int = 3
             continue
         tiers[tier]["requests"] += n
         tiers[tier]["tokens"] += int(tin) + int(tout)
-        if status != "success":
+        if status == "error":
             tiers[tier]["errors"] += n
+        elif status == "cached":
+            tiers[tier]["cached"] += n
     return {"days": days, "tiers": tiers}

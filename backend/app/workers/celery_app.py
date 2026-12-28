@@ -39,7 +39,7 @@ celery_app.conf.update(
         "risk-sweep": {"task": "documind.risk_sweep", "schedule": 86400.0},
         "auto-processing-sweep": {"task": "documind.auto_processing_sweep", "schedule": 3600.0},
         # ticks every 5 min; the scan itself runs every `scan_interval_minutes` (30) and key checks every 24 h
-        "openrouter-refresh": {"task": "documind.openrouter_refresh", "schedule": 300.0},
+        "openrouter-refresh": {"task": "documind.openrouter_refresh", "schedule": 60.0},  # runs the scan when due
         "victor-delegations": {"task": "documind.victor_delegations_sweep", "schedule": 600.0},
         "due-dates": {"task": "documind.due_dates_sweep", "schedule": 3600.0},
         "checkout-alerts": {"task": "documind.checkout_alerts_sweep", "schedule": 3600.0},

@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import NotFound, ValidationFailed
 from app.database.session import get_db, set_session_tenant
 from app.security.context import Principal, require, require_platform
-from app.services import ai_service
+from app.services import ai_router, ai_service
 from app.services import openrouter_service as orr
 
 router = APIRouter(tags=["openrouter"])
@@ -20,7 +20,54 @@ router = APIRouter(tags=["openrouter"])
 @router.get("/platform/openrouter")
 def pilot_get(_: Principal = Depends(require_platform("platform:read")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     set_session_tenant(db, None, bypass_rls=True)
-    return {**orr.public_config(db), "usage": orr.usage_summary(db)}
+    return {**orr.public_config(db), "usage": orr.usage_summary(db), **_router_view(db)}
+
+
+def _router_view(db: Session) -> dict[str, Any]:
+    cfg = orr.config(db)
+    st = orr.state(db)
+    index = orr.catalog_index(db)
+    cat = orr.catalog(db)
+    paid = [{**m, "catalog": {k: index[m["id"]].get(k) for k in ("name", "context_length", "max_output", "input_per_mtok",
+                                                                    "output_per_mtok", "json", "tools")} if m["id"] in index else None}
+            for m in cfg["paid_models"]]
+    watched = [m["id"] for m in (st.get("free_models") or [])[:15]] + [m["id"] for m in cfg["paid_models"]]
+    watched += [m for m in ai_router.known_models() if m not in watched][:15]
+    profiles = {p: orr.free_models(db, None, p) for p in ("extract", "long", "chat")}
+    return {"paid_models_view": paid, "catalog_info": {"updated_at": cat.get("updated_at"), "count": cat.get("count", 0)},
+            "health": ai_router.health_table(watched), "profiles": profiles, "profile_labels": ai_router.PROFILE_LABELS,
+            "feature_caps_default": ai_router.FEATURE_CAPS, "savings": ai_router.savings(30)}
+
+
+@router.get("/platform/openrouter/catalog")
+def pilot_catalog(q: str = "", tier: Literal["all", "free", "paid"] = "all", limit: int = 60,
+                  _: Principal = Depends(require_platform("platform:read")), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    """The model catalogue filled by the scheduled scan (search by id, name or vendor)."""
+    set_session_tenant(db, None, bypass_rls=True)
+    cat = orr.catalog(db)
+    needle = q.strip().lower()
+    rows = [m for m in cat.get("models") or []
+            if (tier == "all" or (tier == "free") == bool(m.get("free")))
+            and (not needle or needle in m["id"].lower() or needle in str(m.get("name", "")).lower())]
+    if tier == "paid":
+        rows.sort(key=lambda m: (m.get("input_per_mtok") or 0) + (m.get("output_per_mtok") or 0))
+    return {"updated_at": cat.get("updated_at"), "total": len(rows), "models": rows[: max(1, min(limit, 300))]}
+
+
+class PaidModelIn(BaseModel):
+    id: str = Field(min_length=3, max_length=120)
+    label: str | None = Field(default=None, max_length=80)
+    enabled: bool = True
+    roles: list[Literal["interactive", "processing", "long_context"]] = Field(default_factory=lambda: ["interactive"], min_length=1)
+    priority: int = Field(default=1, ge=1, le=99)
+    max_output: int | None = Field(default=None, ge=128, le=32_000)
+
+
+class OptimizeIn(BaseModel):
+    compact: bool = True
+    cache: bool = True
+    cache_ttl_hours: int = Field(default=72, ge=1, le=24 * 30)
+    feature_caps: dict[str, int] = Field(default_factory=dict)
 
 
 class PilotIn(BaseModel):
@@ -37,6 +84,8 @@ class PilotIn(BaseModel):
     max_output_tokens: dict[str, int] | None = None
     context_ratio: float | None = Field(default=None, ge=0.3, le=0.95)
     paid_daily_tokens_per_tenant: int | None = Field(default=None, ge=0, le=100_000_000)
+    paid_models: list[PaidModelIn] | None = Field(default=None, max_length=12)
+    optimize: OptimizeIn | None = None
 
 
 @router.put("/platform/openrouter")
@@ -46,12 +95,23 @@ def pilot_put(body: PilotIn, p: Principal = Depends(require_platform("platform:a
     patch = body.model_dump(exclude_unset=True)
     if "paid_model" in patch and patch["paid_model"] is not None:
         patch["paid_model"] = patch["paid_model"].strip() or None
+    if body.paid_models is not None:
+        index = orr.catalog_index(db)
+        unknown = [m.id for m in body.paid_models if index and m.id not in index]
+        if unknown:
+            raise ValidationFailed(f"Modèle introuvable dans le catalogue OpenRouter : {', '.join(unknown)}")
+        free = [m.id for m in body.paid_models if index.get(m.id, {}).get("free")]
+        if free:
+            raise ValidationFailed(f"Modèle gratuit, pas payant : {', '.join(free)}")
+    if body.optimize is not None:
+        patch["optimize"]["feature_caps"] = {k: max(50, min(int(v), 16_000)) for k, v in body.optimize.feature_caps.items()
+                                             if k in ai_router.FEATURE_CAPS}
     if "max_output_tokens" in patch and patch["max_output_tokens"] is not None:
         patch["max_output_tokens"] = {k: max(128, min(int(v), 16_000)) for k, v in patch["max_output_tokens"].items() if k in ("free", "paid")}
     orr.save_config(db, patch)
     orr.sync_all_managed(db)
     p.audit(db, "openrouter.configure", resource_type="platform", details={k: v for k, v in patch.items()})
-    return orr.public_config(db)
+    return {**orr.public_config(db), "usage": orr.usage_summary(db), **_router_view(db)}
 
 
 class KeyIn(BaseModel):
@@ -85,7 +145,7 @@ def pilot_refresh(p: Principal = Depends(require_platform("platform:administer")
                   db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     set_session_tenant(db, None, bypass_rls=True)
     orr.refresh(db, force=True)
-    return orr.public_config(db)
+    return {**orr.public_config(db), "usage": orr.usage_summary(db), **_router_view(db)}
 
 
 # ------------------------------------------------------------------ organisation
@@ -98,6 +158,7 @@ def _tenant_view(db: Session, p: Principal) -> dict[str, Any]:
     return {
         "available": orr.available(db), "in_use": in_use, "platform_mode": cfg["mode"],
         "own_provider": own.name if own else None, "paid_model": cfg.get("paid_model"),
+        "paid_models": [{"id": m["id"], "label": m["label"], "roles": m["roles"]} for m in cfg["paid_models"] if m["enabled"]],
         "pilot_interactive_tier": cfg["interactive_tier"], "settings": tcfg,
         "free_models": [{k: m[k] for k in ("id", "name", "context_length", "json")} for m in st.get("free_models") or []][:25],
         "active_free": orr.free_models(db, p.tenant_id), "models_checked_at": st.get("models_checked_at"),

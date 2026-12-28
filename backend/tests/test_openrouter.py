@@ -59,10 +59,14 @@ class FakeOpenRouter:
 
 @pytest.fixture
 def fake_or() -> Iterator[FakeOpenRouter]:
+    from app.services import ai_router
+
+    ai_router.store.reset()
     fake = FakeOpenRouter()
     providers.transport = httpx.MockTransport(fake)
     yield fake
     providers.transport = None
+    ai_router.store.reset()
 
 
 def test_pilot_keys_scan_and_tier_routing(client: TestClient, root_token: str, two_tenants: dict, fake_or: FakeOpenRouter) -> None:
@@ -95,7 +99,7 @@ def test_pilot_keys_scan_and_tier_routing(client: TestClient, root_token: str, t
         assert res.data and res.data["status"] == "ok"
     chat = fake_or.chats[-1]
     assert chat["models"][0] == "meta-llama/llama-3.3-70b-instruct:free" and chat["models"][-1] == orr.FREE_ROUTER
-    assert "response_format" not in chat and chat["max_tokens"] == 1500
+    assert "response_format" not in chat and chat["max_tokens"] == 900  # summary cap (token optimisation)
     assert fake_or.keys_seen[-2:] == ["sk-or-v1-good-1111111111", "sk-or-v1-refused-0000000000"]  # rotated
 
     # paid model for interactive work, free for processing; budget exhausted → free tier

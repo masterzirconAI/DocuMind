@@ -355,14 +355,14 @@ def page_html(p: dict) -> str:
 <meta property="og:title" content="{esc(p['title'])}"><meta property="og:description" content="{esc(p['description'])}">
 <meta property="og:url" content="{url}"><meta property="og:image" content="{SITE}/og-image.png">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/site.css">
 <script type="application/ld+json">{json.dumps(ld, ensure_ascii=False)}</script>
 </head>
 <body>
-<header><div class="wrap"><a class="brand" href="/a-propos"><img src="/logo.svg" alt="" width="28" height="28">{BRAND}</a>
+<header><div class="wrap"><a class="brand" href="/a-propos"><img src="/brand/filewit-mark-64.png" alt="" width="32" height="32">{BRAND}</a>
 <nav aria-label="Navigation principale">{nav}</nav><a class="cta" href="/login">Essai gratuit 3 jours</a></div></header>
 <div class="hero{' tooled' if p.get('tool') else ''}"><div class="wrap"><h1>{esc(p['h1'])}</h1><p>{esc(p['lead'])}</p></div></div>
 <main><div class="wrap">{TOOL if p.get("tool") else ""}{body}{faq_html}{"" if p.get("custom") else metiers}</div></main>
@@ -408,7 +408,7 @@ SOFTWARE_LD = {"@context": "https://schema.org", "@type": "SoftwareApplication",
                "offers": {"@type": "Offer", "description": "Démo gratuite de 3 jours", "price": "0", "priceCurrency": "EUR"},
                "publisher": {"@type": "Organization", "name": "ZirconAI", "url": "https://zirconai.fr"}}
 ORG_LD = {"@context": "https://schema.org", "@type": "Organization", "name": "ZirconAI", "url": "https://zirconai.fr",
-          "brand": {"@type": "Brand", "name": BRAND}, "logo": f"{SITE}/logo.svg"}
+          "brand": {"@type": "Brand", "name": BRAND}, "logo": f"{SITE}/brand/filewit-mark-512.png"}
 
 
 def llms_txt() -> str:
