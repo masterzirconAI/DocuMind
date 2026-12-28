@@ -1,9 +1,54 @@
 @echo off
-rem Filewit AI - recopie deploy\.env.prod dans l'API de production (WSL) et redemarre les conteneurs. Sans droits administrateur.
+rem Filewit AI - recopie deploy\.env.prod dans l'API de production (WSL), met a jour les images et redemarre les conteneurs.
+rem Chaque etape s'affiche ; un rapport est ecrit dans diagnostic-api.txt a la fin.
 cd /d "%~dp0"
+set "DISTRO=Ubuntu-24.04"
 set "ENVWIN=%~dp0deploy\.env.prod"
-for /f "delims=" %%p in ('wsl -d Ubuntu-24.04 -u root -- wslpath -a "%ENVWIN%"') do set "ENVWSL=%%p"
-wsl -d Ubuntu-24.04 -u root -- bash -c "install -m 600 '%ENVWSL%' /opt/documind-prod/.env.prod && cd /opt/documind-prod && docker compose -f docker-compose.prod.yml --env-file .env.prod pull api worker beat web && docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --force-recreate api worker beat web caddy"
+
 echo.
-echo API redemarree. Patientez une minute, puis lancez Diagnostic-API.bat si besoin.
-timeout /t 5 >nul
+echo [1/6] Demarrage de WSL (%DISTRO%)...
+echo       Si rien ne bouge apres 1 minute : fermez cette fenetre, lancez "wsl --shutdown" dans PowerShell, puis relancez ce fichier.
+wsl -d %DISTRO% -u root -- true
+if errorlevel 1 (
+  echo WSL ne repond pas. Lancez "wsl --shutdown" dans PowerShell puis relancez ce fichier.
+  pause
+  exit /b 1
+)
+if not exist "%ENVWIN%" (
+  echo Fichier introuvable : %ENVWIN%
+  pause
+  exit /b 1
+)
+for /f "delims=" %%p in ('wsl -d %DISTRO% -u root -- wslpath -a "%ENVWIN%"') do set "ENVWSL=%%p"
+
+echo [2/6] Docker...
+wsl -d %DISTRO% -u root -- bash -c "docker info >/dev/null 2>&1 || service docker start >/dev/null 2>&1 || (nohup dockerd >/var/log/dockerd.log 2>&1 &); for i in $(seq 1 45); do docker info >/dev/null 2>&1 && echo '      Docker pret.' && exit 0; sleep 2; done; echo 'Docker ne demarre pas.'; exit 1"
+if errorlevel 1 (
+  pause
+  exit /b 1
+)
+
+echo [3/6] Copie de la configuration (.env.prod)...
+wsl -d %DISTRO% -u root -- bash -c "install -m 600 '%ENVWSL%' /opt/documind-prod/.env.prod && grep -E '^(DOMAIN|API_DOMAIN)=' /opt/documind-prod/.env.prod | sed 's/^/      /'"
+
+echo [4/6] Telechargement des dernieres images (plusieurs minutes si une mise a jour est disponible)...
+wsl -d %DISTRO% -u root -- bash -c "cd /opt/documind-prod && docker compose -f docker-compose.prod.yml --env-file .env.prod pull api worker beat web"
+
+echo [5/6] Redemarrage des conteneurs...
+wsl -d %DISTRO% -u root -- bash -c "cd /opt/documind-prod && docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --force-recreate api worker beat web caddy"
+rem Relance la tache qui garde WSL actif apres la fermeture de cette fenetre (ancien et nouveau nom).
+schtasks /run /tn "Filewit AI - API" >nul 2>&1
+schtasks /run /tn "Doctasens AI - API" >nul 2>&1
+
+echo [6/6] Verification (40 s)...
+timeout /t 40 >nul
+for %%h in (api.filewitai.zirconai.fr api.doctasensai.zirconai.fr) do (
+  curl.exe -s -m 15 -o nul -w "      %%h : HTTP %%{http_code}" --resolve %%h:443:127.0.0.1 https://%%h/api/v1/health/live
+  echo.
+)
+echo       (HTTP 200 = certificat et API OK ; HTTP 000 = certificat pas encore obtenu ou API arretee)
+
+wsl -d %DISTRO% -u root -- bash -c "cd /opt/documind-prod && docker compose -f docker-compose.prod.yml --env-file .env.prod ps -a && echo ===== CADDY && docker compose -f docker-compose.prod.yml --env-file .env.prod logs --no-color --tail 60 caddy && echo ===== API && docker compose -f docker-compose.prod.yml --env-file .env.prod logs --no-color --tail 60 api" > diagnostic-api.txt 2>&1
+echo.
+echo Termine. Rapport ecrit dans diagnostic-api.txt.
+pause
