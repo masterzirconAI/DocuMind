@@ -97,9 +97,9 @@ def fallback_chain(db: Session, tenant_id: uuid.UUID, provider: AIProvider) -> l
         fb = active_provider(db, tenant_id, provider.fallback_provider_id)
         if fb is not None and fb.id != provider.id:
             chain.append(fb)
-    free = orr.fallback_for(db, tenant_id, provider)
-    if free is not None and all(free.id != c.id for c in chain):
-        chain.append(free)
+    for fb in orr.platform_fallbacks(db, tenant_id, provider):  # OpenRouter free tier, then the free providers
+        if all(fb.id != c.id for c in chain):
+            chain.append(fb)
     return chain
 
 

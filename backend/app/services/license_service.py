@@ -55,6 +55,42 @@ MODULES: dict[str, dict[str, Any]] = {
     "victor": {"label": "Victor — assistant orchestrateur", "group": "Intelligence", "parent": "ai"},
     "agents": {"label": "IA agentique (agents spécialisés coordonnés par Victor)", "group": "Intelligence", "parent": "ai"},
 }
+# What each licence brings, shown in the administrator's catalogue (the Pilot's own description, if any, comes first)
+MODULE_HELP: dict[str, str] = {
+    "users": "Des comptes supplémentaires pour votre organisation, au-delà de ceux inclus dans votre offre.",
+    "ged": "Le socle documentaire : dépôt, dossiers, versions, check-out / check-in, corbeille de deux mois, GUID de traçabilité.",
+    "ocr": "Lecture du texte des documents numérisés et des images, pour la recherche et l'extraction des informations.",
+    "search": "Recherche plein texte et par métadonnées, filtres avancés, vues enregistrées et partagées.",
+    "sharing": "Partage de documents avec des personnes extérieures par lien sécurisé : expiration, mot de passe, lecture seule, journal des accès.",
+    "workflows": "Circuits de validation à étapes et workflows à états, avec délais, relances, escalade et affectation automatique.",
+    "signature": "Signature électronique des documents par des membres ou des personnes externes, avec preuves et certificat.",
+    "ai": "Classement automatique, extraction des métadonnées et découpage des lots par l'IA.",
+    "lina": "Lina répond à vos questions sur vos documents, avec les sources citées, et la recherche comprend le sens des phrases.",
+    "victor": "Victor exécute des tâches pour vous : recherches, comptages, rapports, filtres, actions proposées puis confirmées.",
+    "agents": "Des agents IA spécialisés (projet, qualité, analyse…) que Victor coordonne pour les tâches longues.",
+    "connectors": "Toute la famille des connecteurs d'import : e-mail, SharePoint, OneDrive, S3, Azure, Google Drive, SFTP, API.",
+    "connector.imap": "Les e-mails reçus sur une boîte dédiée deviennent des documents classés, avec leurs pièces jointes.",
+    "connector.sharepoint": "Import des documents de SharePoint et de OneDrive.",
+    "connector.watched_folder": "Les fichiers déposés dans un dossier surveillé du serveur sont importés automatiquement.",
+    "connector.s3": "Import depuis un compartiment Amazon S3 ou compatible.",
+    "connector.azure_blob": "Import depuis un conteneur Azure Blob Storage.",
+    "connector.google_drive": "Import depuis Google Drive, Google Docs convertis en PDF.",
+    "connector.sftp": "Import depuis un serveur SFTP, avec vérification de l'empreinte du serveur.",
+    "connector.onedrive": "Import du OneDrive d'une personne.",
+    "connector.sharepoint_library": "Import d'une bibliothèque SharePoint par l'adresse du site.",
+    "connector.sharepoint_list": "Une liste SharePoint alimente un référentiel (clients, fournisseurs…).",
+    "connector.outlook": "Import des pièces jointes d'une boîte Microsoft 365 / Outlook.",
+    "connector.http_files": "Récupération de fichiers depuis une API HTTPS.",
+    "connector.http_records": "Alimentation d'un référentiel depuis une API HTTPS.",
+    "api": "Clés d'API pour alimenter Filewit AI depuis vos logiciels (documents, références, check-out / check-in).",
+    "webhooks": "Vos applications sont prévenues en temps réel des événements (document créé, validé…).",
+    "projects": "Gestion de projet : Kanban, sprints, Gantt, risques et capacité de l'équipe.",
+    "reporting": "Rapports personnels et d'organisation, partage soumis à validation, export CSV.",
+    "sso": "Connexion avec les comptes de l'entreprise (Microsoft Entra ID, Google), obligatoire en option.",
+    "support": "Signalement des anomalies avec pré-synthèse et suivi des tickets par l'équipe Filewit.",
+}
+
+
 METRICS = {"users": "Utilisateurs", "storage_bytes": "Stockage (octets)", "ai_credits_monthly": "Crédits IA / mois"}
 
 

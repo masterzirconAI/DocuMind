@@ -13,7 +13,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -23,6 +23,7 @@ from app.database.session import get_db, set_session_tenant
 from app.models import Document, PlatformRole, SupportMessage, SupportTicket, Tenant, User
 from app.repositories.base import get_owned
 from app.security.context import Principal, require, require_platform
+from app.services import support_agent
 from app.services.license_service import check_module, require_module
 from app.services.notification_service import notify
 
@@ -42,6 +43,10 @@ class MessageIn(BaseModel):
     body: str = Field(min_length=1, max_length=10_000)
 
 
+class ChoiceIn(BaseModel):
+    choice_id: str = Field(min_length=1, max_length=20)
+
+
 class TicketUpdate(BaseModel):
     status: Literal["open", "in_progress", "waiting", "resolved", "closed"] | None = None
     priority: Literal["low", "normal", "high", "urgent"] | None = None
@@ -49,17 +54,24 @@ class TicketUpdate(BaseModel):
 
 
 def _out(db: Session, t: SupportTicket, *, messages: bool = False, tenant_name: str | None = None) -> dict[str, Any]:
-    ids = {t.created_by, t.assigned_to} | ({m.author_id for m in t.messages} if messages else set())
+    ids = {t.created_by, t.assigned_to} | ({m.author_id for m in t.messages if m.author_id} if messages else set())
     names = dict(db.execute(select(User.id, User.full_name).where(User.id.in_([i for i in ids if i]))).all())
     out = {"id": str(t.id), "number": t.number, "tenant_id": str(t.tenant_id), "tenant": tenant_name, "module": t.module,
            "title": t.title, "description": t.description, "context": t.context, "priority": t.priority,
            "status": t.status, "created_by_name": names.get(t.created_by),
            "assigned_to_name": names.get(t.assigned_to) if t.assigned_to else None,
            "created_at": t.created_at, "updated_at": t.updated_at, "closed_at": t.closed_at,
-           "message_count": len(t.messages)}
+           "message_count": len(t.messages), "handled_by": t.handled_by, "escalated_at": t.escalated_at,
+           "agent_turns": t.agent_turns}
     if messages:
-        out["messages"] = [{"id": str(m.id), "body": m.body, "from_support": m.from_support,
-                            "author_name": names.get(m.author_id), "created_at": m.created_at} for m in t.messages]
+        last_agent = next((m for m in reversed(t.messages) if m.author_kind == "agent"), None)
+        out["messages"] = [{"id": str(m.id), "body": m.body, "from_support": m.from_support, "author_kind": m.author_kind,
+                            "author_name": ("Agent support Filewit" if m.author_kind == "agent" else
+                                            "Filewit" if m.author_kind == "system" else names.get(m.author_id)),
+                            "recommendations": (m.extra or {}).get("recommendations") or [],
+                            "choices": (m.extra or {}).get("choices") or [] if (m is last_agent and t.handled_by == "agent"
+                                                                                and t.status not in ("resolved", "closed")) else [],
+                            "created_at": m.created_at} for m in t.messages]
     return out
 
 
@@ -70,16 +82,21 @@ def _support_users(db: Session) -> list[uuid.UUID]:
 
 # ------------------------------------------------------------------ tenant side
 @router.post("/support/tickets", status_code=201, dependencies=[Depends(require_module("support"))])
-def create_ticket(body: TicketIn, p: Principal = Depends(require()), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+def create_ticket(body: TicketIn, tasks: BackgroundTasks, p: Principal = Depends(require()),
+                  db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     number = (db.scalar(select(func.max(SupportTicket.number)).where(SupportTicket.tenant_id == p.tenant_id)) or 0) + 1
+    agent = support_agent.enabled(db, p.tenant_id)
     t = SupportTicket(tenant_id=p.tenant_id, number=number, created_by=p.user.id, module=body.module, title=body.title,
-                      description=body.description, context=[c[:1000] for c in body.context], priority=body.priority)
+                      description=body.description, context=[c[:1000] for c in body.context], priority=body.priority,
+                      handled_by="agent" if agent else "human")
     db.add(t)
     db.flush()
     p.audit(db, "support.ticket_created", resource_type="support_ticket", resource_id=t.id,
             details={"number": number, "module": body.module, "priority": body.priority})
     db.commit()
     db.refresh(t)
+    if agent:  # the agent answers right after the response (the page shows « l'agent rédige sa réponse… »)
+        tasks.add_task(support_agent.run_turn, t.tenant_id, t.id)
     return _out(db, t)
 
 
@@ -104,16 +121,64 @@ def get_ticket(ticket_id: uuid.UUID, p: Principal = Depends(require()), db: Sess
 
 
 @router.post("/support/tickets/{ticket_id}/messages")
-def reply(ticket_id: uuid.UUID, body: MessageIn, p: Principal = Depends(require()), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+def reply(ticket_id: uuid.UUID, body: MessageIn, tasks: BackgroundTasks, p: Principal = Depends(require()),
+          db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     t = get_owned(db, SupportTicket, p.tenant_id, ticket_id, label="Ticket")
     _visible(p, t)
-    db.add(SupportMessage(tenant_id=t.tenant_id, ticket_id=t.id, author_id=p.user.id, from_support=False, body=body.body))
-    if t.status in ("waiting", "resolved"):
-        t.status = "open"
+    return _user_message(db, t, p, body.body, tasks)
+
+
+def _user_message(db: Session, t: SupportTicket, p: Principal, text: str, tasks: BackgroundTasks) -> dict[str, Any]:
+    db.add(SupportMessage(tenant_id=t.tenant_id, ticket_id=t.id, author_id=p.user.id, from_support=False, author_kind="user", body=text))
+    if t.status in ("waiting", "resolved", "closed"):
+        t.status, t.closed_at = "open", None
     t.updated_at = datetime.now(UTC)
     db.commit()
     db.refresh(t)
+    if t.handled_by == "agent":
+        tasks.add_task(support_agent.run_turn, t.tenant_id, t.id)
     return _out(db, t, messages=True)
+
+
+@router.post("/support/tickets/{ticket_id}/choice")
+def choose(ticket_id: uuid.UUID, body: ChoiceIn, tasks: BackgroundTasks, p: Principal = Depends(require()),
+           db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    """The user clicks one of the agent's choices: resolved (closes), human (hand-over) or a suggested reply."""
+    t = get_owned(db, SupportTicket, p.tenant_id, ticket_id, label="Ticket")
+    _visible(p, t)
+    last = next((m for m in reversed(t.messages) if m.author_kind == "agent"), None)
+    choice = next((c for c in ((last.extra or {}).get("choices") or []) if c.get("id") == body.choice_id), None) if last else None
+    if choice is None or t.handled_by != "agent" or t.status in ("resolved", "closed"):
+        raise NotFound("This choice is no longer available")
+    if choice["kind"] == "resolved":
+        db.add(SupportMessage(tenant_id=t.tenant_id, ticket_id=t.id, author_id=p.user.id, author_kind="user", body=choice["label"]))
+        t.status, t.closed_at, t.updated_at = "closed", datetime.now(UTC), datetime.now(UTC)
+        p.audit(db, "support.ticket_resolved_by_agent", resource_type="support_ticket", resource_id=t.id, details={"turns": t.agent_turns})
+        db.commit()
+        db.refresh(t)
+        return _out(db, t, messages=True)
+    if choice["kind"] == "human":
+        return _to_human(db, t, p)
+    return _user_message(db, t, p, choice["label"], tasks)
+
+
+def _to_human(db: Session, t: SupportTicket, p: Principal) -> dict[str, Any]:
+    db.add(SupportMessage(tenant_id=t.tenant_id, ticket_id=t.id, author_id=p.user.id, author_kind="user",
+                          body="Je souhaite parler au support humain."))
+    support_agent.escalate(db, t, "à votre demande")
+    p.audit(db, "support.ticket_escalated", resource_type="support_ticket", resource_id=t.id, details={"by": "user"})
+    db.commit()
+    db.refresh(t)
+    return _out(db, t, messages=True)
+
+
+@router.post("/support/tickets/{ticket_id}/escalate")
+def to_human(ticket_id: uuid.UUID, p: Principal = Depends(require()), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    t = get_owned(db, SupportTicket, p.tenant_id, ticket_id, label="Ticket")
+    _visible(p, t)
+    if t.handled_by == "human":
+        return _out(db, t, messages=True)
+    return _to_human(db, t, p)
 
 
 @router.post("/support/tickets/{ticket_id}/close")
@@ -136,9 +201,12 @@ def _platform(db: Session) -> Session:
 
 @router.get("/platform/support/tickets")
 def support_queue(state: Literal["open", "closed", "all"] = "open", tenant_id: uuid.UUID | None = None,
+                  handled_by: Literal["human", "agent", "all"] = "all",
                   _: Principal = Depends(SUPPORT), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     _platform(db)
     stmt = select(SupportTicket)
+    if handled_by != "all":
+        stmt = stmt.where(SupportTicket.handled_by == handled_by)
     if state == "open":
         stmt = stmt.where(SupportTicket.status.in_(OPEN))
     elif state == "closed":
@@ -148,8 +216,11 @@ def support_queue(state: Literal["open", "closed", "all"] = "open", tenant_id: u
     tenants = dict(db.execute(select(Tenant.id, Tenant.name)).all())
     counts = dict(db.execute(select(SupportTicket.status, func.count()).group_by(SupportTicket.status)).all())
     rows = db.scalars(stmt.order_by(SupportTicket.updated_at.desc()).limit(500))
+    by_agent = dict(db.execute(select(SupportTicket.handled_by, func.count()).where(SupportTicket.status.in_(OPEN))
+                               .group_by(SupportTicket.handled_by)).all())
     return {"counts": {"open": sum(v for k, v in counts.items() if k in OPEN),
-                       "closed": sum(v for k, v in counts.items() if k not in OPEN)},
+                       "closed": sum(v for k, v in counts.items() if k not in OPEN),
+                       "open_human": by_agent.get("human", 0), "open_agent": by_agent.get("agent", 0)},
             "items": [_out(db, t, tenant_name=tenants.get(t.tenant_id)) for t in rows]}
 
 
@@ -173,7 +244,9 @@ def support_reply(ticket_id: uuid.UUID, body: MessageIn, p: Principal = Depends(
                   db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     _platform(db)
     t = _ticket(db, ticket_id)
-    db.add(SupportMessage(tenant_id=t.tenant_id, ticket_id=t.id, author_id=p.user.id, from_support=True, body=body.body))
+    db.add(SupportMessage(tenant_id=t.tenant_id, ticket_id=t.id, author_id=p.user.id, from_support=True, author_kind="human", body=body.body))
+    if t.handled_by == "agent":  # a person takes over from the agent
+        t.handled_by, t.escalated_at = "human", datetime.now(UTC)
     if t.status == "open":
         t.status = "in_progress"
     t.assigned_to = t.assigned_to or p.user.id

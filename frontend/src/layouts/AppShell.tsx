@@ -321,7 +321,7 @@ export function AppShell() {
               {session.platform_capabilities.includes("platform:administer") &&
                 <NavEntry item={{ to: "/platform/builder", label: t("Smart Builder"), icon: BuilderIcon }} />}
               <NavEntry item={{ to: "/platform/rag", label: t("Moteur RAG"), icon: BrainCircuit }} />
-              <NavEntry item={{ to: "/platform/openrouter", label: t("OpenRouter"), icon: Route }} />
+              <NavEntry item={{ to: "/platform/openrouter", label: t("Fournisseurs d'IA"), icon: Route }} />
             </div>
           )}
         </nav>

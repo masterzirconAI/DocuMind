@@ -22,6 +22,10 @@ interface CatalogModel {
   input_per_mtok: number | null; output_per_mtok: number | null; json: boolean; tools: boolean;
 }
 interface Health { id: string; ok: number; fail: number; success_rate: number | null; latency_ms: number | null; cooling: boolean; cooldown_until: string | null; last_error: string | null; last_ok_at: string | null }
+interface PoolProvider {
+  code: string; label: string; signup: string; note: string; enabled: boolean; has_key: boolean; hint: string | null;
+  ok: boolean | null; error: string | null; models: string[]; models_count: number; checked_at: string | null;
+}
 interface Optimize { compact: boolean; cache: boolean; cache_ttl_hours: number; feature_caps: Record<string, number> }
 interface Savings { cache_hits: number; cache_tokens: number; compact_tokens: number; rerouted: number; truncation_avoided: number; truncated: number; tokens_saved: number }
 interface Cfg {
@@ -31,7 +35,7 @@ interface Cfg {
   paid_daily_tokens_per_tenant: number; keys: KeyRow[]; next_scan_at?: string | null; paid_models: PaidModel[]; optimize: Optimize;
   paid_models_view?: (PaidModel & { catalog: Partial<CatalogModel> | null })[];
   catalog_info?: { updated_at: string | null; count: number }; health?: Health[]; profiles?: Record<string, string[]>;
-  profile_labels?: Record<string, string>; feature_caps_default?: Record<string, number>; savings?: Savings;
+  profile_labels?: Record<string, string>; free_pool?: { providers: PoolProvider[]; usable: string[]; checked_at: string | null }; feature_caps_default?: Record<string, number>; savings?: Savings;
   state: { models_checked_at?: string; keys_checked_at?: string; models_error?: string | null; free_models?: FreeModel[]; free_count?: number; models_total?: number };
   usage?: { days: number; tiers: Record<"free" | "paid", { requests: number; errors: number; tokens: number }> };
 }
@@ -79,7 +83,7 @@ export default function PilotOpenRouterPage() {
 
   return (
     <div className="space-y-6 pb-24">
-      <PageHeader title={t("OpenRouter")} description={t("Passerelle d'IA par défaut de toute la plateforme : modèles gratuits pour les traitements, modèle payant pour le reste, bascule automatique entre modèles et entre clés.")}
+      <PageHeader title={t("Fournisseurs d'IA")} description={t("IA par défaut de toute la plateforme : OpenRouter et des fournisseurs gratuits (Groq, Gemini, Cerebras, Mistral, GitHub Models), modèles payants facultatifs, bascule automatique entre modèles, fournisseurs et clés.")}
                   actions={<Button variant="outline" onClick={() => run("refresh", () => api("/platform/openrouter/refresh", { method: "POST" }), t("Catalogue et modèles renouvelés"))} loading={busy === "refresh"}>
                     <RefreshCw className="size-4" /> {t("Exécuter maintenant")}</Button>} />
 
@@ -92,11 +96,13 @@ export default function PilotOpenRouterPage() {
         <StatCard label={t("Tokens payants (30 j)")} value={fmt(tiers?.paid.tokens ?? 0)} icon={Coins} hint={`${fmt(tiers?.paid.requests ?? 0)} ${t("requêtes")}`} />
       </div>
 
-      {!f.keys.length && (
+      {!f.keys.length && !(f.free_pool?.usable.length) && (
         <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-amber-900 dark:text-amber-100">
-          {t("Aucune clé : les organisations sans fournisseur d'IA n'ont pas d'IA. Créez une clé gratuite sur openrouter.ai (sans carte bancaire) puis ajoutez-la ci-dessous, ou renseignez DOCUMIND_OPENROUTER_API_KEYS sur le serveur.")}
+          {t("Aucune clé : les organisations sans fournisseur d'IA n'ont pas d'IA. Chaque fournisseur ci-dessous a une offre gratuite sans carte bancaire : créez la clé sur son site (lien « Créer une clé gratuite »), collez-la ici, et le planificateur choisit les meilleurs modèles. Trois fournisseurs ou plus assurent la continuité pendant vos démonstrations.")}
         </div>
       )}
+
+      {f.free_pool && <FreePoolCard pool={f.free_pool} onChange={reload} />}
 
       <Card>
         <CardHeader icon={KeyRound} title={t("Clés API")} description={t("Essayées dans l'ordre : une clé refusée, sans crédit ou limitée passe la main à la suivante. Chiffrées, jamais réaffichées.")} />
@@ -364,6 +370,64 @@ function CatalogCard({ onAdd, info }: { onAdd: (m: CatalogModel) => void; info?:
         </table>
       </div>
       {q.data && <p className="border-t border-border/60 px-5 py-2 text-xs text-muted-foreground">{fmt(q.data.total)} {t("modèles")}{q.data.total > q.data.models.length ? ` · ${t("affinez la recherche pour voir les autres")}` : ""}</p>}
+    </Card>
+  );
+}
+
+
+function FreePoolCard({ pool, onChange }: { pool: { providers: PoolProvider[]; usable: string[]; checked_at: string | null }; onChange: () => void }) {
+  const [keys, setKeys] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState<string | null>(null);
+  const put = async (code: string, body: Record<string, unknown>, ok: string) => {
+    setBusy(code);
+    try { await api(`/platform/ai-pool/${code}`, { method: "PUT", body }); toast.success(ok); setKeys((k) => ({ ...k, [code]: "" })); onChange(); }
+    catch (e) { toast.error((e as Error).message); } finally { setBusy(null); }
+  };
+  const move = async (i: number, d: -1 | 1) => {
+    const order = pool.providers.map((p) => p.code);
+    const j = i + d;
+    if (j < 0 || j >= order.length) return;
+    [order[i], order[j]] = [order[j], order[i]];
+    try { await api("/platform/ai-pool", { method: "PUT", body: { order } }); onChange(); } catch (e) { toast.error((e as Error).message); }
+  };
+  return (
+    <Card>
+      <CardHeader icon={Sparkles} title={t("Fournisseurs gratuits de la plateforme")}
+                  description={`${t("Utilisés derrière OpenRouter, ou à sa place sans clé OpenRouter, dans cet ordre ; un fournisseur saturé passe la main au suivant. Le planificateur vérifie les clés et choisit les modèles toutes les 15 min.")} ${pool.usable.length} ${t("actif(s)")}${pool.checked_at ? ` · ${t("vérifiés")} ${timeAgo(pool.checked_at)}` : ""}`} />
+      <div className="divide-y divide-border/60 border-t border-border/60">
+        {pool.providers.map((p, i) => (
+          <div key={p.code} className="grid gap-3 px-5 py-4 text-sm lg:grid-cols-[auto_1fr_minmax(260px,360px)] lg:items-start">
+            <div className="flex items-center gap-1">
+              <span className="w-5 text-right text-xs tabular-nums text-muted-foreground">{i + 1}</span>
+              <Button size="sm" variant="ghost" aria-label={t("Monter")} onClick={() => move(i, -1)} disabled={i === 0}><ArrowUp className="size-3.5" /></Button>
+              <Button size="sm" variant="ghost" aria-label={t("Descendre")} onClick={() => move(i, 1)} disabled={i === pool.providers.length - 1}><ArrowDown className="size-3.5" /></Button>
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-medium">{p.label}</span>
+                {p.has_key ? (p.ok ? <Badge tone="green"><CheckCircle2 className="size-3" /> {t("Actif")}</Badge> : <Badge tone="red"><XCircle className="size-3" /> {p.error ?? t("Clé refusée")}</Badge>) : <Badge>{t("Sans clé")}</Badge>}
+                {p.has_key && !p.enabled && <Badge tone="amber">{t("Désactivé")}</Badge>}
+                <a href={p.signup} target="_blank" rel="noreferrer" className="text-xs text-primary underline-offset-2 hover:underline">{t("Créer une clé gratuite")}</a>
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">{t(p.note)}</p>
+              {p.models.length > 0 && <p className="mt-1.5 truncate font-mono text-xs">{p.models.join(" · ")} <span className="font-sans text-muted-foreground">({p.models_count} {t("modèles")})</span></p>}
+            </div>
+            <div className="space-y-2">
+              <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (keys[p.code]) put(p.code, { key: keys[p.code] }, t("Clé enregistrée et vérifiée")); }}>
+                <Input type="password" autoComplete="off" placeholder={p.has_key ? `${t("Remplacer")} ${p.hint ?? ""}` : t("Coller la clé gratuite")} aria-label={`${t("Clé")} ${p.label}`}
+                       value={keys[p.code] ?? ""} onChange={(e) => setKeys({ ...keys, [p.code]: e.target.value })} />
+                <Button type="submit" size="sm" disabled={!keys[p.code] || (keys[p.code] ?? "").length < 10} loading={busy === p.code}>{t("Enregistrer")}</Button>
+              </form>
+              {p.has_key && (
+                <div className="flex items-center gap-3">
+                  <Switch checked={p.enabled} onChange={(v) => put(p.code, { enabled: v }, v ? t("Fournisseur activé") : t("Fournisseur désactivé"))} label={t("Actif")} />
+                  <Button size="sm" variant="ghost" onClick={async () => { if (await confirm(t("Retirer la clé de ce fournisseur ?"))) put(p.code, { remove_key: true }, t("Clé retirée")); }}>
+                    <Trash2 className="size-4" /> {t("Retirer la clé")}</Button>
+                </div>)}
+            </div>
+          </div>
+        ))}
+      </div>
     </Card>
   );
 }

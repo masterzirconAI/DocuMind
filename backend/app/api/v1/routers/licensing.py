@@ -36,20 +36,27 @@ router = APIRouter(tags=["Licences & billing"])
 TENANT_ADMIN = "tenant_settings:administer"
 
 
+MODULE_HELP = license_service.MODULE_HELP
+
+
 def module_label(code: str) -> str:
     return "Licences utilisateurs supplémentaires" if code == "users" else license_service.MODULES.get(code, {}).get("label", code)
 
 
 def _price_out(p: ModulePrice | None, code: str) -> dict[str, Any]:
+    info = license_service.MODULES.get(code, {})
     return {"module": code, "label": module_label(code), "billing_mode": p.billing_mode if p else None,
             "unit_price_cents": p.unit_price_cents if p else None, "currency": p.currency if p else "EUR",
-            "is_active": p.is_active if p else False, "description": p.description if p else None}
+            "is_active": p.is_active if p else False, "description": p.description if p else None,
+            "explanation": (p.description if p and p.description else None) or MODULE_HELP.get(code, ""),
+            "group": "Utilisateurs" if code == "users" else info.get("group", "Autres"),
+            "parent": info.get("parent"), "parent_label": module_label(info["parent"]) if info.get("parent") else None}
 
 
 def _request_out(db: Session, r: LicenceRequest, names: dict[uuid.UUID, str] | None = None,
                  tenant_name: str | None = None) -> dict[str, Any]:
     names = names or {}
-    return {"id": str(r.id), "tenant_id": str(r.tenant_id), "tenant": tenant_name, "module": r.module,
+    return {"id": str(r.id), "cart_id": str(r.cart_id) if r.cart_id else None, "tenant_id": str(r.tenant_id), "tenant": tenant_name, "module": r.module,
             "module_label": module_label(r.module), "quantity": r.quantity, "billing_mode": r.billing_mode,
             "unit_price_cents": r.unit_price_cents, "annual_amount_cents": r.annual_amount_cents, "currency": r.currency,
             "comment": r.comment, "status": r.status, "requested_by_name": names.get(r.requested_by),
@@ -84,12 +91,16 @@ class Decision(BaseModel):
 def catalogue(p: Principal = Depends(require()), db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
     prices = {x.module: x for x in db.scalars(select(ModulePrice).where(ModulePrice.is_active.is_(True)))}
     enabled = license_service.enabled_modules(db, p.tenant_id)
+    pending = set(db.scalars(select(LicenceRequest.module).where(
+        LicenceRequest.tenant_id == p.tenant_id, LicenceRequest.status.in_(("pending_admin", "pending_pilot")))))
     out = []
     for code, price in prices.items():
         item = _price_out(price, code)
-        item["enabled"] = True if code == "users" else enabled.get(code, False)
+        item["enabled"] = False if code == "users" else enabled.get(code, False)
+        item["pending"] = code in pending
         out.append(item)
-    return sorted(out, key=lambda x: x["label"])
+    order = ["Utilisateurs", "Socle", "Collaboration", "Intelligence", "Métier", "Intégrations", "Sécurité", "Services", "Autres"]
+    return sorted(out, key=lambda x: (order.index(x["group"]) if x["group"] in order else 99, x["label"]))
 
 
 @router.post("/licences/requests", status_code=201)
@@ -110,6 +121,106 @@ def create_request(body: RequestIn, p: Principal = Depends(require()), db: Sessi
             details={"module": r.module, "quantity": qty, "annual_amount_cents": r.annual_amount_cents})
     db.commit()
     return _request_out(db, r, _names(db, [r]))
+
+
+class CartItemIn(BaseModel):
+    module: str = Field(min_length=1, max_length=60)
+    quantity: int = Field(default=1, ge=1, le=100_000)
+
+
+class CartIn(BaseModel):
+    items: list[CartItemIn] = Field(min_length=1, max_length=30)
+    comment: str | None = Field(default=None, max_length=2000)
+
+
+@router.post("/licences/cart", status_code=201)
+def submit_cart(body: CartIn, p: Principal = Depends(require()), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    """A basket of licences. Sent by the administrator, it goes straight to the Pilot (the administrator's
+    validation is the submission itself); sent by another member, it waits for the administrator first."""
+    merged: dict[str, int] = {}
+    for it in body.items:
+        merged[it.module] = merged.get(it.module, 0) + it.quantity
+    prices = {x.module: x for x in db.scalars(select(ModulePrice).where(ModulePrice.module.in_(merged), ModulePrice.is_active.is_(True)))}
+    missing = [m for m in merged if m not in prices]
+    if missing:
+        raise ValidationFailed(f"Not for sale: {', '.join(missing)}", code="module_not_for_sale")
+    enabled = license_service.enabled_modules(db, p.tenant_id)
+    active = [module_label(m) for m in merged if m != "users" and enabled.get(m)]
+    if active:
+        raise ValidationFailed(f"Déjà actif dans votre organisation : {', '.join(active)}", code="module_already_enabled")
+    admin = p.can(TENANT_ADMIN)
+    cart_id, now = uuid.uuid4(), datetime.now(UTC)
+    rows: list[LicenceRequest] = []
+    for module, qty in merged.items():
+        price = prices[module]
+        q = qty if price.billing_mode == "per_user" else 1
+        r = LicenceRequest(tenant_id=p.tenant_id, requested_by=p.user.id, cart_id=cart_id, module=module, quantity=q,
+                           billing_mode=price.billing_mode, unit_price_cents=price.unit_price_cents,
+                           annual_amount_cents=price.unit_price_cents * q, currency=price.currency, comment=body.comment)
+        if admin:
+            r.status, r.admin_decided_by, r.admin_decided_at = "pending_pilot", p.user.id, now
+            r.admin_comment = "Panier validé par l'administrateur"
+        db.add(r)
+        rows.append(r)
+    db.flush()
+    totals: dict[str, int] = {}
+    for r in rows:
+        totals[r.currency] = totals.get(r.currency, 0) + r.annual_amount_cents
+    total_text = " + ".join(f"{v / 100:.2f} {c}" for c, v in totals.items())
+    if not admin:
+        notify(db, p.tenant_id, [a for a in _tenant_admins(db, p.tenant_id) if a != p.user.id], kind="licence_request",
+               title=f"Panier de licences ({len(rows)} ligne(s))", body=f"{p.user.full_name} demande {total_text} par an.",
+               link="/licences")
+    p.audit(db, "licence.cart_submitted", resource_type="licence_cart", resource_id=cart_id,
+            details={"lines": [{"module": r.module, "quantity": r.quantity, "annual_amount_cents": r.annual_amount_cents} for r in rows],
+                     "totals": totals, "to": "pilot" if admin else "admin"})
+    db.commit()
+    names = _names(db, rows)
+    return {"cart_id": str(cart_id), "status": "pending_pilot" if admin else "pending_admin", "totals_cents": totals,
+            "items": [_request_out(db, r, names) for r in rows]}
+
+
+def _cart_rows(db: Session, tenant_id: uuid.UUID | None, cart_id: uuid.UUID, status: str) -> list[LicenceRequest]:
+    stmt = select(LicenceRequest).where(LicenceRequest.cart_id == cart_id, LicenceRequest.status == status)
+    if tenant_id is not None:
+        stmt = stmt.where(LicenceRequest.tenant_id == tenant_id)
+    rows = list(db.scalars(stmt))
+    if not rows:
+        raise Conflict("Nothing in this basket is waiting for this decision", code="cart_closed")
+    return rows
+
+
+@router.post("/licences/carts/{cart_id}/admin-decision")
+def admin_cart_decision(cart_id: uuid.UUID, body: Decision, p: Principal = Depends(require(TENANT_ADMIN)),
+                        db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
+    rows = _cart_rows(db, p.tenant_id, cart_id, "pending_admin")
+    now = datetime.now(UTC)
+    for r in rows:
+        r.status = "pending_pilot" if body.approve else "rejected_admin"
+        r.admin_decided_by, r.admin_decided_at, r.admin_comment = p.user.id, now, body.comment
+    notify(db, p.tenant_id, list({r.requested_by for r in rows}), kind="licence_request",
+           title=f"Panier {'transmis au fournisseur' if body.approve else 'refusé'} ({len(rows)} ligne(s))", body=body.comment, link="/licences")
+    p.audit(db, "licence.cart_admin_" + ("approved" if body.approve else "rejected"), resource_type="licence_cart",
+            resource_id=cart_id, details={"comment": body.comment, "lines": len(rows)})
+    db.commit()
+    names = _names(db, rows)
+    return [_request_out(db, r, names) for r in rows]
+
+
+@router.post("/licences/carts/{cart_id}/cancel")
+def cancel_cart(cart_id: uuid.UUID, p: Principal = Depends(require()), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    """The requester (or an administrator) withdraws a basket that the Pilot has not decided yet."""
+    rows = list(db.scalars(select(LicenceRequest).where(LicenceRequest.tenant_id == p.tenant_id, LicenceRequest.cart_id == cart_id,
+                                                        LicenceRequest.status.in_(("pending_admin", "pending_pilot")))))
+    if not rows:
+        raise Conflict("Nothing left to cancel in this basket", code="cart_closed")
+    if not p.can(TENANT_ADMIN) and any(r.requested_by != p.user.id for r in rows):
+        raise Conflict("Only the requester or an administrator can cancel this basket", code="not_requester")
+    for r in rows:
+        r.status = "cancelled"
+    p.audit(db, "licence.cart_cancelled", resource_type="licence_cart", resource_id=cart_id, details={"lines": len(rows)})
+    db.commit()
+    return {"cancelled": len(rows)}
 
 
 @router.get("/licences/requests")
@@ -219,6 +330,25 @@ def pilot_decision(request_id: uuid.UUID, body: Decision, p: Principal = Depends
     if r.status != "pending_pilot":
         raise Conflict("This request is not waiting for the Pilot (the tenant administrator must validate first)",
                        code="request_not_validated")
+    return _pilot_decide(db, p, r, body, notify_people=True)
+
+
+@router.post("/platform/licence-carts/{cart_id}/decision")
+def pilot_cart_decision(cart_id: uuid.UUID, body: Decision, p: Principal = Depends(PILOT_ADMIN),
+                        db: Session = Depends(get_db, scope="function")) -> list[dict[str, Any]]:
+    """Grant (or refuse) every line of a basket at once: modules enabled, seats added, one billing line each."""
+    set_session_tenant(db, None, bypass_rls=True)
+    rows = _cart_rows(db, None, cart_id, "pending_pilot")
+    out = [_pilot_decide(db, p, r, body, notify_people=False) for r in rows]
+    r0 = rows[0]
+    total = sum(r.annual_amount_cents for r in rows)
+    notify(db, r0.tenant_id, list({*(r.requested_by for r in rows), *_tenant_admins(db, r0.tenant_id)}), kind="licence_request",
+           title=f"Panier de licences {'accordé' if body.approve else 'refusé'} ({len(rows)} ligne(s))",
+           body=body.comment or (f"{total / 100:.2f} {r0.currency} par an" if body.approve else None), link="/licences")
+    return out
+
+
+def _pilot_decide(db: Session, p: Principal, r: LicenceRequest, body: Decision, *, notify_people: bool) -> dict[str, Any]:
     now = datetime.now(UTC)
     r.status = "approved" if body.approve else "rejected_pilot"
     r.pilot_decided_by, r.pilot_decided_at, r.pilot_comment = p.user.id, now, body.comment
@@ -235,9 +365,10 @@ def pilot_decision(request_id: uuid.UUID, body: Decision, p: Principal = Depends
                             description=f"{module_label(r.module)} — {r.quantity} {'utilisateur(s)' if r.billing_mode == 'per_user' else 'organisation'}",
                             quantity=r.quantity, unit_price_cents=r.unit_price_cents, amount_cents=r.annual_amount_cents,
                             currency=r.currency, period_start=start, period_end=start + timedelta(days=364)))
-    notify(db, r.tenant_id, list({r.requested_by, *_tenant_admins(db, r.tenant_id)}), kind="licence_request",
-           title=f"Licence {'accordée' if body.approve else 'refusée'} : {module_label(r.module)}", body=body.comment,
-           link="/licences")
+    if notify_people:
+        notify(db, r.tenant_id, list({r.requested_by, *_tenant_admins(db, r.tenant_id)}), kind="licence_request",
+               title=f"Licence {'accordée' if body.approve else 'refusée'} : {module_label(r.module)}", body=body.comment,
+               link="/licences")
     p.audit(db, "platform.licence_request_" + ("approved" if body.approve else "rejected"), tenant_id=None,
             resource_type="licence_request", resource_id=r.id, details={"tenant": tenant.slug, "module": r.module})
     return _request_out(db, r, _names(db, [r]), tenant.name)

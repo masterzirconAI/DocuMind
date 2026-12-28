@@ -411,16 +411,22 @@ def refresh(db: Session, *, force: bool = False) -> dict[str, Any]:
     cfg = config(db)
     st = state(db)
     did: dict[str, Any] = {"models": False, "keys": False}
-    if not cfg["enabled"]:
-        return did
     if force or _older_than(st.get("models_checked_at"), timedelta(minutes=cfg["scan_interval_minutes"])):
-        scan_models(db)
+        if all_keys(cfg) or force or not st.get("models_checked_at"):
+            scan_models(db)  # the catalogue is public: it is filled even before any key
+        from app.services import free_pool_service as pool
+
+        pool.check(db)
+        st2 = state(db)
+        st2["models_checked_at"] = st2.get("models_checked_at") or datetime.now(UTC).isoformat()
+        _sys_save(db, STATE_KEY, st2)
         did["models"] = True
     if force or _older_than(state(db).get("keys_checked_at"), timedelta(hours=cfg["key_check_hours"])):
         check_keys(db)
         did["keys"] = True
     if did["models"] or did["keys"]:
         sync_all_managed(db)
+        _sync_pool_rows(db)
     db.commit()
     return did
 
@@ -481,6 +487,10 @@ def paid_models_for(db: Session, role: str, need_tokens: int = 0) -> list[str]:
 
 
 def context_length(db: Session, model: str) -> int:
+    from app.services import free_pool_service as pool
+
+    if (ctx := pool.context_for(db, model)) is not None:
+        return ctx
     st = state(db)
     for m in st.get("free_models") or []:
         if m["id"] == model:
@@ -518,7 +528,16 @@ def managed_ids(db: Session, tenant_id: uuid.UUID) -> dict[str, str]:
 
 
 def is_managed(p: AIProvider) -> bool:
-    return p.base_url == BASE_URL and p.name in (NAME_FREE, NAME_PAID) and p.api_key_encrypted is None
+    """A platform-managed row: OpenRouter tiers or one of the free providers (never the organisation's own)."""
+    from app.services import free_pool_service as pool
+
+    return (p.base_url == BASE_URL and p.name in (NAME_FREE, NAME_PAID) and p.api_key_encrypted is None) or pool.is_managed(p)
+
+
+def platform_available(db: Session) -> bool:
+    from app.services import free_pool_service as pool
+
+    return available(db) or pool.available(db)
 
 
 def available(db: Session) -> bool:
@@ -557,6 +576,18 @@ def ensure_managed(db: Session, tenant_id: uuid.UUID) -> dict[str, AIProvider]:
     return out
 
 
+def _sync_pool_rows(db: Session) -> None:
+    """After a check: every organisation already served by the platform gets its free-provider rows updated."""
+    from app.database.session import session_scope
+    from app.services import free_pool_service as pool
+
+    db.commit()
+    tenants = {t for (t,) in db.execute(select(TenantSetting.tenant_id).where(TenantSetting.key.in_((MANAGED_KEY, pool.MANAGED_KEY))))}
+    for tid in tenants:
+        with session_scope(tenant_id=tid) as tdb:
+            pool.ensure(tdb, tid)
+
+
 def sync_all_managed(db: Session) -> int:
     """After a scan: refresh the default model of every organisation's managed providers."""
     from app.database.session import session_scope
@@ -571,7 +602,9 @@ def sync_all_managed(db: Session) -> int:
 
 def pick(db: Session, tenant_id: uuid.UUID, feature: str | None, own: AIProvider | None) -> AIProvider | None:
     """The provider to use for this request. `own` is the organisation's own default provider (or None)."""
-    if not available(db):
+    from app.services import free_pool_service as pool
+
+    if not platform_available(db):
         return own
     tcfg = tenant_config(db, tenant_id)
     if not tcfg["use_platform"]:
@@ -579,6 +612,9 @@ def pick(db: Session, tenant_id: uuid.UUID, feature: str | None, own: AIProvider
     cfg = config(db)
     if own is not None and cfg["mode"] != "everywhere":
         return own
+    if not available(db):  # no OpenRouter key: the free providers carry everything
+        rows = pool.ensure(db, tenant_id)
+        return rows[0] if rows else own
     managed = ensure_managed(db, tenant_id)
     interactive = feature is not None and feature not in PROCESSING_FEATURES and not feature.startswith("embedding")
     tier = (tcfg.get("interactive_tier") or cfg["interactive_tier"]) if interactive else "free"
@@ -596,11 +632,30 @@ def fallback_for(db: Session, tenant_id: uuid.UUID, primary: AIProvider) -> AIPr
     return None if free.id == primary.id else free
 
 
+def platform_fallbacks(db: Session, tenant_id: uuid.UUID, primary: AIProvider) -> list[AIProvider]:
+    """Everything the platform can put behind a provider: OpenRouter's free tier, then each free provider
+    (healthy ones first). Empty when the organisation opted out."""
+    from app.services import free_pool_service as pool
+
+    if not tenant_config(db, tenant_id)["use_platform"]:
+        return []
+    out: list[AIProvider] = []
+    if (fb := fallback_for(db, tenant_id, primary)) is not None:
+        out.append(fb)
+    if pool.available(db):
+        out += [p for p in pool.ensure(db, tenant_id) if p.id != primary.id]
+    return out
+
+
 def build_config(p: AIProvider, model: str | None, *, feature: str | None = None, need_tokens: int = 0) -> ProviderConfig:
     """Request settings for a managed provider: platform keys, routed model chain, answer cap.
 
     ``need_tokens`` (prompt + answer) lets the router prefer models whose window holds the whole request: when no
     free model can, a paid model with the « long documents » role is put first (within the daily budget)."""
+    from app.services import free_pool_service as pool
+
+    if pool.is_managed(p):
+        return pool.build_config(p, model, feature=feature, need_tokens=need_tokens)
     db = object_session(p)
     assert db is not None
     cfg = config(db)
@@ -649,7 +704,7 @@ def expected_output(db: Session, p: AIProvider, feature: str | None) -> int:
     """Answer tokens to reserve in the window for this feature on this managed provider."""
     cfg = config(db)
     caps = (cfg.get("optimize") or {}).get("feature_caps") or {}
-    tier = "paid" if p.name == NAME_PAID else "free"
+    tier = "paid" if p.name == NAME_PAID else "free"  # free providers use the free cap
     return ai_router.output_cap(feature, cfg["max_output_tokens"][tier], caps)
 
 

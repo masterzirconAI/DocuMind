@@ -11,6 +11,7 @@ from app.core.errors import NotFound, ValidationFailed
 from app.database.session import get_db, set_session_tenant
 from app.security.context import Principal, require, require_platform
 from app.services import ai_router, ai_service
+from app.services import free_pool_service as pool
 from app.services import openrouter_service as orr
 
 router = APIRouter(tags=["openrouter"])
@@ -34,7 +35,7 @@ def _router_view(db: Session) -> dict[str, Any]:
     watched = [m["id"] for m in (st.get("free_models") or [])[:15]] + [m["id"] for m in cfg["paid_models"]]
     watched += [m for m in ai_router.known_models() if m not in watched][:15]
     profiles = {p: orr.free_models(db, None, p) for p in ("extract", "long", "chat")}
-    return {"paid_models_view": paid, "catalog_info": {"updated_at": cat.get("updated_at"), "count": cat.get("count", 0)},
+    return {"free_pool": pool.public_view(db), "paid_models_view": paid, "catalog_info": {"updated_at": cat.get("updated_at"), "count": cat.get("count", 0)},
             "health": ai_router.health_table(watched), "profiles": profiles, "profile_labels": ai_router.PROFILE_LABELS,
             "feature_caps_default": ai_router.FEATURE_CAPS, "savings": ai_router.savings(30)}
 
@@ -114,6 +115,41 @@ def pilot_put(body: PilotIn, p: Principal = Depends(require_platform("platform:a
     return {**orr.public_config(db), "usage": orr.usage_summary(db), **_router_view(db)}
 
 
+class PoolProviderIn(BaseModel):
+    enabled: bool | None = None
+    key: str | None = Field(default=None, min_length=10, max_length=400)
+    remove_key: bool = False
+
+
+@router.put("/platform/ai-pool/{code}")
+def pool_set(code: str, body: PoolProviderIn, p: Principal = Depends(require_platform("platform:administer")),
+             db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    """A free provider of the platform: enable / disable, set or remove its key (checked at once)."""
+    set_session_tenant(db, None, bypass_rls=True)
+    if code not in pool.PROVIDERS:
+        raise NotFound("Fournisseur inconnu")
+    pool.set_provider(db, code, enabled=body.enabled, key=body.key, remove_key=body.remove_key)
+    pool.check(db)
+    orr._sync_pool_rows(db)
+    p.audit(db, "ai_pool.configure", resource_type="platform",
+            details={"provider": code, "enabled": body.enabled, "key_set": bool(body.key), "key_removed": body.remove_key})
+    return pool.public_view(db)
+
+
+class PoolOrderIn(BaseModel):
+    order: list[str] = Field(min_length=1, max_length=10)
+
+
+@router.put("/platform/ai-pool")
+def pool_order(body: PoolOrderIn, p: Principal = Depends(require_platform("platform:administer")),
+               db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    set_session_tenant(db, None, bypass_rls=True)
+    pool.set_order(db, body.order)
+    orr._sync_pool_rows(db)
+    p.audit(db, "ai_pool.order", resource_type="platform", details={"order": body.order})
+    return pool.public_view(db)
+
+
 class KeyIn(BaseModel):
     key: str = Field(min_length=20, max_length=300)
     label: str | None = Field(default=None, max_length=80)
@@ -154,9 +190,10 @@ def _tenant_view(db: Session, p: Principal) -> dict[str, Any]:
     st = orr.state(db)
     own = ai_service.own_provider(db, p.tenant_id)
     tcfg = orr.tenant_config(db, p.tenant_id)
-    in_use = orr.available(db) and tcfg["use_platform"] and (own is None or cfg["mode"] == "everywhere")
+    in_use = orr.platform_available(db) and tcfg["use_platform"] and (own is None or cfg["mode"] == "everywhere")
     return {
-        "available": orr.available(db), "in_use": in_use, "platform_mode": cfg["mode"],
+        "available": orr.platform_available(db), "in_use": in_use, "free_providers": [
+            {"code": c, "label": pool.PROVIDERS[c]["label"]} for c in pool.usable(db)], "platform_mode": cfg["mode"],
         "own_provider": own.name if own else None, "paid_model": cfg.get("paid_model"),
         "paid_models": [{"id": m["id"], "label": m["label"], "roles": m["roles"]} for m in cfg["paid_models"] if m["enabled"]],
         "pilot_interactive_tier": cfg["interactive_tier"], "settings": tcfg,
