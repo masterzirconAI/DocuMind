@@ -60,7 +60,7 @@ DEFAULT_SYSTEM_SETTINGS = {
     "ocr.languages": {"value": "fra+eng", "description": "Default Tesseract languages"},
     "ai.confidence_threshold": {"value": 0.85, "description": "Below this score a field requires human validation"},
     "ai.business_rules": {"value": "", "description": "Free-text business rules given to the extraction prompt"},
-    "documents.retention_days_trash": {"value": 30, "description": "Days before trashed documents may be purged"},
+    "documents.retention_days_trash": {"value": 60, "description": "Days a deleted document stays restorable in the trash (60 minimum)"},
 }
 
 # Starter document types created for every new tenant (editable; nothing is hard-coded in the engine).

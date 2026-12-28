@@ -87,7 +87,7 @@ def test_trash_purge_handles_service_documents(client: TestClient, two_tenants: 
     doc = client.post("/api/v1/documents", headers=scoped, files={"file": ("vieux.txt", b"ancien contenu", "text/plain")}).json()
     assert client.delete(f"/api/v1/documents/{doc['id']}", headers=scoped).status_code in (200, 204)
     with session_scope(bypass_rls=True) as db:
-        db.execute(update(Document).where(Document.id == doc["id"]).values(deleted_at=datetime.now(UTC) - timedelta(days=40)))
+        db.execute(update(Document).where(Document.id == doc["id"]).values(deleted_at=datetime.now(UTC) - timedelta(days=61)))
     assert purge_expired_trash()["documents"] >= 1
     with session_scope(bypass_rls=True) as db:
         assert db.scalar(select(Document.id).where(Document.id == doc["id"])) is None

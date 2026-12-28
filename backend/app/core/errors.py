@@ -91,6 +91,24 @@ def register_exception_handlers(app: FastAPI) -> None:
         ]
         return _envelope(request, 422, "validation_failed", "Invalid request payload", errors)
 
+    from sqlalchemy.exc import OperationalError
+    from sqlalchemy.exc import TimeoutError as PoolTimeout
+
+    @app.exception_handler(PoolTimeout)
+    async def _pool_busy(request: Request, exc: PoolTimeout) -> JSONResponse:
+        # every database connection of this process is busy: say so quickly instead of hanging (the client retries)
+        log.warning("db_pool_exhausted", extra={"path": request.url.path})
+        resp = _envelope(request, 503, "busy", "Le service est très sollicité, réessayez dans quelques secondes")
+        resp.headers["Retry-After"] = "3"
+        return resp
+
+    @app.exception_handler(OperationalError)
+    async def _db_unavailable(request: Request, exc: OperationalError) -> JSONResponse:
+        log.error("db_unavailable", extra={"path": request.url.path, "error": str(exc.orig)[:200] if exc.orig else ""})
+        resp = _envelope(request, 503, "db_unavailable", "La base de données ne répond pas, réessayez dans quelques secondes")
+        resp.headers["Retry-After"] = "5"
+        return resp
+
     @app.exception_handler(Exception)
     async def _unhandled(request: Request, exc: Exception) -> JSONResponse:
         log.exception("unhandled_error", extra={"path": request.url.path})

@@ -4,6 +4,9 @@
 * DOCX → HTML (mammoth), links and images sanitised; rendered client-side in a script-less sandboxed iframe.
 * XLSX → one HTML table per sheet (values, not formulas), bounded in rows and columns.
 * PPTX → the text of each slide.
+* Every Office / OpenDocument / RTF file → a faithful PDF rendered by LibreOffice (headless) when it is installed
+  (it is, in the Docker image): layout, fonts, tables, images, slides and sheets look as in Office. The lightweight
+  converters above remain the fallback for OOXML when LibreOffice is absent or fails.
 
 Results are cached on local disk, keyed by the tenant and the version's SHA-256 (content-addressed:
 a new version gets a new key, identical content is converted once). The cache is only an optimisation —
@@ -31,14 +34,19 @@ TIFF = "image/tiff"
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
-SUPPORTED = {TIFF, DOCX, XLSX, PPTX}
+LEGACY_OFFICE = {"application/msword": ".doc", "application/vnd.ms-excel": ".xls", "application/vnd.ms-powerpoint": ".ppt",
+                 "application/vnd.oasis.opendocument.text": ".odt", "application/vnd.oasis.opendocument.spreadsheet": ".ods",
+                 "application/vnd.oasis.opendocument.presentation": ".odp", "application/rtf": ".rtf"}
+OFFICE = {DOCX: ".docx", XLSX: ".xlsx", PPTX: ".pptx", **LEGACY_OFFICE}
+SUPPORTED = {TIFF, *OFFICE}
+SOFFICE_TIMEOUT = 120
 
 MAX_TIFF_PAGES = 200
 MAX_PAGE_WIDTH = 1800
 MAX_SHEETS = 20
 MAX_ROWS = 1000
 MAX_COLS = 50
-CACHE_FORMAT = "1"  # bump to invalidate every cached preview after a converter change
+CACHE_FORMAT = "2"  # bump to invalidate every cached preview after a converter change
 
 
 def cache_root() -> Path:
@@ -183,6 +191,38 @@ def _pptx_slides(src: Path) -> dict[str, Any]:
     return {"kind": "slides", "slides": slides}
 
 
+def soffice_path() -> str | None:
+    return shutil.which("soffice") or shutil.which("libreoffice")
+
+
+def _office_pdf(src: Path, out: Path) -> dict[str, Any]:
+    """LibreOffice headless → PDF. A private profile per conversion lets several run at the same time."""
+    import subprocess
+
+    exe = soffice_path()
+    if not exe:
+        raise RuntimeError("LibreOffice not installed")
+    profile = Path(tempfile.mkdtemp(prefix="lo-profile-"))
+    try:
+        subprocess.run([exe, f"-env:UserInstallation=file://{profile}", "--headless", "--norestore", "--nolockcheck",
+                        "--convert-to", "pdf", "--outdir", str(out), str(src)],
+                       check=True, timeout=SOFFICE_TIMEOUT, capture_output=True)
+    finally:
+        shutil.rmtree(profile, ignore_errors=True)
+    pdf = out / (src.stem + ".pdf")
+    if not pdf.exists() or pdf.stat().st_size == 0:
+        raise RuntimeError("LibreOffice produced no PDF")
+    pdf.rename(out / "document.pdf")
+    pages = 0
+    try:
+        from pypdf import PdfReader
+
+        pages = len(PdfReader(str(out / "document.pdf")).pages)
+    except Exception:  # noqa: BLE001, S110 — the count is informative only
+        pass
+    return {"kind": "pdf", "pages": pages, "renderer": "libreoffice"}
+
+
 _CONVERTERS = {DOCX: _docx_html, XLSX: _xlsx_sheets, PPTX: _pptx_slides}
 
 
@@ -199,14 +239,25 @@ def build(tenant_id: uuid.UUID, *, sha256: str, mime_type: str, storage_provider
 
     work = Path(tempfile.mkdtemp(prefix="documind-preview-"))
     try:
-        src = work / ("source" + {TIFF: ".tiff", DOCX: ".docx", XLSX: ".xlsx", PPTX: ".pptx"}[mime_type])
+        src = work / ("source" + ({TIFF: ".tiff"} | OFFICE)[mime_type])
         with src.open("wb") as fh:
             for chunk in get_storage(storage_provider).iter_chunks(storage_path):
                 fh.write(chunk)
         out = work / "out"
         out.mkdir()
         try:
-            data = _tiff_pages(src, out) if mime_type == TIFF else _CONVERTERS[mime_type](src)
+            data = None
+            if mime_type in OFFICE and soffice_path():
+                try:
+                    data = _office_pdf(src, out)
+                except Exception as exc:  # noqa: BLE001 — fall back to the lightweight converter when there is one
+                    log.warning("preview.libreoffice_failed", mime_type=mime_type, error=str(exc)[:300])
+                    if mime_type not in _CONVERTERS:
+                        raise
+            if data is None:
+                if mime_type in LEGACY_OFFICE:
+                    raise ValidationFailed("L'aperçu de ce format demande LibreOffice sur le serveur", code="preview_unavailable")
+                data = _tiff_pages(src, out) if mime_type == TIFF else _CONVERTERS[mime_type](src)
         except ValidationFailed:
             raise
         except Exception as exc:  # noqa: BLE001 — corrupt or exotic file: report it instead of a 500
@@ -223,6 +274,13 @@ def build(tenant_id: uuid.UUID, *, sha256: str, mime_type: str, storage_provider
         return data
     finally:
         shutil.rmtree(work, ignore_errors=True)
+
+
+def pdf_path(tenant_id: uuid.UUID, sha256: str) -> Path:
+    path = _cache_dir(tenant_id, sha256) / "document.pdf"
+    if not path.exists():
+        raise NotFound("Preview PDF not found")
+    return path
 
 
 def page_path(tenant_id: uuid.UUID, sha256: str, page: int) -> Path:

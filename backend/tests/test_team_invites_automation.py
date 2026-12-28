@@ -110,7 +110,7 @@ def test_object_event_rules_and_trash_retention(client: TestClient, two_tenants:
     runs = client.get(f"/api/v1/automation/rules/{rule.json()['id']}/runs", headers=auth(admin)).json()
     assert runs and runs[0]["status"] == "done"
 
-    # trash retention: a document trashed 40 days ago is purged, a recent one is kept
+    # trash retention: a document trashed 61 days ago (two-month rule) is purged, a recent one is kept
     from app.database.session import session_scope
     from app.models import Document
     from app.services.document_service import purge_expired_trash
@@ -120,7 +120,7 @@ def test_object_event_rules_and_trash_retention(client: TestClient, two_tenants:
     for d in (old, new):
         client.delete(f"/api/v1/documents/{d['id']}", headers=auth(admin))
     with session_scope(bypass_rls=True) as db:
-        db.execute(update(Document).where(Document.id == old["id"]).values(deleted_at=datetime.now(UTC) - timedelta(days=40)))
+        db.execute(update(Document).where(Document.id == old["id"]).values(deleted_at=datetime.now(UTC) - timedelta(days=61)))
     out = purge_expired_trash()
     assert out["documents"] == 1
     with session_scope(bypass_rls=True) as db:

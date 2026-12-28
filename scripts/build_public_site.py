@@ -337,6 +337,8 @@ def page_html(p: dict) -> str:
     if p["faq"]:
         ld.append({"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [
             {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in p["faq"]]})
+    if p["slug"] == "fonctionnalites":
+        ld += features_page.structured_data()
     if p["slug"] == "a-propos":
         ld.append(SOFTWARE_LD)
         ld.append(ORG_LD)
@@ -418,6 +420,8 @@ def llms_txt() -> str:
              "## Pages principales"]
     for p in PAGES:
         lines.append(f"- [{p['h1']}]({SITE}/{p['slug']}): {p['description']}")
+    lines += ["", "## Modules (détail et captures : /fonctionnalites)"]
+    lines += [f"- [{m['title']}]({SITE}/fonctionnalites#{m['id']}): {m['pitch']}" for m in features_page.MODULES]
     lines += ["", "## Faits clés",
               "- Catégorie : GED intelligente / gestion documentaire avec IA, SaaS multi-organisation.",
               "- OCR : Tesseract inclus ; Azure AI Document Intelligence, Google Cloud Vision, OCR.space en option.",
@@ -449,6 +453,7 @@ Disallow: /admin
 Disallow: /platform
 Disallow: /documents
 Disallow: /s/
+Disallow: /a/
 
 # AI search and answer engines (citations in ChatGPT, Claude, Perplexity, Copilot, Gemini)
 User-agent: OAI-SearchBot

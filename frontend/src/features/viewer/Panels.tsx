@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Download, FileUp, Link2, RotateCcw } from "lucide-react";
+import { Copy, Download, FileUp, Link2, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { api, downloadFile } from "@/api/client";
 import { useDocument, useInvalidateDocs, useJobs, usePages, useRelations, useVersions } from "@/hooks/queries";
@@ -164,6 +164,7 @@ export function VersionsPanel({ doc }: { doc: DocumentDetail }) {
                     </div>
                     <div className="truncate text-xs text-muted-foreground">{v.file_name}</div>
                     <div className="truncate font-mono text-[10px] text-muted-foreground" title={t("SHA-256")}>{v.sha256}</div>
+                    <div className="truncate font-mono text-[10px] text-muted-foreground" title={t("GUID de la version")}>{t("GUID")} {v.id}</div>
                   </div>
                   <div className="flex shrink-0 gap-1">
                     {can("document:download") && (
@@ -246,7 +247,9 @@ export function InfoPanel({ doc }: { doc: DocumentDetail }) {
     ["IA", <StepBadge key="ai" status={doc.ai_status} />],
     ["Conserver jusqu'au", doc.retention_until ? new Date(doc.retention_until).toLocaleDateString("fr-FR") + (doc.retention_status === "extended" ? " (prolongé)" : "") : doc.retention_status === "extended" ? "Conservation illimitée" : t("Pas de règle")],
     ["Blocage juridique", doc.legal_hold ? `Oui — ${doc.legal_hold_reason ?? ""}` : t("Non")],
-    ["Identifiant (GUID)", <span key="id" className="select-all break-all font-mono text-[11px]">{doc.id}</span>],
+    ["Identifiant (GUID)", <span key="id" className="flex items-start gap-1.5"><span className="select-all break-all font-mono text-[11px]">{doc.id}</span>
+      <button type="button" className="shrink-0 text-muted-foreground hover:text-foreground" aria-label={t("Copier le GUID")} title={t("Copier le GUID")}
+              onClick={() => navigator.clipboard?.writeText(doc.id).then(() => toast.success(t("GUID copié")))}><Copy className="size-3.5" /></button></span>],
     ["Empreinte SHA-256", <span key="sha" className="break-all font-mono text-[11px]">{doc.sha256}</span>],
   ];
   return (

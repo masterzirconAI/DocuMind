@@ -35,7 +35,7 @@ MODULES: list[dict] = [
     {"id": "documents", "family": "traitement", "title": "Documents et visionneuse",
      "pitch": "Tous les documents, leurs versions et leur aperçu, au même endroit.",
      "intro": "La liste des documents se filtre par dossier, type, statut, tag, date ou valeur de métadonnée, et s'enregistre en vues personnelles ou partagées. La visionneuse affiche PDF, Word, Excel, PowerPoint et TIFF sans téléchargement, avec les métadonnées, les objets liés, les circuits, les notes et la discussion à côté.",
-     "details": ["Versions, extraction (check-out), corbeille, relations entre documents", "Aperçu côte à côte de 2 à 4 documents",
+     "details": ["Affichage en détails, liste façon SharePoint, icônes façon Windows ou cartes avec aperçu", "Aperçu côte à côte de 2 à 4 documents",
                  "Glisser-déposer de fichiers directement dans la liste", "Envoi par e-mail en pièce jointe ou par lien sécurisé"],
      "shots": ["documents", "viewer"], "alt": "Liste des documents et visionneuse avec métadonnées"},
     {"id": "ocr", "family": "traitement", "title": "Dépôt intelligent et OCR automatique",
@@ -62,6 +62,18 @@ MODULES: list[dict] = [
      "details": ["Relances automatiques et refus motivé", "Page de signature publique adaptée au mobile",
                  "Version signée ajoutée au document d'origine", "Certification de l'organisation par cachet Azure Key Vault (optionnelle)"],
      "shots": ["signatures"], "alt": "Suivi des demandes de signature"},
+    {"id": "versions", "family": "traitement", "title": "Versions, check-out et traçabilité",
+     "pitch": "Chaque modification garde sa version, chaque document son identifiant unique.",
+     "intro": "Un document se modifie sans risque d'écrasement : on l'extrait (check-out), il est verrouillé pour les autres, puis on le réintègre (check-in) avec le fichier modifié, qui devient une nouvelle version. L'historique montre qui a déposé chaque version, quand, avec quel commentaire, et permet d'en télécharger ou d'en restaurer une. Chaque document porte un GUID unique, écrit aussi sur le fichier stocké, quel que soit le stockage.",
+     "details": ["Filtres intégrés : extraits, extraits depuis plus de 48 h, extraits par moi", "Alerte au créateur et aux participants au-delà de 48 h d'extraction (délai réglable)",
+                 "Extraction et réintégration aussi par l'API REST", "Corbeille : document supprimé restaurable pendant deux mois"],
+     "shots": ["versions"], "alt": "Historique des versions d'un document avec auteur, date, empreinte et restauration"},
+    {"id": "collaboration", "family": "traitement", "title": "Partage externe et collaboration",
+     "pitch": "Faire lire, commenter ou valider un document par quelqu'un qui n'a pas de compte.",
+     "intro": "Un utilisateur partage un ou plusieurs documents avec une personne extérieure par un lien sécurisé, ou lui affecte un document pour qu'elle commente ou valide une étape du workflow. En interne, on lance une discussion sur un document ou un classeur avec les collègues concernés, et l'on pose des notes rouges, jaunes ou blanches sur les pages sans toucher au fichier.",
+     "details": ["Partage externe activé par le Pilote, l'administrateur et la licence de l'utilisateur", "Lien avec expiration, mot de passe, lecture seule, journal d'accès, révocation",
+                 "Discussions avec mentions, clôturées par leur initiateur, historique conservé", "Signature DocuSign en plus de la signature intégrée"],
+     "shots": ["shares"], "alt": "Partages externes avec liens actifs, accès enregistrés et révocation"},
     {"id": "lina", "family": "intelligence", "title": "Lina, l'assistante documentaire",
      "pitch": "Posez une question en français, obtenez la réponse avec ses sources.",
      "intro": "Lina répond uniquement à partir de vos documents, en citant les passages utilisés (document et page). Elle combine recherche par mots-clés et recherche par le sens. Sans passage pertinent, elle répond qu'elle n'a rien trouvé plutôt que d'inventer. Elle ne voit que les documents que vous avez le droit de voir.",
@@ -104,6 +116,12 @@ MODULES: list[dict] = [
      "details": ["Carte des risques 5 × 5 et évolution sur 90 jours", "25 scénarios fournis, seuils réglables",
                  "Un risque se ferme seul quand plus rien n'est détecté", "Module activé par l'administrateur, éteint par défaut"],
      "shots": ["risks"], "alt": "Tableau de bord des risques avec carte 5 par 5"},
+    {"id": "smart-builder", "family": "configuration", "title": "Smart Builder : structure et workflows",
+     "pitch": "Construire la GED à partir d'un Excel, d'un BPMN ou d'une simple phrase, puis vérifier avant de publier.",
+     "intro": "L'administrateur (ou le Pilote pour une organisation cliente) importe un fichier Excel que l'IA comprend, dessine à la main, modifie la structure existante ou la décrit par des prompts : types de documents, champs, référentiels, dossiers. Les workflows se construisent de la même façon, y compris depuis un BPMN ou une procédure Word. Tout reste en brouillon jusqu'à la vérification : changements prévus, erreurs bloquantes et recommandations de sécurité de l'IA.",
+     "details": ["Import Excel / CSV, BPMN (Bizagi, Camunda, draw.io), procédure Word ou PDF", "Mode « s'ajoute » ou « remplace », retour à la structure précédente",
+                 "Recommandations de sécurité : champs sensibles, transitions ouvertes, séparation des rôles", "Affectation automatique par équilibrage de charge dans les workflows"],
+     "shots": ["builder"], "alt": "Smart Builder : brouillon de structure documentaire, import Excel et prompts"},
     {"id": "types", "family": "configuration", "title": "Types documentaires et métadonnées",
      "pitch": "Décrire vos documents une fois, pour que tout le reste s'automatise.",
      "intro": "Pour chaque type (facture, contrat, bulletin…), l'administrateur définit les champs à extraire, les valeurs autorisées, la règle de nommage, le classeur, l'OCR, la validation humaine et la conservation. Les schémas sont versionnés. Des socles métier prêts à installer créent types, rôles et groupes d'un coup.",
@@ -124,8 +142,8 @@ MODULES: list[dict] = [
      "shots": ["admin-document-policies"], "alt": "Modèles, échéances et protection par type"},
     {"id": "integrations", "family": "configuration", "title": "Intégrations et connecteurs",
      "pitch": "Les documents arrivent seuls depuis vos e-mails et vos espaces de stockage.",
-     "intro": "Connecteurs d'import : boîte e-mail (IMAP ou Microsoft 365), SharePoint, OneDrive, Google Drive, Amazon S3, Azure Blob, SFTP, dossier surveillé, API HTTPS. Planification toutes les N minutes ou à heure fixe. Pour vos logiciels : API par clés et webhooks signés.",
-     "details": ["Expéditeurs et domaines autorisés pour les e-mails", "Listes SharePoint et tableurs importés comme référentiels",
+     "intro": "Connecteurs d'import : boîte e-mail (IMAP ou Microsoft 365), SharePoint, OneDrive, Google Drive, Amazon S3, Azure Blob, SFTP, dossier surveillé, API HTTPS. Un e-mail reçu est classé avec ses pièces jointes et ses liens vidéo ; les vidéos sont transcrites et résumées. Pour vos logiciels : une API REST qui importe documents et référentiels en un appel, et des webhooks signés.",
+     "details": ["API REST documentée publiquement (page /api-rest), façon M-Files", "Listes SharePoint et tableurs importés comme référentiels",
                  "Chaque source activée par le Pilote, paramétrée par l'administrateur", "Webhooks signés HMAC avec relances"],
      "shots": ["admin-integrations"], "alt": "Écran des intégrations et connecteurs"},
     {"id": "utilisateurs", "family": "configuration", "title": "Utilisateurs, rôles et connexion",
@@ -182,15 +200,39 @@ def _shot(name: str, alt: str, idx: int) -> str:
 def _module(m: dict, n: int) -> str:
     shots = "".join(_shot(s, m["alt"], i) for i, s in enumerate(m["shots"]))
     details = "".join(f"<li>{escape(d)}</li>" for d in m["details"])
-    return (f'<article class="mod" id="{m["id"]}"><div class="mod-text"><p class="mod-n">{n:02d}</p><h3>{escape(m["title"])}</h3>'
-            f'<p class="pitch">{escape(m["pitch"])}</p><p>{escape(m["intro"])}</p><ul>{details}</ul></div>'
+    return (f'<article class="mod" id="{m["id"]}" aria-labelledby="t-{m["id"]}"><div class="mod-text"><p class="mod-n">{n:02d}</p>'
+            f'<h3 id="t-{m["id"]}"><a class="anchor" href="#{m["id"]}">{escape(m["title"])}</a></h3>'
+            f'<p class="pitch">{escape(m["pitch"])}</p><p>{escape(m["intro"])}</p><h4 class="sr">Points clés — {escape(m["title"])}</h4><ul>{details}</ul></div>'
             f'<div class="mod-shots{" two" if len(m["shots"]) > 1 else ""}">{shots}</div></article>')
+
+
+SITE_URL = "https://doctasensai.zirconai.fr"
+
+
+def structured_data() -> list[dict]:
+    """schema.org for this page: the list of modules (each with its anchor) and the application's feature list,
+    so search engines and AI assistants can read the modules without running any script."""
+    url = f"{SITE_URL}/fonctionnalites"
+    fam = {fid: t for fid, t, _ in FAMILIES}
+    return [
+        {"@context": "https://schema.org", "@type": "ItemList", "name": "Modules de Doctasens AI", "url": url,
+         "numberOfItems": len(MODULES), "itemListOrder": "https://schema.org/ItemListOrderAscending",
+         "itemListElement": [{"@type": "ListItem", "position": i + 1, "url": f"{url}#{m['id']}", "name": m["title"],
+                              "description": f"{m['pitch']} {m['intro']}",
+                              "image": f"{SITE_URL}/ecrans/{m['shots'][0]}.webp"} for i, m in enumerate(MODULES)]},
+        {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Doctasens AI", "url": url,
+         "applicationCategory": "BusinessApplication", "applicationSubCategory": "GED intelligente (gestion électronique des documents)",
+         "operatingSystem": "Web", "inLanguage": "fr-FR",
+         "featureList": [f"{m['title']} ({fam[m['family']]}) : {m['pitch']}" for m in MODULES],
+         "screenshot": [f"{SITE_URL}/ecrans/{m['shots'][0]}.webp" for m in MODULES],
+         "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR", "description": "Démo gratuite de 3 jours"}},
+    ]
 
 
 def body() -> str:
     plan = "".join(
         f'<div class="plan-col"><h3>{escape(t)}</h3><p>{escape(intro)}</p><ol>' + "".join(
-            f'<li><a href="#{m["id"]}">{escape(m["title"])}</a></li>' for m in MODULES if m["family"] == fid) + "</ol></div>"
+            f'<li><a href="#{m["id"]}">{escape(m["title"])}</a><span class="plan-pitch">{escape(m["pitch"])}</span></li>' for m in MODULES if m["family"] == fid) + "</ol></div>"
         for fid, t, intro in FAMILIES)
     flow = "".join(f'<li><strong>{escape(a)}</strong><span>{escape(b)}</span></li>' for a, b in STEPS)
     n = 0
@@ -278,6 +320,9 @@ CSS = """
 .flow strong{display:block;font-size:1.02rem}.flow span{color:var(--muted);font-size:.92rem}
 .plan{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border:1px solid var(--line);border-radius:12px;background:var(--card);margin-top:18px}
 .plan-col{padding:20px 22px}.plan-col+.plan-col{border-left:1px solid var(--line)}
+.plan-pitch{display:block;font-size:.82rem;color:var(--muted);margin:1px 0 6px}
+.mod h3 a.anchor{color:inherit;text-decoration:none}.mod h3 a.anchor:hover{text-decoration:underline}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .plan-col h3{margin:0 0 6px;font-size:1.08rem}.plan-col p{font-size:.9rem;color:var(--muted);margin:0 0 10px}
 .plan-col ol{margin:0;padding-left:1.4em}.plan-col li{margin:4px 0}.plan-col a{text-decoration:none}.plan-col a:hover{text-decoration:underline}
 .fam{margin-top:64px}.fam>h2{font-size:1.8rem;border-bottom:1px solid var(--line);padding-bottom:10px}
@@ -321,8 +366,8 @@ PAGE = {
     "slug": "fonctionnalites",
     "title": "Fonctionnalités de Doctasens AI : GED, OCR, IA, workflows — module par module",
     "h1": "Toutes les fonctionnalités, module par module",
-    "description": "Présentation détaillée de chaque module de Doctasens AI avec captures d'écran : poste de traitement, OCR automatique, classement par IA, Lina, Victor, agents IA, workflows, signature, risques, intégrations, audit. Calculez votre bénéfice.",
-    "lead": "Vingt et un modules présentés avec leurs captures d'écran réelles, du document reçu jusqu'au document retrouvé, et un calculateur pour estimer ce que la plateforme vous ferait gagner.",
+    "description": "Chaque module de Doctasens AI expliqué avec captures d'écran : poste de traitement, OCR, classement par IA, versions et check-out, partage externe, Smart Builder, Lina, Victor, workflows, signature, API REST, audit.",
+    "lead": f"{len(MODULES)} modules présentés avec leurs captures d'écran réelles, du document reçu jusqu'au document retrouvé, et un calculateur pour estimer ce que la plateforme vous ferait gagner.",
     "sections": [],
     "faq": [
         ("Les captures montrent-elles la vraie application ?", "Oui : ce sont des captures de l'application réelle, prises avec une organisation de démonstration et des documents fictifs."),

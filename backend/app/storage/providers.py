@@ -59,8 +59,10 @@ class S3Storage(StorageBackend):
         self.client = boto3.client("s3", endpoint_url=endpoint_url, region_name=region)
 
     def put(self, key: str, data: BinaryIO, *, content_type: str) -> None:
+        from app.storage.base import key_metadata
+
         self.client.upload_fileobj(data, self.bucket, key, ExtraArgs={
-            "ContentType": content_type, "ServerSideEncryption": "AES256"})
+            "ContentType": content_type, "ServerSideEncryption": "AES256", "Metadata": key_metadata(key)})
 
     def open(self, key: str) -> BinaryIO:
         obj = self.client.get_object(Bucket=self.bucket, Key=key)
@@ -90,7 +92,9 @@ class AzureBlobStorage(StorageBackend):
     def put(self, key: str, data: BinaryIO, *, content_type: str) -> None:
         from azure.storage.blob import ContentSettings
 
-        self.container.upload_blob(key, data, overwrite=True,
+        from app.storage.base import key_metadata
+
+        self.container.upload_blob(key, data, overwrite=True, metadata=_azure_meta(key_metadata(key)),
                                    content_settings=ContentSettings(content_type=content_type))
 
     def open(self, key: str) -> BinaryIO:
@@ -101,6 +105,11 @@ class AzureBlobStorage(StorageBackend):
 
     def exists(self, key: str) -> bool:
         return bool(self.container.get_blob_client(key).exists())
+
+
+def _azure_meta(meta: dict[str, str]) -> dict[str, str]:
+    """Azure metadata names must be C# identifiers: doctasens-document-id → doctasens_document_id."""
+    return {k.replace("-", "_"): v for k, v in meta.items()}
 
 
 _r2_cache: dict[str, StorageBackend] = {}

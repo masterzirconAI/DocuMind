@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     db_startup_options: bool = True
     db_pool_size: int = 10
     db_max_overflow: int = 20
+    db_pool_timeout: int = 10  # seconds to wait for a free connection before answering 503 instead of hanging
+    db_pool_recycle: int = 1800  # poolers (Supabase, PgBouncer) close idle connections: renew them first
 
     # --- Redis / Celery ----------------------------------------------------
     redis_url: str = "redis://localhost:6379/0"
@@ -78,7 +80,7 @@ class Settings(BaseSettings):
     allowed_extensions: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: [
             "pdf", "png", "jpg", "jpeg", "tif", "tiff", "txt", "csv", "md",
-            "docx", "xlsx", "pptx", "eml", "mp4", "mov", "webm", "mkv", "mp3", "m4a", "wav",
+            "docx", "xlsx", "pptx", "doc", "xls", "ppt", "odt", "ods", "odp", "rtf", "eml", "mp4", "mov", "webm", "mkv", "mp3", "m4a", "wav",
         ]
     )
 
@@ -134,12 +136,17 @@ class Settings(BaseSettings):
         return v
 
     @property
-    def db_connect_args(self) -> dict[str, str]:
-        # ``extensions`` holds pgvector on Supabase (and locally); missing schemas are ignored by PostgreSQL.
+    def db_connect_args(self) -> dict[str, object]:
+        args: dict[str, object] = {}
+        if ":6543/" in self.database_url:
+            # Supabase transaction pooler (PgBouncer-like): server-side prepared statements must be disabled.
+            # The tenant context is set per transaction (set_config(..., true)), which this mode supports.
+            args["prepare_threshold"] = None
         if not self.db_startup_options:
-            return {}
+            return args
+        # ``extensions`` holds pgvector on Supabase (and locally); missing schemas are ignored by PostgreSQL.
         schema = f"{self.db_schema}," if self.db_schema else ""
-        return {"options": f"-csearch_path={schema}public,extensions"}
+        return {**args, "options": f"-csearch_path={schema}public,extensions"}
 
     @property
     def broker_url(self) -> str:

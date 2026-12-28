@@ -4,7 +4,7 @@
 
 ## Pages principales
 - [OCR rapide et gratuit : transformez un scan en texte en quelques secondes](https://doctasensai.zirconai.fr/ocr-rapide): Essayez l'OCR gratuit en ligne de Doctasens AI : déposez un PDF scanné ou une photo de document, récupérez le texte en quelques secondes, sans inscription. Puis classez et retrouvez automatiquement tous vos documents.
-- [Toutes les fonctionnalités, module par module](https://doctasensai.zirconai.fr/fonctionnalites): Présentation détaillée de chaque module de Doctasens AI avec captures d'écran : poste de traitement, OCR automatique, classement par IA, Lina, Victor, agents IA, workflows, signature, risques, intégrations, audit. Calculez votre bénéfice.
+- [Toutes les fonctionnalités, module par module](https://doctasensai.zirconai.fr/fonctionnalites): Chaque module de Doctasens AI expliqué avec captures d'écran : poste de traitement, OCR, classement par IA, versions et check-out, partage externe, Smart Builder, Lina, Victor, workflows, signature, API REST, audit.
 - [La GED intelligente qui classe, lit et retrouve vos documents](https://doctasensai.zirconai.fr/ged-intelligente): Doctasens AI est une GED intelligente française : OCR automatique, classement et extraction des métadonnées par IA, recherche en langage naturel, workflows et signature électronique.
 - [OCR automatique et extraction des données de vos documents](https://doctasensai.zirconai.fr/ocr-extraction): OCR de tous les documents entrants (PDF scannés, images, TIFF), extraction des métadonnées par IA avec page et texte source, contrôle des doublons par empreinte SHA-256.
 - [Une IA qui travaille sur vos documents, dans vos droits](https://doctasensai.zirconai.fr/ia-documentaire): Assistants IA Lina et Victor : réponses sourcées sur vos documents (RAG), orchestration de tâches, agents spécialisés, rédaction de documents avec vos modèles, traduction automatique.
@@ -17,6 +17,32 @@
 - [Une GED intelligente pour les PME](https://doctasensai.zirconai.fr/ged-pme): GED pour PME : factures, contrats, devis et documents administratifs classés automatiquement par l'IA, workflows de validation, démo gratuite de 3 jours.
 - [À propos de Doctasens AI](https://doctasensai.zirconai.fr/a-propos): Doctasens AI est une plateforme SaaS française de GED intelligente, éditée par ZirconAI : OCR, IA documentaire, workflows, signature et sécurité multi-organisation.
 - [API REST : alimentez la GED depuis vos logiciels](https://doctasensai.zirconai.fr/api-rest): Documentation de l'API REST de Doctasens AI : clé API, import de documents avec type et métadonnées, alimentation des référentiels, documents liés à des fiches, recherche, webhooks signés, erreurs. Exemples curl, Python et JavaScript.
+
+## Modules (détail et captures : /fonctionnalites)
+- [Accueil « En attente de moi »](https://doctasensai.zirconai.fr/fonctionnalites#accueil): Chaque matin, la liste de ce qui attend une action de votre part.
+- [Poste de traitement](https://doctasensai.zirconai.fr/fonctionnalites#poste): Un écran en trois volets pour traiter les documents à la chaîne.
+- [Documents et visionneuse](https://doctasensai.zirconai.fr/fonctionnalites#documents): Tous les documents, leurs versions et leur aperçu, au même endroit.
+- [Dépôt intelligent et OCR automatique](https://doctasensai.zirconai.fr/fonctionnalites#ocr): Chaque document reçu est lu, vérifié et préparé sans intervention.
+- [Classement et extraction par l'IA](https://doctasensai.zirconai.fr/fonctionnalites#validation): L'IA propose le type et les informations clés ; une personne valide.
+- [Workflows et circuits de validation](https://doctasensai.zirconai.fr/fonctionnalites#workflows): Des circuits d'approbation ou des workflows à états, dessinés sans code.
+- [Signature électronique](https://doctasensai.zirconai.fr/fonctionnalites#signature): Faire signer un document par des collègues ou des externes, en ligne.
+- [Versions, check-out et traçabilité](https://doctasensai.zirconai.fr/fonctionnalites#versions): Chaque modification garde sa version, chaque document son identifiant unique.
+- [Partage externe et collaboration](https://doctasensai.zirconai.fr/fonctionnalites#collaboration): Faire lire, commenter ou valider un document par quelqu'un qui n'a pas de compte.
+- [Lina, l'assistante documentaire](https://doctasensai.zirconai.fr/fonctionnalites#lina): Posez une question en français, obtenez la réponse avec ses sources.
+- [Victor, l'orchestrateur](https://doctasensai.zirconai.fr/fonctionnalites#victor): Demandez une recherche, un comptage, un rapport : Victor s'en charge.
+- [Rédiger avec Victor](https://doctasensai.zirconai.fr/fonctionnalites#rediger): Un courrier ou un document rédigé, mis en page et classé.
+- [Agents IA spécialisés](https://doctasensai.zirconai.fr/fonctionnalites#agents): Neuf experts prêts à l'emploi, et les vôtres en plus.
+- [Gestion de projet](https://doctasensai.zirconai.fr/fonctionnalites#projets): Scrum, Kanban ou cycle en V, avec une analyse de santé automatique.
+- [Reporting](https://doctasensai.zirconai.fr/fonctionnalites#reporting): Des tableaux et graphiques sur vos documents et vos circuits.
+- [Gestion des risques par métier](https://doctasensai.zirconai.fr/fonctionnalites#risques): Les risques détectés dans vos documents, chiffrés et suivis.
+- [Smart Builder : structure et workflows](https://doctasensai.zirconai.fr/fonctionnalites#smart-builder): Construire la GED à partir d'un Excel, d'un BPMN ou d'une simple phrase, puis vérifier avant de publier.
+- [Types documentaires et métadonnées](https://doctasensai.zirconai.fr/fonctionnalites#types): Décrire vos documents une fois, pour que tout le reste s'automatise.
+- [Événements, règles et scripts](https://doctasensai.zirconai.fr/fonctionnalites#regles): « Quand une facture de plus de 10 000 € arrive, prévenir le DAF. »
+- [Modèles, échéances et protection](https://doctasensai.zirconai.fr/fonctionnalites#politiques): Mise en page, rappels d'échéance et copies protégées, par type.
+- [Intégrations et connecteurs](https://doctasensai.zirconai.fr/fonctionnalites#integrations): Les documents arrivent seuls depuis vos e-mails et vos espaces de stockage.
+- [Utilisateurs, rôles et connexion](https://doctasensai.zirconai.fr/fonctionnalites#utilisateurs): Qui voit quoi, qui fait quoi, et comment chacun se connecte.
+- [Intelligence IA](https://doctasensai.zirconai.fr/fonctionnalites#ia-config): Choisir son fournisseur d'IA, ses prompts et suivre la consommation.
+- [Audit, conservation et conformité](https://doctasensai.zirconai.fr/fonctionnalites#audit): Chaque action tracée dans un journal infalsifiable.
 
 ## Faits clés
 - Catégorie : GED intelligente / gestion documentaire avec IA, SaaS multi-organisation.

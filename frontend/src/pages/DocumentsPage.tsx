@@ -197,7 +197,7 @@ export default function DocumentsPage() {
             <form className="relative min-w-[220px] flex-1" onSubmit={(e) => { e.preventDefault(); setFilters({ q: search.trim() || null, sort: search.trim() ? "relevance" : "created_at" }); }}>
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9 pr-8"
-                     placeholder={t("Rechercher dans le contenu OCR, le titre, le nom de fichier…")} aria-label={t("Rechercher")} />
+                     placeholder={t("Rechercher dans le contenu OCR, le titre, le nom de fichier ou le GUID…")} aria-label={t("Rechercher")} />
               {filters.q && (
                 <button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground" aria-label={t("Effacer")}
                         onClick={() => setFilters({ q: null, sort: "created_at" })}>

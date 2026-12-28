@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Bot, Flame, Scale, ChevronDown, ChevronUp, GripHorizontal, Maximize2, PanelRight, PictureInPicture2, Download, Share2, Lock, Mail, MessageCircleQuestion, MessagesSquare, MoreHorizontal, PauseCircle, Pencil, PlayCircle, RotateCcw, Scissors, Trash2, Unlock, XCircle, FileSignature, Send } from "lucide-react";
+import { ArrowLeft, Bot, Flame, Scale, ChevronDown, ChevronUp, GripHorizontal, Maximize2, PanelRight, PictureInPicture2, Download, Share2, Lock, Mail, MessageCircleQuestion, MessagesSquare, MoreHorizontal, PauseCircle, Pencil, PlayCircle, RotateCcw, Scissors, Trash2, Unlock, XCircle, FileSignature, Send, ScanText } from "lucide-react";
 import { MailDialog, ReasonDialog, RequestDialog } from "@/features/documents/DocumentActionDialogs";
 import { CommentsPanel, HistoryPanel, RequestsPanel } from "@/features/viewer/CollabPanels";
 import { toast } from "sonner";
@@ -29,6 +29,7 @@ import { ServiceBadge } from "@/features/ServiceSwitcher";
 import { ShareDialog, type ShareTarget } from "@/features/sharing/ShareDialog";
 import { SplitBanner } from "@/features/splitting/SplitBanner";
 import { CheckinDialog, CheckoutBanner } from "@/features/documents/Checkout";
+import { OcrProgress, rerunOcr } from "@/features/documents/OcrProgress";
 import { InfoPanel, ProcessingPanel, RelationsPanel, TextPanel, VersionsPanel } from "@/features/viewer/Panels";
 import { t } from "@/i18n";
 
@@ -55,6 +56,7 @@ export default function DocumentViewerPage() {
   const can = useCan();
   const me = useSessionStore((s) => s.session?.user.id);
   const [checkin, setCheckin] = useState(false);
+  const [ocrWatch, setOcrWatch] = useState(false);
   const invalidate = useInvalidateDocs();
   const { data: doc, isLoading, error } = useDocument(id);
   const { data: types = [] } = useDocumentTypes();
@@ -203,6 +205,10 @@ export default function DocumentViewerPage() {
                         <Unlock /> {lockedByOther ? t("Forcer la réintégration (check-in)") : t("Réintégrer (check-in)")}
                       </DropdownItem>
                     )}
+                    <DropdownItem disabled={doc.ocr_status === "running" || ocrWatch || lockedByOther}
+                      onSelect={() => rerunOcr(doc.id).then(() => setOcrWatch(true)).catch((e) => toast.error((e as Error).message))}>
+                      <ScanText /> {t("Relancer l'océrisation (OCR)")}
+                    </DropdownItem>
                     {can("document:create") && doc.mime_type === "application/pdf" && (doc.page_count ?? 0) > 1
                       && doc.status !== "archived" && (
                       <DropdownItem onSelect={() => navigate(`/documents/${doc.id}/split`)}>
@@ -288,7 +294,8 @@ export default function DocumentViewerPage() {
         <button onClick={() => setPopup(true)} title={t("Ouvrir l'aperçu en grand")} aria-label={t("Ouvrir l'aperçu en grand")} className="rounded-md p-1.5 text-muted-foreground hover:bg-muted"><Maximize2 className="size-4" /></button>
       </div>
       <div className={cn("grid min-h-0 flex-1 gap-4", layout === "docked" && "lg:grid-cols-[minmax(0,1fr)_420px]")}>
-        <Card className="flex min-h-[60vh] flex-col overflow-hidden">
+        <Card className="relative flex min-h-[60vh] flex-col overflow-hidden">
+          <OcrProgress doc={doc} watch={ocrWatch} onDone={() => setOcrWatch(false)} />
           {(doc.mime_type === "application/pdf" || (doc.mime_type.startsWith("image/") && doc.mime_type !== "image/tiff")) && (
             <div className="flex gap-1 border-b px-3 py-1.5" role="tablist" aria-label="Affichage du document">
               {([["preview", "Aperçu"], ["notes", "Notes posées sur le document"]] as const).map(([v, l]) => (
