@@ -169,7 +169,7 @@ export function LoginPage() {
               {t("Le pont technologique entre vos documents et vos décisions.")}
             </h1>
             <p className="mt-4 max-w-lg text-[15px] leading-relaxed text-sidebar-foreground/75">
-              {t("Doctasens AI relie toutes vos sources à une intelligence qui lit, comprend, orchestre et agit. Vos documents deviennent des données, des processus et des décisions.")}
+              {t("Filewit AI relie toutes vos sources à une intelligence qui lit, comprend, orchestre et agit. Vos documents deviennent des données, des processus et des décisions.")}
             </p>
             {demo.enabled && (
               <button type="button" onClick={() => setView("demo")} data-testid="hero-demo"
@@ -201,7 +201,7 @@ export function LoginPage() {
               <blockquote className="text-[15px] italic leading-relaxed text-white/90">
                 « {t("Vos documents ne dorment plus dans des dossiers : ils travaillent pour vous. L'intelligence artificielle propose, l'humain décide.")} »
               </blockquote>
-              <figcaption className="mt-2 text-xs text-sidebar-foreground/60">— {t("L'équipe ZirconAI, créatrice de Doctasens AI")}</figcaption>
+              <figcaption className="mt-2 text-xs text-sidebar-foreground/60">— {t("L'équipe ZirconAI, créatrice de Filewit AI")}</figcaption>
             </figure>
           </main>
 
@@ -329,7 +329,7 @@ export function LoginPage() {
                   {demo.enabled && (
                     <>
                       <div className="mb-4 mt-6 flex items-center gap-3 text-xs text-muted-foreground">
-                        <span className="h-px flex-1 bg-border" /> {t("Nouveau sur Doctasens AI ?")} <span className="h-px flex-1 bg-border" />
+                        <span className="h-px flex-1 bg-border" /> {t("Nouveau sur Filewit AI ?")} <span className="h-px flex-1 bg-border" />
                       </div>
                       <button type="button" onClick={() => setView("demo")} data-testid="start-demo"
                               className="group flex w-full items-center gap-3 rounded-xl border border-indigo-200 bg-gradient-to-r from-indigo-50 to-blue-50 px-4 py-3 text-left transition hover:border-indigo-300 hover:shadow-md hover:shadow-indigo-500/10">

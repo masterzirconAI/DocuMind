@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_prefix="DOCUMIND_", extra="ignore")
 
     # --- General -----------------------------------------------------------
-    app_name: str = "Doctasens AI"
+    app_name: str = "Filewit AI"
     environment: Literal["dev", "test", "uat", "prod"] = "dev"
     debug: bool = False
     api_prefix: str = "/api/v1"
@@ -98,7 +98,7 @@ class Settings(BaseSettings):
     ai_max_retries: int = 3
     # Default OpenRouter keys (comma-separated), always available to every organisation; the Pilot can add more in the app.
     openrouter_api_keys: str = ""
-    openrouter_site_url: str = "https://doctasensAI.zirconai.fr"
+    openrouter_site_url: str = "https://filewitai.zirconai.fr"
     ai_retry_base_seconds: float = 1.0
     ai_max_document_chars: int = 60_000
 
@@ -108,7 +108,7 @@ class Settings(BaseSettings):
     smtp_username: str | None = None
     smtp_password: str | None = None
     smtp_starttls: bool = True
-    smtp_from: str = "Doctasens AI <no-reply@documind.local>"
+    smtp_from: str = "Filewit AI <no-reply@documind.local>"
     public_app_url: str = "http://localhost:5173"
 
     # --- System document certification (Azure Key Vault; no local private-key fallback) ---

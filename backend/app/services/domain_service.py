@@ -27,7 +27,8 @@ from app.models import Tenant, TenantDomain, User, UserTenant
 log = get_logger(__name__)
 
 DOMAIN_RE = re.compile(r"^(?=.{4,253}$)(?!-)(?:[a-z0-9-]{1,63}\.)+[a-z]{2,63}$")
-TXT_PREFIX = "doctasens-verification="
+TXT_PREFIX = "filewit-verification="
+LEGACY_TXT_PREFIXES = ("doctasens-verification=",)  # records published before the product was renamed
 PUBLIC_DOMAINS = frozenset({
     "gmail.com", "googlemail.com", "outlook.com", "outlook.fr", "hotmail.com", "hotmail.fr", "live.com", "live.fr",
     "msn.com", "yahoo.com", "yahoo.fr", "ymail.com", "icloud.com", "me.com", "mac.com", "aol.com", "proton.me",
@@ -122,8 +123,8 @@ def verify(db: Session, tenant_id: uuid.UUID, domain_id: uuid.UUID) -> TenantDom
     row = _get(db, tenant_id, domain_id)
     if row.status == "verified":
         return row
-    expected = f"{TXT_PREFIX}{row.verification_token}"
-    if expected not in _txt_records(row.domain):
+    records = set(_txt_records(row.domain))
+    if not any(f"{prefix}{row.verification_token}" in records for prefix in (TXT_PREFIX, *LEGACY_TXT_PREFIXES)):
         raise ValidationFailed("The TXT record was not found yet (DNS changes can take a while)", code="txt_not_found")
     row.status, row.verified_at, row.verified_by = "verified", datetime.now(UTC), "dns"
     db.flush()

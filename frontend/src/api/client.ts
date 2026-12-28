@@ -9,9 +9,14 @@ import { recordError } from "@/stores/errors";
 import { t } from "@/i18n";
 
 export const API_BASE = import.meta.env.VITE_API_BASE ?? "/api/v1";
+/** Site host → API host for direct uploads (the former name keeps working until its DNS records are removed). */
+const DIRECT_UPLOAD_HOSTS: Record<string, string> = {
+  "filewitai.zirconai.fr": "https://api.filewitai.zirconai.fr/api/v1",
+  "doctasensai.zirconai.fr": "https://api.doctasensai.zirconai.fr/api/v1",
+};
 /** File uploads go straight to the API host: the web host's proxy (Vercel) caps request bodies at about 4.5 MB. */
 export const UPLOAD_BASE: string = import.meta.env.VITE_UPLOAD_BASE
-  ?? (typeof window !== "undefined" && window.location.hostname === "doctasensai.zirconai.fr" ? "https://api.doctasensai.zirconai.fr/api/v1" : API_BASE);
+  ?? (typeof window !== "undefined" && DIRECT_UPLOAD_HOSTS[window.location.hostname]) ?? API_BASE;
 
 export class ApiError extends Error {
   constructor(
@@ -109,7 +114,7 @@ export async function api<T>(path: string, opts: Options = {}, retry = true): Pr
       res.status,
       payload.error?.code ?? ([502, 503, 504].includes(res.status) ? "service_unavailable" : "http_error"),
       payload.error?.message ?? ([502, 503, 504].includes(res.status)
-        ? t("Le serveur Doctasens AI ne répond pas pour le moment. Réessayez dans quelques instants.")
+        ? t("Le serveur Filewit AI ne répond pas pour le moment. Réessayez dans quelques instants.")
         : `${t("Erreur")} ${res.status}`),
       payload.error?.details,
     );

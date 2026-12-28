@@ -15,7 +15,7 @@ from app.ocr.engine import extract_text
 from app.services import ocr_config_service as svc
 from tests.conftest import auth
 
-OK_TEXT = "DOCTASENS FACTURE\nTest OCR 2026"
+OK_TEXT = "FILEWIT FACTURE\nTest OCR 2026"
 
 
 def _ocr_space_answer(text: str = OK_TEXT, error: bool = False):  # noqa: ANN202
@@ -62,7 +62,7 @@ def test_pilot_ocr_settings(client: TestClient, root_token: str, two_tenants: di
         assert res.pages[0].method == "ocr_space" and "cloud" in res.full_text
         with patch("app.ocr.providers.httpx.post", side_effect=httpx.ConnectError("down")), patch("app.ocr.providers.time.sleep"):
             res = extract_text(img_path, "image/png", provider=provider)
-        assert res.pages[0].method == "tesseract_fallback" and "DOCTASENS" in res.full_text.upper()
+        assert res.pages[0].method == "tesseract_fallback" and "FILEWIT" in res.full_text.upper()
         svc.record_usage(db, uuid.UUID(tid), "ocr_space", 3)
     assert client.get(f"/api/v1/platform/ocr/tenants/{tid}", headers=root).json()["usage"]["ocr_space"] == 3
 

@@ -151,7 +151,7 @@ def provider_for(db: Session, tenant_id: uuid.UUID) -> tuple[OcrProvider | None,
 
 
 # --------------------------------------------------------------------------------------------------- testing
-SAMPLE_WORDS = ["DOCTASENS", "FACTURE", "2026"]
+SAMPLE_WORDS = ["FILEWIT", "FACTURE", "2026"]
 
 
 def _sample_image(folder: Path) -> Path:
@@ -162,7 +162,7 @@ def _sample_image(folder: Path) -> Path:
         font = ImageFont.truetype("DejaVuSans-Bold.ttf", 72)
     except OSError:
         font = ImageFont.load_default(size=72)
-    d.text((60, 60), "DOCTASENS FACTURE", fill=0, font=font)
+    d.text((60, 60), "FILEWIT FACTURE", fill=0, font=font)
     d.text((60, 220), "Test OCR 2026", fill=0, font=font)
     path = folder / "ocr-test.png"
     img.save(path)

@@ -1,4 +1,4 @@
-"""Builds the public, crawler-readable pages of Doctasens AI (static HTML, no JavaScript needed) into frontend/public.
+"""Builds the public, crawler-readable pages of Filewit AI (static HTML, no JavaScript needed) into frontend/public.
 
 Run:  python scripts/build_public_site.py   (then commit frontend/public). Vercel serves them through explicit rewrites in
 frontend/vercel.json: /ged-intelligente -> /ged-intelligente.html (add a rewrite when adding a page). The application itself (login, workspace) is untouched.
@@ -12,10 +12,10 @@ import json
 from datetime import date
 from pathlib import Path
 
-SITE = "https://doctasensai.zirconai.fr"
+SITE = "https://filewitai.zirconai.fr"
 OUT = Path(__file__).resolve().parents[1] / "frontend" / "public"
 TODAY = date.today().isoformat()
-BRAND = "Doctasens AI"
+BRAND = "Filewit AI"
 
 NAV = [("fonctionnalites", "Fonctionnalités"), ("ocr-rapide", "OCR gratuit"), ("ged-intelligente", "GED intelligente"), ("ocr-extraction", "OCR"), ("ia-documentaire", "IA documentaire"),
        ("securite-rgpd", "Sécurité"), ("tarifs", "Tarifs"), ("faq", "FAQ")]
@@ -26,10 +26,10 @@ METIERS = [("ged-cabinet-comptable", "Cabinets comptables"), ("ged-ressources-hu
 PAGES: list[dict] = [
     {
         "slug": "ocr-rapide",
-        "title": "OCR gratuit en ligne et rapide pour PME — Doctasens AI",
+        "title": "OCR gratuit en ligne et rapide pour PME — Filewit AI",
         "h1": "OCR rapide et gratuit : transformez un scan en texte en quelques secondes",
-        "description": "Essayez l'OCR gratuit en ligne de Doctasens AI : déposez un PDF scanné ou une photo de document, récupérez le texte en quelques secondes, sans inscription. Puis classez et retrouvez automatiquement tous vos documents.",
-        "lead": "Déposez une facture scannée, un contrat en PDF ou une photo de document : l'OCR de Doctasens AI vous rend le texte en quelques secondes, gratuitement et sans inscription. Votre fichier n'est pas conservé.",
+        "description": "Essayez l'OCR gratuit en ligne de Filewit AI : déposez un PDF scanné ou une photo de document, récupérez le texte en quelques secondes, sans inscription. Puis classez et retrouvez automatiquement tous vos documents.",
+        "lead": "Déposez une facture scannée, un contrat en PDF ou une photo de document : l'OCR de Filewit AI vous rend le texte en quelques secondes, gratuitement et sans inscription. Votre fichier n'est pas conservé.",
         "tool": True,
         "sections": [
             ("Pourquoi les PME passent à l'OCR", [
@@ -38,7 +38,7 @@ PAGES: list[dict] = [
                  "Moins d'erreurs de saisie : montants, numéros et dates sont lus directement sur le document.",
                  "Démarrage immédiat : pas d'installation, pas de logiciel à acheter."]]),
             ("Et quand vous avez beaucoup de documents", [
-                "L'essai lit un document à la fois. Avec Doctasens AI, chaque document qui arrive (e-mail, scanner, dossier partagé, SharePoint, Google Drive…) est océrisé automatiquement, reconnu (facture, contrat, bulletin…), décrit par ses informations clés (fournisseur, montant, échéance) et rangé au bon endroit. Vous le retrouvez ensuite par une simple question.",
+                "L'essai lit un document à la fois. Avec Filewit AI, chaque document qui arrive (e-mail, scanner, dossier partagé, SharePoint, Google Drive…) est océrisé automatiquement, reconnu (facture, contrat, bulletin…), décrit par ses informations clés (fournisseur, montant, échéance) et rangé au bon endroit. Vous le retrouvez ensuite par une simple question.",
                 ["Démo complète gratuite pendant 3 jours, sans carte bancaire.",
                  "Données hébergées en Europe, accès protégés, journal de toutes les actions."]]),
         ],
@@ -52,10 +52,10 @@ PAGES: list[dict] = [
     },
     {
         "slug": "ged-intelligente",
-        "title": "GED intelligente avec IA et OCR — Doctasens AI",
+        "title": "GED intelligente avec IA et OCR — Filewit AI",
         "h1": "La GED intelligente qui classe, lit et retrouve vos documents",
-        "description": "Doctasens AI est une GED intelligente française : OCR automatique, classement et extraction des métadonnées par IA, recherche en langage naturel, workflows et signature électronique.",
-        "lead": "Doctasens AI est une GED intelligente (gestion électronique des documents) conçue en France : chaque document reçu est océrisé, classé dans le bon type et décrit par ses métadonnées grâce à l'intelligence artificielle, puis retrouvé en quelques secondes par une recherche plein texte ou une question posée en langage naturel.",
+        "description": "Filewit AI est une GED intelligente française : OCR automatique, classement et extraction des métadonnées par IA, recherche en langage naturel, workflows et signature électronique.",
+        "lead": "Filewit AI est une GED intelligente (gestion électronique des documents) conçue en France : chaque document reçu est océrisé, classé dans le bon type et décrit par ses métadonnées grâce à l'intelligence artificielle, puis retrouvé en quelques secondes par une recherche plein texte ou une question posée en langage naturel.",
         "sections": [
             ("Ce que fait une GED intelligente", [
                 "Une GED classique stocke des fichiers dans des dossiers. Une GED intelligente comprend leur contenu : elle reconnaît une facture, un contrat ou un bulletin de paie, en extrait les informations utiles (fournisseur, montant, échéance, salarié…) et les rend exploitables.",
@@ -75,15 +75,15 @@ PAGES: list[dict] = [
         ],
         "faq": [
             ("Qu'est-ce qu'une GED intelligente ?", "C'est une gestion électronique des documents qui utilise l'OCR et l'intelligence artificielle pour lire les documents, les classer, en extraire les informations clés et permettre de les retrouver par une simple question."),
-            ("Doctasens AI remplace-t-il nos dossiers partagés ?", "Oui. Les documents sont centralisés, versionnés, recherchables et protégés par des droits d'accès, au lieu d'être dispersés dans des dossiers et des boîtes mail."),
+            ("Filewit AI remplace-t-il nos dossiers partagés ?", "Oui. Les documents sont centralisés, versionnés, recherchables et protégés par des droits d'accès, au lieu d'être dispersés dans des dossiers et des boîtes mail."),
         ],
     },
     {
         "slug": "ocr-extraction",
-        "title": "OCR et extraction automatique des documents — Doctasens AI",
+        "title": "OCR et extraction automatique des documents — Filewit AI",
         "h1": "OCR automatique et extraction des données de vos documents",
         "description": "OCR de tous les documents entrants (PDF scannés, images, TIFF), extraction des métadonnées par IA avec page et texte source, contrôle des doublons par empreinte SHA-256.",
-        "lead": "Dans Doctasens AI, chaque document entrant passe par l'OCR (reconnaissance optique de caractères) : le texte des PDF scannés, des images et des TIFF multipages devient lisible, recherchable et exploitable par l'IA, sans aucune manipulation.",
+        "lead": "Dans Filewit AI, chaque document entrant passe par l'OCR (reconnaissance optique de caractères) : le texte des PDF scannés, des images et des TIFF multipages devient lisible, recherchable et exploitable par l'IA, sans aucune manipulation.",
         "sections": [
             ("Un OCR qui fonctionne dès le premier jour", [
                 ["Moteur Tesseract inclus, en français et en anglais, exécuté sur nos serveurs.",
@@ -92,7 +92,7 @@ PAGES: list[dict] = [
                  "Secours automatique sur Tesseract si un fournisseur externe ne répond pas."]]),
             ("Extraction des métadonnées par l'IA", [
                 "Après l'OCR, l'IA identifie le type de document et remplit ses métadonnées : numéro et montant d'une facture, parties et dates d'un contrat, salarié et période d'un bulletin. Chaque valeur indique sa page et son extrait source ; les champs sensibles ou financiers peuvent exiger une validation humaine.",
-                "Si l'OCR trouve des informations qui ne sont pas encore configurées, Doctasens AI le signale (« 34 métadonnées trouvées, 22 déjà configurées ») et propose de les ajouter au type de document."]),
+                "Si l'OCR trouve des informations qui ne sont pas encore configurées, Filewit AI le signale (« 34 métadonnées trouvées, 22 déjà configurées ») et propose de les ajouter au type de document."]),
             ("Doublons, découpage et tableaux", [
                 ["Empreinte SHA-256 de chaque fichier et du contenu océrisé : un document déjà présent est signalé avant import.",
                  "Découpage des lots scannés : un PDF de plusieurs factures est séparé en documents distincts après revue page par page.",
@@ -105,10 +105,10 @@ PAGES: list[dict] = [
     },
     {
         "slug": "ia-documentaire",
-        "title": "IA documentaire : assistant, agents et rédaction — Doctasens AI",
+        "title": "IA documentaire : assistant, agents et rédaction — Filewit AI",
         "h1": "Une IA qui travaille sur vos documents, dans vos droits",
         "description": "Assistants IA Lina et Victor : réponses sourcées sur vos documents (RAG), orchestration de tâches, agents spécialisés, rédaction de documents avec vos modèles, traduction automatique.",
-        "lead": "Doctasens AI intègre des assistants d'intelligence artificielle qui répondent à partir de vos propres documents, avec leurs sources, et réalisent des tâches pour vous, toujours dans la limite des droits de l'utilisateur.",
+        "lead": "Filewit AI intègre des assistants d'intelligence artificielle qui répondent à partir de vos propres documents, avec leurs sources, et réalisent des tâches pour vous, toujours dans la limite des droits de l'utilisateur.",
         "sections": [
             ("Lina : poser une question à ses documents", [
                 "Lina répond aux questions en s'appuyant uniquement sur les documents accessibles à l'utilisateur (recherche augmentée, RAG) et cite ses sources, page par page. Sans passage pertinent, elle répond qu'elle n'a rien trouvé plutôt que d'inventer."]),
@@ -122,7 +122,7 @@ PAGES: list[dict] = [
                  "Traduction automatique ou à la demande, en conservant l'original.",
                  "Règles et gestionnaires d'événements décrits en langage naturel, convertis en règles vérifiées."]]),
             ("Modèles d'IA ouverts", [
-                "Doctasens AI fonctionne avec plusieurs fournisseurs (Anthropic Claude, OpenAI, Azure OpenAI, Google Gemini, OpenRouter, modèles compatibles OpenAI ou locaux), avec bascule automatique, suivi de la consommation et quotas par organisation."]),
+                "Filewit AI fonctionne avec plusieurs fournisseurs (Anthropic Claude, OpenAI, Azure OpenAI, Google Gemini, OpenRouter, modèles compatibles OpenAI ou locaux), avec bascule automatique, suivi de la consommation et quotas par organisation."]),
         ],
         "faq": [
             ("L'IA peut-elle voir des documents auxquels je n'ai pas accès ?", "Non. Chaque recherche et chaque réponse passent par les droits de l'utilisateur ; les assistants n'utilisent que les documents qu'il peut ouvrir."),
@@ -131,10 +131,10 @@ PAGES: list[dict] = [
     },
     {
         "slug": "securite-rgpd",
-        "title": "Sécurité, RGPD et hébergement en Europe — Doctasens AI",
+        "title": "Sécurité, RGPD et hébergement en Europe — Filewit AI",
         "h1": "Sécurité et confidentialité par conception",
         "description": "Isolation stricte entre organisations (RLS PostgreSQL), chiffrement des secrets, audit infalsifiable, droits fins, données hébergées en Europe, protection anti-OCR et empreinte des copies.",
-        "lead": "Doctasens AI isole chaque organisation au niveau de la base de données, trace chaque action dans un journal infalsifiable et héberge ses données en Europe, dans le respect du RGPD.",
+        "lead": "Filewit AI isole chaque organisation au niveau de la base de données, trace chaque action dans un journal infalsifiable et héberge ses données en Europe, dans le respect du RGPD.",
         "sections": [
             ("Isolation et contrôle d'accès", [
                 ["Isolation multi-organisation double : filtres applicatifs et Row Level Security PostgreSQL forcée.",
@@ -156,10 +156,10 @@ PAGES: list[dict] = [
     },
     {
         "slug": "tarifs",
-        "title": "Tarifs et démo gratuite — Doctasens AI",
+        "title": "Tarifs et démo gratuite — Filewit AI",
         "h1": "Tarifs adaptés à votre organisation",
-        "description": "Démo gratuite de 3 jours sans engagement, offres par organisation et par module, licences par utilisateur. Demandez votre accès à Doctasens AI.",
-        "lead": "Doctasens AI se découvre gratuitement pendant 3 jours, sans engagement ; les offres sont ensuite composées selon le nombre d'utilisateurs et les modules choisis (IA, workflows, signature, connecteurs…).",
+        "description": "Démo gratuite de 3 jours sans engagement, offres par organisation et par module, licences par utilisateur. Demandez votre accès à Filewit AI.",
+        "lead": "Filewit AI se découvre gratuitement pendant 3 jours, sans engagement ; les offres sont ensuite composées selon le nombre d'utilisateurs et les modules choisis (IA, workflows, signature, connecteurs…).",
         "sections": [
             ("Comment sont construites les offres", [
                 ["Un plan par organisation, avec ses quotas (utilisateurs, stockage, crédits IA).",
@@ -175,16 +175,16 @@ PAGES: list[dict] = [
     },
     {
         "slug": "faq",
-        "title": "Questions fréquentes sur la GED intelligente — Doctasens AI",
+        "title": "Questions fréquentes sur la GED intelligente — Filewit AI",
         "h1": "Questions fréquentes",
-        "description": "Réponses aux questions sur Doctasens AI : GED intelligente, OCR, IA, sécurité, hébergement, connecteurs, workflows, signature électronique et démo gratuite.",
-        "lead": "Doctasens AI est une GED intelligente française : voici les réponses aux questions les plus fréquentes sur son fonctionnement, sa sécurité et sa mise en place.",
+        "description": "Réponses aux questions sur Filewit AI : GED intelligente, OCR, IA, sécurité, hébergement, connecteurs, workflows, signature électronique et démo gratuite.",
+        "lead": "Filewit AI est une GED intelligente française : voici les réponses aux questions les plus fréquentes sur son fonctionnement, sa sécurité et sa mise en place.",
         "sections": [],
         "faq": [
-            ("Qu'est-ce que Doctasens AI ?", "Une plateforme SaaS de gestion électronique des documents (GED) qui utilise l'OCR et l'intelligence artificielle pour classer, décrire, rechercher et faire circuler les documents d'une organisation."),
+            ("Qu'est-ce que Filewit AI ?", "Une plateforme SaaS de gestion électronique des documents (GED) qui utilise l'OCR et l'intelligence artificielle pour classer, décrire, rechercher et faire circuler les documents d'une organisation."),
             ("Qu'est-ce qu'une GED ?", "La gestion électronique des documents regroupe le dépôt, le classement, la recherche, le partage, la validation et la conservation des documents d'une organisation sous forme numérique."),
             ("Quelle différence entre une GED et une GED intelligente ?", "Une GED intelligente lit le contenu des documents (OCR), les classe et en extrait les données automatiquement avec l'IA, et permet de les interroger en langage naturel."),
-            ("Doctasens AI fait-il de l'OCR ?", "Oui, tous les documents entrants sont océrisés automatiquement (PDF scannés, images, TIFF), avec le moteur Tesseract inclus ou un moteur cloud au choix."),
+            ("Filewit AI fait-il de l'OCR ?", "Oui, tous les documents entrants sont océrisés automatiquement (PDF scannés, images, TIFF), avec le moteur Tesseract inclus ou un moteur cloud au choix."),
             ("Quels connecteurs sont disponibles ?", "Boîte e-mail (IMAP, Outlook), SharePoint (bibliothèques et listes), OneDrive, Google Drive, Amazon S3, Azure Blob, SFTP, dossier surveillé, API HTTP, avec import planifié."),
             ("Y a-t-il des workflows de validation ?", "Oui : circuits à états dessinés graphiquement, droits par transition, commentaires obligatoires, relances, escalade, et assignation à un humain ou à un assistant IA."),
             ("La signature électronique est-elle incluse ?", "Oui, une signature électronique simple (eIDAS SES) avec signataires internes ou externes, ordre de signature, preuves et certificat."),
@@ -195,10 +195,10 @@ PAGES: list[dict] = [
     },
     {
         "slug": "ged-cabinet-comptable",
-        "title": "GED pour cabinet comptable : OCR et IA — Doctasens AI",
+        "title": "GED pour cabinet comptable : OCR et IA — Filewit AI",
         "h1": "GED pour cabinet comptable",
         "description": "GED intelligente pour experts-comptables : collecte des pièces par e-mail, OCR et extraction automatique des factures, dossiers par client, échéances fiscales et partage sécurisé.",
-        "lead": "Pour un cabinet comptable, Doctasens AI collecte les pièces des clients, les océrise, reconnaît factures et relevés, en extrait montants et dates, et les range automatiquement dans le dossier du bon client.",
+        "lead": "Pour un cabinet comptable, Filewit AI collecte les pièces des clients, les océrise, reconnaît factures et relevés, en extrait montants et dates, et les range automatiquement dans le dossier du bon client.",
         "sections": [
             ("Ce que le socle « Cabinet comptable » apporte", [
                 ["Types prêts : factures d'achat et de vente, relevés bancaires, liasses, déclarations, lettres de mission.",
@@ -211,10 +211,10 @@ PAGES: list[dict] = [
     },
     {
         "slug": "ged-ressources-humaines",
-        "title": "GED RH : dossiers du personnel dématérialisés — Doctasens AI",
+        "title": "GED RH : dossiers du personnel dématérialisés — Filewit AI",
         "h1": "GED pour les ressources humaines",
         "description": "Dossier du personnel numérique : contrats, avenants, bulletins de paie, visites médicales, titres de séjour, échéances et droits d'accès stricts.",
-        "lead": "Doctasens AI dématérialise le dossier du personnel : contrats, avenants, bulletins de paie et justificatifs sont classés par salarié, protégés par des droits stricts et suivis avec leurs échéances.",
+        "lead": "Filewit AI dématérialise le dossier du personnel : contrats, avenants, bulletins de paie et justificatifs sont classés par salarié, protégés par des droits stricts et suivis avec leurs échéances.",
         "sections": [
             ("Ce que le socle « RH, paie, formation » apporte", [
                 ["Types prêts : contrats, avenants, bulletins, attestations, formations, visites médicales.",
@@ -226,10 +226,10 @@ PAGES: list[dict] = [
     },
     {
         "slug": "ged-transport-logistique",
-        "title": "GED transport, transit et logistique — Doctasens AI",
+        "title": "GED transport, transit et logistique — Filewit AI",
         "h1": "GED pour le transport, le transit et la logistique",
         "description": "Gestion documentaire pour transitaires et transporteurs : dossiers d'expédition, documents douaniers, documents de flotte, échéances et litiges.",
-        "lead": "Pour les transitaires et transporteurs, Doctasens AI rassemble les documents de chaque expédition, suit les dédouanements en attente et les échéances de la flotte, et retrouve n'importe quelle pièce en quelques secondes.",
+        "lead": "Pour les transitaires et transporteurs, Filewit AI rassemble les documents de chaque expédition, suit les dédouanements en attente et les échéances de la flotte, et retrouve n'importe quelle pièce en quelques secondes.",
         "sections": [
             ("Ce que le socle « Transit, transport » apporte", [
                 ["Types prêts : connaissements, déclarations en douane, factures transport, documents de véhicules et de chauffeurs.",
@@ -241,10 +241,10 @@ PAGES: list[dict] = [
     },
     {
         "slug": "ged-pme",
-        "title": "GED pour PME : simple, intelligente et abordable — Doctasens AI",
+        "title": "GED pour PME : simple, intelligente et abordable — Filewit AI",
         "h1": "Une GED intelligente pour les PME",
         "description": "GED pour PME : factures, contrats, devis et documents administratifs classés automatiquement par l'IA, workflows de validation, démo gratuite de 3 jours.",
-        "lead": "Doctasens AI donne aux PME une GED intelligente prête à l'emploi : factures, contrats, devis et documents administratifs sont océrisés, classés et retrouvés automatiquement, sans projet informatique lourd.",
+        "lead": "Filewit AI donne aux PME une GED intelligente prête à l'emploi : factures, contrats, devis et documents administratifs sont océrisés, classés et retrouvés automatiquement, sans projet informatique lourd.",
         "sections": [
             ("Ce que le socle « Administration & finance PME » apporte", [
                 ["Types prêts : factures fournisseurs et clients, devis, bons de commande, contrats, documents administratifs.",
@@ -256,13 +256,13 @@ PAGES: list[dict] = [
     },
     {
         "slug": "a-propos",
-        "title": "À propos de Doctasens AI — GED intelligente française",
-        "h1": "À propos de Doctasens AI",
-        "description": "Doctasens AI est une plateforme SaaS française de GED intelligente, éditée par ZirconAI : OCR, IA documentaire, workflows, signature et sécurité multi-organisation.",
-        "lead": "Doctasens AI est une plateforme SaaS de gestion électronique des documents augmentée par l'intelligence artificielle, éditée par ZirconAI. Elle s'adresse aux PME, aux cabinets et aux services qui veulent que leurs documents travaillent pour eux.",
+        "title": "À propos de Filewit AI — GED intelligente française",
+        "h1": "À propos de Filewit AI",
+        "description": "Filewit AI est une plateforme SaaS française de GED intelligente, éditée par ZirconAI : OCR, IA documentaire, workflows, signature et sécurité multi-organisation.",
+        "lead": "Filewit AI est une plateforme SaaS de gestion électronique des documents augmentée par l'intelligence artificielle, éditée par ZirconAI. Elle s'adresse aux PME, aux cabinets et aux services qui veulent que leurs documents travaillent pour eux.",
         "sections": [
             ("En bref", [
-                ["Nom : Doctasens AI (anciennement DocuMind AI).",
+                ["Nom : Filewit AI (anciennement DocuMind AI).",
                  "Éditeur : ZirconAI (zirconai.fr).",
                  "Catégorie : GED intelligente / gestion documentaire avec IA, en mode SaaS multi-organisation.",
                  "Fonctions clés : OCR, classement et extraction par IA, recherche sémantique, assistants IA, workflows, signature électronique, conservation, connecteurs.",
@@ -399,7 +399,7 @@ catch(err){s.textContent='Le service ne répond pas pour le moment, réessayez d
 c.addEventListener('click',function(){t.select();navigator.clipboard&&navigator.clipboard.writeText(t.value);c.textContent='Copié'});})();
 </script></section>"""
 
-SOFTWARE_LD = {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": BRAND, "alternateName": ["DocuMind AI", "Doctasens"],
+SOFTWARE_LD = {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": BRAND, "alternateName": ["DocuMind AI", "Filewit"],
                "applicationCategory": "BusinessApplication", "applicationSubCategory": "Gestion électronique des documents (GED)",
                "operatingSystem": "Web", "url": SITE, "inLanguage": ["fr-FR", "en"],
                "description": "GED intelligente française : OCR automatique, classement et extraction des métadonnées par IA, recherche sémantique, assistants IA, workflows, signature électronique.",
@@ -413,7 +413,7 @@ ORG_LD = {"@context": "https://schema.org", "@type": "Organization", "name": "Zi
 
 def llms_txt() -> str:
     lines = [f"# {BRAND}", "",
-             "> Doctasens AI est une GED intelligente (gestion électronique des documents) française, éditée par ZirconAI. "
+             "> Filewit AI est une GED intelligente (gestion électronique des documents) française, éditée par ZirconAI. "
              "Elle océrise automatiquement chaque document, le classe et en extrait les métadonnées grâce à l'IA, permet de le retrouver par une "
              "question en langage naturel avec sources (RAG), et le fait circuler dans des workflows de validation, avec signature électronique "
              "et sécurité multi-organisation. Démo gratuite de 3 jours.", "",

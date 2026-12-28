@@ -77,7 +77,7 @@ def test_guid_trace_and_trash_two_months(client: TestClient, two_tenants: dict) 
     assert [x["id"] for x in found["items"]] == [d["id"]]
     with session_scope(bypass_rls=True) as db:
         key = db.execute(text("SELECT storage_path FROM documents WHERE id = :i"), {"i": d["id"]}).scalar()
-    assert d["id"] in key and key_metadata(key)["doctasens-document-id"] == d["id"]
+    assert d["id"] in key and key_metadata(key)["filewit-document-id"] == d["id"]
     r = client.get(f"/api/v1/documents/{d['id']}/download", headers=auth(admin))
     assert r.headers["x-document-id"] == d["id"]
     # trash: restorable for 60 days at least, even if the organisation asked for less

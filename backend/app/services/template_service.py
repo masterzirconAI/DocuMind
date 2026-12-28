@@ -78,7 +78,7 @@ def suggest(db: Session, tenant_id: uuid.UUID, type_id: uuid.UUID) -> dict[str, 
     return {"source": "suggested", "name": f"Modèle {dtype.name}", "primary": colours[0] if colours else "#1e3a8a",
             "accent": colours[1] if len(colours) > 1 else "#64748b", "font": "Times" if formal else "Helvetica",
             "header": "logo_left", "show_logo": b.logo_png is not None, "show_metadata": True,
-            "footer": f"{b.tenant_name or ''} — document généré par Doctasens AI".strip(" —"), "letterhead": None,
+            "footer": f"{b.tenant_name or ''} — document généré par Filewit AI".strip(" —"), "letterhead": None,
             "palette_from_logo": colours}
 
 
@@ -211,7 +211,7 @@ def render(db: Session, tenant_id: uuid.UUID, type_id: uuid.UUID | None, *, titl
 
     buf = io.BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=20 * mm, rightMargin=20 * mm, topMargin=top, bottomMargin=20 * mm,
-                            title=title, author=tenant.name if tenant else "", creator="Doctasens AI")
+                            title=title, author=tenant.name if tenant else "", creator="Filewit AI")
     st = {"t": ParagraphStyle("t", fontName=bold, fontSize=18, leading=22, textColor=primary, spaceAfter=10, alignment=TA_LEFT),
           "h1": ParagraphStyle("h1", fontName=bold, fontSize=13.5, leading=17, textColor=primary, spaceBefore=10, spaceAfter=4),
           "h2": ParagraphStyle("h2", fontName=bold, fontSize=11.5, leading=15, textColor=colors.HexColor("#111827"), spaceBefore=8, spaceAfter=3),

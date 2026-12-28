@@ -127,7 +127,7 @@ function Shell({ children, org }: { children: React.ReactNode; org?: string | nu
   return (
     <div className="min-h-screen bg-muted/30">
       <header className="border-b bg-card"><div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3">
-        <span className="font-semibold">{org ?? "Doctasens AI"}</span>
+        <span className="font-semibold">{org ?? "Filewit AI"}</span>
         <span className="flex items-center gap-1.5 text-xs text-muted-foreground"><ShieldCheck className="size-4" /> Lien personnel et sécurisé</span>
       </div></header>
       <main className="mx-auto max-w-4xl px-4 py-6">{children}</main>

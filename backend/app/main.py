@@ -1,4 +1,4 @@
-"""Doctasens AI — FastAPI application entry point."""
+"""Filewit AI — FastAPI application entry point."""
 
 from __future__ import annotations
 
@@ -26,10 +26,21 @@ async def lifespan(_: FastAPI):  # type: ignore[no-untyped-def]
     yield
 
 
+# The product was renamed (Doctasens AI → Filewit AI): both public addresses stay accepted during the transition.
+_RENAMED_HOSTS = ("https://filewitai.zirconai.fr", "https://doctasensai.zirconai.fr")
+
+
+def _with_renamed_hosts(origins: list[str]) -> list[str]:
+    out = list(origins)
+    if any(o.rstrip("/").lower() in _RENAMED_HOSTS for o in origins):
+        out += [h for h in _RENAMED_HOSTS if h not in out]
+    return out
+
+
 def create_app() -> FastAPI:
     settings = get_settings()
     app = FastAPI(
-        title="Doctasens AI API",
+        title="Filewit AI API",
         version="0.2.0",
         description="Enterprise intelligent document management — multi-tenant, AI-native.",
         openapi_url=f"{settings.api_prefix}/openapi.json",
@@ -39,7 +50,7 @@ def create_app() -> FastAPI:
     )
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=settings.cors_origins,
+        allow_origins=_with_renamed_hosts(settings.cors_origins),
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
         allow_headers=["Authorization", "Content-Type", "X-Request-ID", "Idempotency-Key", "X-Service-ID", "X-API-Key"],

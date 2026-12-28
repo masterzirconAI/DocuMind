@@ -25,7 +25,7 @@ MODULES: list[dict] = [
      "intro": "L'accueil rassemble ce qui vous concerne directement : documents à approuver, interventions attendues dans un circuit, avis demandés par un collègue, vos documents refusés ou mis en attente avec leur motif. Les indicateurs du haut sont calculés sur vos vraies données.",
      "details": ["Raccourcis : déposer, demander à Lina, valider, projets", "Compteurs réels : documents, à valider, stockage utilisé, utilisateurs",
                  "Onglets : à approuver, intervention attendue, avis demandés, refusés ou en attente", "Rapports épinglés par l'utilisateur"],
-     "shots": ["home"], "alt": "Accueil de Doctasens AI avec les documents en attente de validation"},
+     "shots": ["home"], "alt": "Accueil de Filewit AI avec les documents en attente de validation"},
     {"id": "poste", "family": "traitement", "title": "Poste de traitement",
      "pitch": "Un écran en trois volets pour traiter les documents à la chaîne.",
      "intro": "Inspiré des grandes GED d'entreprise, le poste de traitement montre à gauche les corbeilles et les files de workflow avec leurs compteurs, au centre la liste filtrable avec l'état de chaque document, à droite sa fiche : propriétés, métadonnées, transitions possibles, droits d'accès et historique.",
@@ -206,7 +206,7 @@ def _module(m: dict, n: int) -> str:
             f'<div class="mod-shots{" two" if len(m["shots"]) > 1 else ""}">{shots}</div></article>')
 
 
-SITE_URL = "https://doctasensai.zirconai.fr"
+SITE_URL = "https://filewitai.zirconai.fr"
 
 
 def structured_data() -> list[dict]:
@@ -215,12 +215,12 @@ def structured_data() -> list[dict]:
     url = f"{SITE_URL}/fonctionnalites"
     fam = {fid: t for fid, t, _ in FAMILIES}
     return [
-        {"@context": "https://schema.org", "@type": "ItemList", "name": "Modules de Doctasens AI", "url": url,
+        {"@context": "https://schema.org", "@type": "ItemList", "name": "Modules de Filewit AI", "url": url,
          "numberOfItems": len(MODULES), "itemListOrder": "https://schema.org/ItemListOrderAscending",
          "itemListElement": [{"@type": "ListItem", "position": i + 1, "url": f"{url}#{m['id']}", "name": m["title"],
                               "description": f"{m['pitch']} {m['intro']}",
                               "image": f"{SITE_URL}/ecrans/{m['shots'][0]}.webp"} for i, m in enumerate(MODULES)]},
-        {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Doctasens AI", "url": url,
+        {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Filewit AI", "url": url,
          "applicationCategory": "BusinessApplication", "applicationSubCategory": "GED intelligente (gestion électronique des documents)",
          "operatingSystem": "Web", "inLanguage": "fr-FR",
          "featureList": [f"{m['title']} ({fam[m['family']]}) : {m['pitch']}" for m in MODULES],
@@ -277,7 +277,7 @@ CALC = """<section class="calc" id="calcul" aria-labelledby="h-calc"><h2 id="h-c
 <label>Pages imprimées ou archivées sur papier par mois<input type="number" name="pages" min="0" step="50" value="1500"></label>
 <label>Coût d'une page (impression, papier, archivage, en €)<input type="number" name="pageCost" min="0" step="0.01" value="0.05"></label>
 </fieldset>
-<fieldset><legend>Avec Doctasens AI (vos hypothèses)</legend>
+<fieldset><legend>Avec Filewit AI (vos hypothèses)</legend>
 <label>Part du temps de saisie et de classement évitée (%)<input type="number" name="gainDoc" min="0" max="100" step="5" value="60"></label>
 <label>Part du temps de recherche évitée (%)<input type="number" name="gainSearch" min="0" max="100" step="5" value="50"></label>
 <label>Part du papier évitée (%)<input type="number" name="gainPaper" min="0" max="100" step="5" value="50"></label>
@@ -364,9 +364,9 @@ CSS = """
 
 PAGE = {
     "slug": "fonctionnalites",
-    "title": "Fonctionnalités de Doctasens AI : GED, OCR, IA, workflows — module par module",
+    "title": "Fonctionnalités de Filewit AI : GED, OCR, IA, workflows — module par module",
     "h1": "Toutes les fonctionnalités, module par module",
-    "description": "Chaque module de Doctasens AI expliqué avec captures d'écran : poste de traitement, OCR, classement par IA, versions et check-out, partage externe, Smart Builder, Lina, Victor, workflows, signature, API REST, audit.",
+    "description": "Chaque module de Filewit AI expliqué avec captures d'écran : poste de traitement, OCR, classement par IA, versions et check-out, partage externe, Smart Builder, Lina, Victor, workflows, signature, API REST, audit.",
     "lead": f"{len(MODULES)} modules présentés avec leurs captures d'écran réelles, du document reçu jusqu'au document retrouvé, et un calculateur pour estimer ce que la plateforme vous ferait gagner.",
     "sections": [],
     "faq": [

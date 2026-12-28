@@ -165,7 +165,7 @@ def signup(db: Session, *, full_name: str, email: str, organisation: str, passwo
     from app.services import domain_service
 
     if domain_service.owner_of(email) is not None:
-        raise Conflict("Your organisation already uses Doctasens AI: ask its administrator for access",
+        raise Conflict("Your organisation already uses Filewit AI: ask its administrator for access",
                        code="domain_claimed")
     if demo_of_domain(db, email) is not None:
         raise Conflict("Votre organisation a déjà eu une démo", code="organisation_had_demo")
@@ -187,10 +187,10 @@ def signup(db: Session, *, full_name: str, email: str, organisation: str, passwo
 def welcome_text(tenant: Tenant, user: User) -> str:
     end = tenant.trial_ends_at.astimezone(UTC).strftime("%d/%m/%Y à %H:%M UTC") if tenant.trial_ends_at else ""
     return (f"Bonjour {user.full_name},\n\n"
-            f"Votre démo gratuite Doctasens AI pour « {tenant.name} » est prête. Vous en êtes l'administrateur.\n"
+            f"Votre démo gratuite Filewit AI pour « {tenant.name} » est prête. Vous en êtes l'administrateur.\n"
             f"Elle reste active jusqu'au {end}.\n\n"
             f"Connexion : {get_settings().public_app_url}/login\n\n"
-            "Pour continuer après cette date, répondez simplement à ce message.\n\n— L'équipe Doctasens AI")
+            "Pour continuer après cette date, répondez simplement à ce message.\n\n— L'équipe Filewit AI")
 
 
 def change_trial(db: Session, tenant_id: uuid.UUID, *, extend_days: int | None, convert_plan: str | None) -> Tenant:

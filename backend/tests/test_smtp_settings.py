@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from tests.conftest import auth
 
 BODY = {"enabled": True, "host": "smtp.mailer.example.net", "port": 465, "username": "apikey", "password": "smtp-secret-123",
-        "security": "ssl", "from_name": "Doctasens AI", "from_email": "no-reply@doctasens.example.net"}
+        "security": "ssl", "from_name": "Filewit AI", "from_email": "no-reply@filewit.example.net"}
 
 
 def test_pilot_smtp_settings_apply_to_the_next_email(client: TestClient, root_token: str, two_tenants: dict) -> None:
@@ -34,7 +34,7 @@ def test_pilot_smtp_settings_apply_to_the_next_email(client: TestClient, root_to
     assert r["ok"] and r["source"] == "pilot"
     cfg, msg = sent[0]
     assert (cfg.host, cfg.port, cfg.security, cfg.password) == ("smtp.mailer.example.net", 2465, "ssl", "smtp-secret-123")
-    assert msg["From"] == "Doctasens AI <no-reply@doctasens.example.net>" and msg["To"] == "lea@acme.example.com"
+    assert msg["From"] == "Filewit AI <no-reply@filewit.example.net>" and msg["To"] == "lea@acme.example.com"
     assert client.get("/api/v1/platform/smtp", headers=root).json()["last_test"]["ok"] is True
 
     # Disabled again → the environment settings (here none) take over.

@@ -1,4 +1,4 @@
-# Doctasens AI - installe l'API de production sur CE serveur Windows (dans WSL Ubuntu-24.04, avec Docker)
+# Filewit AI - installe l'API de production sur CE serveur Windows (dans WSL Ubuntu-24.04, avec Docker)
 # et l'expose sur Internet en HTTPS (ports 80 et 443). A lancer en administrateur via Installer-API-Ce-Serveur.bat.
 # Relancer le meme fichier pour mettre a jour. Aucun secret n'est affiche.
 $ErrorActionPreference = "Stop"
@@ -26,8 +26,8 @@ if ($LASTEXITCODE -ne 0) { Write-Host "L'installation dans WSL a echoue (voir ci
 
 Step "Pare-feu Windows : ports 80 et 443 entrants"
 foreach ($port in 80,443) {
-  if (-not (Get-NetFirewallRule -DisplayName "Doctasens AI $port" -ErrorAction SilentlyContinue)) {
-    New-NetFirewallRule -DisplayName "Doctasens AI $port" -Direction Inbound -Protocol TCP -LocalPort $port -Action Allow | Out-Null } }
+  if (-not (Get-NetFirewallRule -DisplayName "Filewit AI $port" -ErrorAction SilentlyContinue)) {
+    New-NetFirewallRule -DisplayName "Filewit AI $port" -Direction Inbound -Protocol TCP -LocalPort $port -Action Allow | Out-Null } }
 
 Step "Redirection des ports publics vers WSL"
 # WSL relaie 127.0.0.1:80/443 vers Docker ; on publie ces ports sur les adresses reseau du serveur.
@@ -46,8 +46,8 @@ $action = New-ScheduledTaskAction -Execute "wsl.exe" -Argument $arg
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User $me
 $principal = New-ScheduledTaskPrincipal -UserId $me -LogonType Interactive -RunLevel Highest
 $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
-Register-ScheduledTask -TaskName "Doctasens AI - API" -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
-Start-ScheduledTask -TaskName "Doctasens AI - API"
+Register-ScheduledTask -TaskName "Filewit AI - API" -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
+Start-ScheduledTask -TaskName "Filewit AI - API"
 
 Step "Verification"
 Start-Sleep -Seconds 10

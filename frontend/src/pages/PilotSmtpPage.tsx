@@ -25,7 +25,7 @@ export default function PilotSmtpPage() {
   const canAdmin = useSessionStore((s) => s.session?.platform_capabilities.includes("platform:administer") ?? false);
   const me = useSessionStore((s) => s.session?.user.email ?? "");
   const [f, setF] = useState({ enabled: false, host: "", port: 587, username: "", password: "", clear_password: false,
-                               security: "starttls" as Smtp["security"], from_name: "Doctasens AI", from_email: "", reply_to: "" });
+                               security: "starttls" as Smtp["security"], from_name: "Filewit AI", from_email: "", reply_to: "" });
   const [to, setTo] = useState("");
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -111,7 +111,7 @@ export default function PilotSmtpPage() {
         <div className="h-fit space-y-5">
         <Card className="space-y-2 p-5 text-[13px] text-muted-foreground">
           <div className="text-sm font-semibold text-foreground">Personnalisation par organisation</div>
-          <p>Chaque tenant peut avoir son nom d'expéditeur, son adresse de réponse et son logo (Console Pilote → « Gérer l'organisation » → onglet « E-mails », ou l'administrateur dans « E-mails & logo »). Tous les e-mails portent le QR code Doctasens AI.</p>
+          <p>Chaque tenant peut avoir son nom d'expéditeur, son adresse de réponse et son logo (Console Pilote → « Gérer l'organisation » → onglet « E-mails », ou l'administrateur dans « E-mails & logo »). Tous les e-mails portent le QR code Filewit AI.</p>
         </Card>
         <Card className="h-fit space-y-4 p-5">
           <div className="flex items-center gap-2 text-sm font-semibold"><Mail className="size-4 text-primary" /> Envoyer un e-mail de test</div>

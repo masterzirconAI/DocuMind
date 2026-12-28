@@ -198,7 +198,7 @@ function TraceCard() {
   };
   const text = useMemo(() => {
     if (!res) return null;
-    if (!res.found) return "Aucune empreinte Doctasens AI dans ce fichier (il a pu être ré-encodé, imprimé ou ne pas venir d'un type protégé).";
+    if (!res.found) return "Aucune empreinte Filewit AI dans ce fichier (il a pu être ré-encodé, imprimé ou ne pas venir d'un type protégé).";
     if (!res.known) return `Empreinte ${res.fingerprint} trouvée, mais inconnue de votre organisation.`;
     return null;
   }, [res]);

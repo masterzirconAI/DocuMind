@@ -41,7 +41,7 @@ def notify(db: Session, tenant_id: uuid.UUID, user_ids: list[uuid.UUID], *, kind
 def send_email(to: str, subject: str, text: str, *, cc: list[str] | None = None,
                attachments: list[tuple[str, str, bytes]] | None = None, reply_to: str | None = None,
                tenant_id: object | None = None) -> None:
-    """Text + HTML e-mail. With a tenant: its display name, reply-to and logo; always the Doctasens AI QR code."""
+    """Text + HTML e-mail. With a tenant: its display name, reply-to and logo; always the Filewit AI QR code."""
     from email.utils import formataddr, parseaddr
 
     from app.services import email_branding, smtp_service
@@ -59,15 +59,15 @@ def send_email(to: str, subject: str, text: str, *, cc: list[str] | None = None,
     reply = reply_to or (brand.reply_to if brand else None) or cfg.reply_to
     if reply:
         msg["Reply-To"] = reply
-    msg.set_content(f"{text}\n\n--\n{brand.display_name if brand else 'Doctasens AI'}\n"
-                    f"Envoyé avec Doctasens AI : {email_branding.ABOUT_URL}")
-    cids = {"qr": "qr-doctasens@doctasens"}
+    msg.set_content(f"{text}\n\n--\n{brand.display_name if brand else 'Filewit AI'}\n"
+                    f"Envoyé avec Filewit AI : {email_branding.ABOUT_URL}")
+    cids = {"qr": "qr-filewit@filewit"}
     if brand and brand.logo_png:
-        cids["logo"] = "logo-organisation@doctasens"
+        cids["logo"] = "logo-organisation@filewit"
     msg.add_alternative(email_branding.render(subject, text, brand, inline_src={k: f"cid:{v}" for k, v in cids.items()}),
                         subtype="html")
     html_part = msg.get_payload()[1]
-    html_part.add_related(email_branding.about_qr_png(), maintype="image", subtype="png", cid=f"<{cids['qr']}>", filename="doctasens-qr.png")
+    html_part.add_related(email_branding.about_qr_png(), maintype="image", subtype="png", cid=f"<{cids['qr']}>", filename="filewit-qr.png")
     if "logo" in cids and brand and brand.logo_png:
         html_part.add_related(brand.logo_png, maintype="image", subtype="png", cid=f"<{cids['logo']}>", filename="logo.png")
     for name, mime, data in attachments or []:

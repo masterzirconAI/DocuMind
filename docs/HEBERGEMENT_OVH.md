@@ -1,7 +1,7 @@
-# Héberger Doctasens AI entièrement chez OVHcloud
+# Héberger Filewit AI entièrement chez OVHcloud
 
 Tout tourne sur un VPS OVH : interface, API, traitements (OCR, IA, imports), planificateur, Redis, HTTPS automatique.
-Le domaine `doctasensai.zirconai.fr` (DNS OVH) pointe directement sur ce VPS. La base de données est au choix :
+Le domaine `filewitai.zirconai.fr` (DNS OVH) pointe directement sur ce VPS. La base de données est au choix :
 Supabase (déjà prête, `deploy/.env.prod` actuel) ou PostgreSQL sur le VPS (voir « Base de données sur le VPS »).
 
 ## Solution retenue (27/12/2026) : API sur le serveur Windows existant (0 €)
@@ -9,10 +9,10 @@ Supabase (déjà prête, `deploy/.env.prod` actuel) ou PostgreSQL sur le VPS (vo
 Le serveur Windows de l'hébergeur (IP publique `155.117.100.137`, celui où tourne déjà DocuMind en local) héberge l'API
 de production dans WSL `Ubuntu-24.04` avec Docker ; le site reste sur Vercel.
 
-1. Chez OVH : enregistrement **A** `api.doctasensai` → `155.117.100.137`.
+1. Chez OVH : enregistrement **A** `api.filewitai` → `155.117.100.137`.
 2. Sur le serveur : double-clic sur **`Installer-API-Ce-Serveur.bat`** (droits administrateur demandés). Il installe Docker
    dans WSL, démarre l'API (Supabase, `deploy\.env.prod`, `API_DOMAIN`), ouvre les ports 80/443 du pare-feu Windows,
-   les redirige vers WSL et crée la tâche planifiée « Doctasens AI - API » qui redémarre tout au démarrage du serveur.
+   les redirige vers WSL et crée la tâche planifiée « Filewit AI - API » qui redémarre tout au démarrage du serveur.
 3. Si l'hébergeur a un pare-feu dans son espace client, y ouvrir aussi 80 et 443. Si IIS occupe le port 80, l'arrêter.
 
 Relancer le même fichier pour chaque mise à jour.
@@ -21,7 +21,7 @@ Relancer le même fichier pour chaque mise à jour.
 
 Site sur Vercel (gratuit), base sur Supabase (gratuit), IA via les modèles gratuits d'OpenRouter, et l'API sur un
 serveur Oracle Cloud gratuit sans limite de durée. Depuis juin 2026, l'offre Always Free donne 2 cœurs Arm et 12 Go de
-mémoire (forme `VM.Standard.A1.Flex`), suffisant pour démarrer. DNS : `api.doctasensai` (A) → IP du serveur, chez OVH.
+mémoire (forme `VM.Standard.A1.Flex`), suffisant pour démarrer. DNS : `api.filewitai` (A) → IP du serveur, chez OVH.
 
 1. Créer un compte sur https://cloud.oracle.com/free (région **France Central (Paris)** ou **Marseille**, définitive).
    Une carte bancaire est demandée pour vérifier l'identité ; rien n'est débité tant que vous restez sur les ressources
@@ -31,18 +31,18 @@ mémoire (forme `VM.Standard.A1.Flex`), suffisant pour démarrer. DNS : `api.doc
    réessayez plus tard ou dans un autre domaine de disponibilité.
 3. *Networking → Virtual cloud networks → (votre VCN) → Security Lists → Default* : ajoutez deux règles d'entrée
    TCP depuis `0.0.0.0/0`, ports **80** et **443**.
-4. Chez OVH : enregistrement **A** `api.doctasensai` → IP publique de l'instance.
+4. Chez OVH : enregistrement **A** `api.filewitai` → IP publique de l'instance.
 5. Double-cliquez `Installer-Serveur-OVH.bat` : IP, utilisateur `ubuntu`, chemin de la clé privée téléchargée.
    Le script ouvre aussi les ports dans le pare-feu interne de l'image Oracle et construit les images pour Arm.
 
 ## Variante retenue (26/12/2026) : site sur Vercel, API sur le VPS OVH
 
-Rien ne change pour le site (Vercel, `doctasensai.zirconai.fr`). Le VPS ne fait tourner que l'API et ses traitements,
-à l'adresse `api.doctasensai.zirconai.fr` ; Vercel lui transmet les appels `/api/*` (`frontend/vercel.json`).
+Rien ne change pour le site (Vercel, `filewitai.zirconai.fr`). Le VPS ne fait tourner que l'API et ses traitements,
+à l'adresse `api.filewitai.zirconai.fr` ; Vercel lui transmet les appels `/api/*` (`frontend/vercel.json`).
 
-- `deploy\.env.prod` : `DOMAIN=doctasensai.zirconai.fr` (adresse du site, pour les liens des e-mails) et
-  `API_DOMAIN=api.doctasensai.zirconai.fr` (adresse servie par le VPS, certificat HTTPS automatique).
-- DNS chez OVH : **ajoutez** un enregistrement **A** `api.doctasensai` → IP du VPS. **Gardez** le CNAME `doctasensai` (Vercel).
+- `deploy\.env.prod` : `DOMAIN=filewitai.zirconai.fr` (adresse du site, pour les liens des e-mails) et
+  `API_DOMAIN=api.filewitai.zirconai.fr` (adresse servie par le VPS, certificat HTTPS automatique).
+- DNS chez OVH : **ajoutez** un enregistrement **A** `api.filewitai` → IP du VPS. **Gardez** le CNAME `filewitai` (Vercel).
 - Installation : étapes 1 et 2 ci-dessous, sans l'étape 3.
 
 ## 1. Commander le VPS (espace client OVHcloud)
@@ -69,15 +69,15 @@ Relancez le même fichier pour chaque mise à jour.
 
 *Web Cloud → Noms de domaine → zirconai.fr → Zone DNS* :
 
-- **supprimez** le CNAME `doctasensai` (Vercel) ;
-- **ajoutez** un enregistrement **A** : sous-domaine `doctasensai` → adresse IP du VPS.
+- **supprimez** le CNAME `filewitai` (Vercel) ;
+- **ajoutez** un enregistrement **A** : sous-domaine `filewitai` → adresse IP du VPS.
 
 Le certificat HTTPS est obtenu automatiquement dès que le DNS pointe sur le VPS (quelques minutes).
 Le projet Vercel `doctasens-ai` n'est alors plus utilisé ; il peut être supprimé dans Vercel.
 
 ## 4. Première connexion
 
-https://doctasensai.zirconai.fr — compte Pilote `yassine.elhif@zirconai.fr`, mot de passe initial dans
+https://filewitai.zirconai.fr — compte Pilote `yassine.elhif@zirconai.fr`, mot de passe initial dans
 `deploy\pilot-initial.secret.txt` (changement demandé à la première connexion). Ensuite : clé OpenRouter
 (Pilote → OpenRouter) et e-mail (Pilote → E-mail).
 

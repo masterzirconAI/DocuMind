@@ -1,5 +1,5 @@
 @echo off
-rem Doctasens AI - recopie deploy\.env.prod dans l'API de production (WSL) et redemarre les conteneurs. Sans droits administrateur.
+rem Filewit AI - recopie deploy\.env.prod dans l'API de production (WSL) et redemarre les conteneurs. Sans droits administrateur.
 cd /d "%~dp0"
 set "ENVWIN=%~dp0deploy\.env.prod"
 for /f "delims=" %%p in ('wsl -d Ubuntu-24.04 -u root -- wslpath -a "%ENVWIN%"') do set "ENVWSL=%%p"

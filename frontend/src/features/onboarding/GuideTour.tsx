@@ -36,7 +36,7 @@ export function GuideTour() {
 
   const steps = useMemo<Step[]>(() => {
     const s: Step[] = [
-      { icon: Compass, title: t("Bienvenue dans Doctasens AI"),
+      { icon: Compass, title: t("Bienvenue dans Filewit AI"),
         text: daysLeft !== null
           ? t("Votre démo est complète : tous les modules sont ouverts pendant {d} jour(s), dans des limites d'usage (5 utilisateurs, 500 documents, 2 Go). Ce guide vous montre l'essentiel en une minute.", { d: daysLeft })
           : t("La GED qui lit, classe et retrouve vos documents. Ce guide vous montre l'essentiel en une minute.") },

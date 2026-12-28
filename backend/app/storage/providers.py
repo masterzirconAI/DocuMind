@@ -108,7 +108,7 @@ class AzureBlobStorage(StorageBackend):
 
 
 def _azure_meta(meta: dict[str, str]) -> dict[str, str]:
-    """Azure metadata names must be C# identifiers: doctasens-document-id → doctasens_document_id."""
+    """Azure metadata names must be C# identifiers: filewit-document-id → filewit_document_id."""
     return {k.replace("-", "_"): v for k, v in meta.items()}
 
 

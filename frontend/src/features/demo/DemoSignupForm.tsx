@@ -32,7 +32,7 @@ const ERRORS: Record<string, string> = {
   rate_limited: "Trop de démos créées depuis cette connexion. Réessayez dans une heure.",
   demo_disabled: "La démo gratuite n'est pas disponible pour le moment.",
   weak_password: "Le mot de passe ne respecte pas les règles.",
-  domain_claimed: "Votre organisation utilise déjà Doctasens AI : demandez un accès à son administrateur.",
+  domain_claimed: "Votre organisation utilise déjà Filewit AI : demandez un accès à son administrateur.",
   organisation_had_demo: "Votre organisation a déjà eu une démo.",
 };
 
@@ -143,7 +143,7 @@ export function DemoSignupForm({ days, onBack }: { days: number; onBack: () => v
                   {t("Prolonger la démo de {d} jours", { d: check.extend_days ?? 3 })}
                 </Button>
               ) : (
-                <p>{t("La démo a déjà été prolongée. Contactez-nous pour continuer avec Doctasens AI.")}</p>
+                <p>{t("La démo a déjà été prolongée. Contactez-nous pour continuer avec Filewit AI.")}</p>
               )}
             </div>
           )}

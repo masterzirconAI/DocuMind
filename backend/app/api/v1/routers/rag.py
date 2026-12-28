@@ -237,7 +237,7 @@ def test_provider(provider_id: str, p: Principal = Depends(require_platform("pla
     if prov.get("embedding_model"):
         chain = rc.Chain(prov["id"], prov["name"], prov["embedding_model"], rc.provider_config(prov, prov["embedding_model"]))
         try:
-            e = embed(chain.cfg, ["Test de connexion Doctasens"])
+            e = embed(chain.cfg, ["Test de connexion Filewit"])
             out["embedding"] = {"status": "ok", "latency_ms": e.latency_ms, "dimensions": len(e.vectors[0]) if e.vectors else 0}
             record(db, tenant_id=None, user_id=p.user.id, kind="test", chain=chain, status="ok", input_tokens=e.input_tokens, latency_ms=e.latency_ms)
         except AIProviderError as exc:

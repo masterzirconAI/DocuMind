@@ -89,7 +89,7 @@ export default function StorageSettingsPage() {
       <div className="mb-6 grid items-start gap-4 lg:grid-cols-[1.2fr_1fr]">
         <ChoiceCard selected={!active} title="Stockage de la plateforme" subtitle={data.platform.label} documents={data.platform.documents}
                     icon={<span className="flex size-11 items-center justify-center rounded-xl gradient-brand text-white shadow-glow"><Server className="size-5" /></span>}
-                    note="Géré par l'équipe Doctasens AI : aucune configuration à faire."
+                    note="Géré par l'équipe Filewit AI : aucune configuration à faire."
                     action={active ? <Button variant="outline" loading={busy === "c-null"} onClick={() => choose(null, "le stockage de la plateforme")}>Utiliser ce stockage</Button> : null} />
         <Card className="p-5">
           <div className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="size-4 text-primary" /> Comment ça marche</div>

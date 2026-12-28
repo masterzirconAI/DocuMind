@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from html import escape
 
-API = "https://api.doctasensai.zirconai.fr/api/v1"
+API = "https://api.filewitai.zirconai.fr/api/v1"
 
 SECTIONS: list[tuple[str, str, str]] = []  # (id, title, html)
 
@@ -33,7 +33,7 @@ par exemple <code>document:create</code>, <code>document:read</code>, <code>busi
 </ol>
 <p>Adresse de base : <code>{API}</code>. Utilisez cette adresse directe pour l'envoi de fichiers : elle accepte des fichiers jusqu'à 100 Mo.
 La documentation technique complète (OpenAPI, tous les points d'accès) est disponible sur <code>{API}/docs</code>.</p>
-{code("curl", f'curl -H "Authorization: Bearer $DOCTASENS_KEY" {API}/ingest/schema')}
+{code("curl", f'curl -H "Authorization: Bearer $FILEWIT_KEY" {API}/ingest/schema')}
 """))
 
 SECTIONS.append(("schema", "Lire le schéma", endpoint("GET", "/ingest/schema", "document:read",
@@ -60,7 +60,7 @@ SECTIONS.append(("references", "Alimenter un référentiel", endpoint("POST", "/
               ("items[].archived", "booléen", "Archiver la fiche (elle reste liée à ses documents)")])
     + code("curl", f"""
 curl -X POST {API}/ingest/references \\
-  -H "Authorization: Bearer $DOCTASENS_KEY" -H "Content-Type: application/json" \\
+  -H "Authorization: Bearer $FILEWIT_KEY" -H "Content-Type: application/json" \\
   -d '{{"type": "fournisseur", "items": [
         {{"reference": "F001", "name": "Atlas SA", "attributes": {{"ville": "Lyon"}}}},
         {{"reference": "F002", "name": "Beta Services"}}]}}'""")
@@ -83,7 +83,7 @@ SECTIONS.append(("documents", "Importer un document", endpoint("POST", "/ingest/
               ("external_id", "texte", "Votre identifiant, enregistré comme étiquette <code>ext:&lt;id&gt;</code> pour retrouver le document")])
     + code("curl", f"""
 curl -X POST {API}/ingest/documents \\
-  -H "Authorization: Bearer $DOCTASENS_KEY" \\
+  -H "Authorization: Bearer $FILEWIT_KEY" \\
   -F file=@facture-F2026-77.pdf \\
   -F type=facture_fournisseur \\
   -F folder="Comptabilité/Factures fournisseurs" \\
@@ -94,7 +94,7 @@ curl -X POST {API}/ingest/documents \\
 import json, os, requests
 
 API = "{API}"
-headers = {{"Authorization": f"Bearer {{os.environ['DOCTASENS_KEY']}}"}}
+headers = {{"Authorization": f"Bearer {{os.environ['FILEWIT_KEY']}}"}}
 
 with open("facture-F2026-77.pdf", "rb") as f:
     r = requests.post(f"{{API}}/ingest/documents", headers=headers, files={{"file": f}}, data={{
@@ -116,7 +116,7 @@ form.append("metadata", JSON.stringify({{ numero: "F-2026-77", montant_ttc: "120
 form.append("references", JSON.stringify([{{ type: "fournisseur", reference: "F001" }}]));
 
 const res = await fetch("{API}/ingest/documents", {{
-  method: "POST", headers: {{ Authorization: `Bearer ${{process.env.DOCTASENS_KEY}}` }}, body: form,
+  method: "POST", headers: {{ Authorization: `Bearer ${{process.env.FILEWIT_KEY}}` }}, body: form,
 }});
 console.log(await res.json());""")
     + code("Réponse", """
@@ -138,13 +138,13 @@ SECTIONS.append(("versions", "Extraire, réintégrer, versions", "".join([
     endpoint("POST", "/ingest/documents/{ref}/versions", "document:update", "Ajouter une version sans extraction (refusé si un autre utilisateur détient l'extraction)."),
     code("curl", """
 # 1. extraire
-curl -X POST https://api.doctasensai.zirconai.fr/api/v1/ingest/documents/ERP-77/checkout \\
-  -H "Authorization: Bearer $DOCTASENS_KEY"
+curl -X POST https://api.filewitai.zirconai.fr/api/v1/ingest/documents/ERP-77/checkout \\
+  -H "Authorization: Bearer $FILEWIT_KEY"
 # 2. réintégrer avec le fichier modifié
-curl -X POST https://api.doctasensai.zirconai.fr/api/v1/ingest/documents/ERP-77/checkin \\
-  -H "Authorization: Bearer $DOCTASENS_KEY" -F file=@facture-corrigee.pdf -F comment="Montant corrigé"
+curl -X POST https://api.filewitai.zirconai.fr/api/v1/ingest/documents/ERP-77/checkin \\
+  -H "Authorization: Bearer $FILEWIT_KEY" -F file=@facture-corrigee.pdf -F comment="Montant corrigé"
 # 3. historique
-curl https://api.doctasensai.zirconai.fr/api/v1/ingest/documents/ERP-77 -H "Authorization: Bearer $DOCTASENS_KEY"
+curl https://api.filewitai.zirconai.fr/api/v1/ingest/documents/ERP-77 -H "Authorization: Bearer $FILEWIT_KEY"
 """),
     code("Réponse", """{"id": "…", "title": "Facture F-2026-77", "version": 2, "checked_out": false,
  "checked_out_by": null, "checkout_overdue": false, "alert_hours": 48,
@@ -160,7 +160,7 @@ SECTIONS.append(("lire", "Rechercher et lire", "".join([
     endpoint("GET", "/documents/{id}/download", "document:download", "Le fichier (la copie protégée pour un type protégé)."),
     endpoint("PUT", "/documents/{id}/metadata", "document:update", "Modifier des métadonnées : <code>{\"values\": {...}, \"validate_fields\": []}</code>."),
     endpoint("GET", "/objects?object_type_id=…&q=…", "business_object:read", "Les fiches d'un référentiel."),
-    code("curl", f'curl -H "Authorization: Bearer $DOCTASENS_KEY" "{API}/documents?tag=ext:ERP-77"')])))
+    code("curl", f'curl -H "Authorization: Bearer $FILEWIT_KEY" "{API}/documents?tag=ext:ERP-77"')])))
 
 SECTIONS.append(("webhooks", "Être prévenu (webhooks)", f"""
 <p>Dans <em>Intégrations → Webhooks</em>, déclarez une adresse HTTPS et les événements voulus :
@@ -227,9 +227,9 @@ document.querySelectorAll('.code .copy').forEach(function(b){{b.addEventListener
 
 PAGE = {
     "slug": "api-rest",
-    "title": "API REST de Doctasens AI : importer documents, métadonnées et référentiels",
+    "title": "API REST de Filewit AI : importer documents, métadonnées et référentiels",
     "h1": "API REST : alimentez la GED depuis vos logiciels",
-    "description": "Documentation de l'API REST de Doctasens AI : clé API, import de documents avec type et métadonnées, alimentation des référentiels, documents liés à des fiches, recherche, webhooks signés, erreurs. Exemples curl, Python et JavaScript.",
+    "description": "Documentation de l'API REST de Filewit AI : clé API, import de documents avec type et métadonnées, alimentation des référentiels, documents liés à des fiches, recherche, webhooks signés, erreurs. Exemples curl, Python et JavaScript.",
     "lead": "Envoyez des documents avec leur type et leurs métadonnées, alimentez vos référentiels (fournisseurs, clients, salariés…) et reliez les deux en un seul appel, depuis votre ERP, votre CRM ou un script.",
     "sections": [],
     "faq": [

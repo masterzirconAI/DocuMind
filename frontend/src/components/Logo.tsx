@@ -1,7 +1,7 @@
 import { useId } from "react";
 import { cn } from "@/utils/format";
 
-/** Doctasens AI mark: a document whose content grows into a tree of meaning (roots → trunk → three nodes). */
+/** Filewit AI mark: a document whose content grows into a tree of meaning (roots → trunk → three nodes). */
 export function LogoMark({ className }: { className?: string }) {
   const id = useId().replace(/:/g, "");
   return (
@@ -42,7 +42,7 @@ export function Logo({ className, markClassName, tone = "light" }: { className?:
     <span className={cn("inline-flex items-center gap-2.5", className)}>
       <LogoMark className={markClassName} />
       <span className={cn("inline-flex items-center gap-1.5 text-[15px] font-semibold tracking-tight", tone === "light" ? "text-white" : "text-foreground")}>
-        Doctasens
+        Filewit
         <span className={cn("rounded-md px-1.5 py-px text-[0.68em] font-bold leading-tight tracking-wide",
                             tone === "light" ? "bg-white/15 text-blue-100 ring-1 ring-inset ring-white/20" : "bg-primary/10 text-primary")}>AI</span>
       </span>

@@ -71,7 +71,7 @@ def effective(db: Session | None = None) -> SmtpConfig:
     if not v.get("enabled") or not v.get("host"):
         return _from_env()
     password = secret_box.decrypt(v["password_encrypted"]) if v.get("password_encrypted") else None
-    name, email = v.get("from_name") or "Doctasens AI", v.get("from_email") or ""
+    name, email = v.get("from_name") or "Filewit AI", v.get("from_email") or ""
     return SmtpConfig(host=v["host"], port=int(v.get("port") or 587), username=v.get("username") or None,
                       password=password, security=v.get("security") or "starttls",
                       from_header=formataddr((name, email)) if email else get_settings().smtp_from,
@@ -83,7 +83,7 @@ def view(db: Session) -> dict:
     eff = effective(db)
     return {"enabled": bool(v.get("enabled")), "host": v.get("host"), "port": v.get("port") or 587,
             "username": v.get("username"), "password_hint": v.get("password_hint"), "security": v.get("security") or "starttls",
-            "from_name": v.get("from_name") or "Doctasens AI", "from_email": v.get("from_email"), "reply_to": v.get("reply_to"),
+            "from_name": v.get("from_name") or "Filewit AI", "from_email": v.get("from_email"), "reply_to": v.get("reply_to"),
             "updated_at": v.get("updated_at"), "last_test": v.get("last_test"),
             "active_source": eff.source, "environment_configured": bool(get_settings().smtp_host)}
 
@@ -104,7 +104,7 @@ def save(db: Session, *, data: dict, actor_id: uuid.UUID) -> dict:
         raise ValidationFailed("Enter the server and the sender address before enabling", code="smtp_incomplete")
     v.update({"enabled": bool(data.get("enabled")), "host": host, "port": int(data.get("port") or 587),
               "username": (data.get("username") or "").strip() or None, "security": data["security"],
-              "from_name": (data.get("from_name") or "").strip() or "Doctasens AI", "from_email": from_email,
+              "from_name": (data.get("from_name") or "").strip() or "Filewit AI", "from_email": from_email,
               "reply_to": (data.get("reply_to") or "").strip() or None,
               "updated_at": datetime.now(UTC).isoformat(), "updated_by": str(actor_id)})
     if data.get("clear_password"):
@@ -142,10 +142,10 @@ def send_test(db: Session, to: str) -> dict:
     if not cfg.configured:
         return {"ok": False, "detail": "Aucun serveur SMTP n'est configuré."}
     msg = EmailMessage()
-    msg["From"], msg["To"], msg["Subject"] = cfg.from_header, to, "Test d'envoi Doctasens AI"
+    msg["From"], msg["To"], msg["Subject"] = cfg.from_header, to, "Test d'envoi Filewit AI"
     if cfg.reply_to:
         msg["Reply-To"] = cfg.reply_to
-    msg.set_content("Bonjour,\n\nCe message confirme que l'envoi d'e-mails de Doctasens AI fonctionne.\n\n— Doctasens AI")
+    msg.set_content("Bonjour,\n\nCe message confirme que l'envoi d'e-mails de Filewit AI fonctionne.\n\n— Filewit AI")
     try:
         deliver(cfg, msg)
         result = {"ok": True, "detail": f"E-mail de test envoyé à {to} via {cfg.host}:{cfg.port}."}

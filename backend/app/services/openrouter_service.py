@@ -474,7 +474,7 @@ def build_config(p: AIProvider, model: str | None) -> ProviderConfig:
     settings = get_settings()
     return ProviderConfig(kind="openai_compatible", api_key=keys[0] if keys else None, model=seen[0], base_url=BASE_URL,
                           temperature=p.temperature, max_tokens=max_out, timeout_seconds=p.timeout_seconds,
-                          extra_body=extra, extra_headers={"HTTP-Referer": settings.openrouter_site_url, "X-Title": "Doctasens AI"},
+                          extra_body=extra, extra_headers={"HTTP-Referer": settings.openrouter_site_url, "X-Title": "Filewit AI"},
                           alt_keys=tuple(keys[1:]))
 
 

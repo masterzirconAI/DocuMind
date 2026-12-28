@@ -96,9 +96,9 @@ def key_metadata(key: str) -> dict[str, str]:
     m = _KEY_IDS.search(key)
     if not m:
         return {}
-    meta = {"doctasens-document-id": m["document"], "doctasens-tenant-id": m["tenant"], "doctasens-version": m["version"]}
+    meta = {"filewit-document-id": m["document"], "filewit-tenant-id": m["tenant"], "filewit-version": m["version"]}
     if m["service"] and m["service"] != "_global":
-        meta["doctasens-service-id"] = m["service"]
+        meta["filewit-service-id"] = m["service"]
     return meta
 
 
