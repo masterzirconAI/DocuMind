@@ -23,7 +23,8 @@ if not exist "%ENVWIN%" (
 for /f "delims=" %%p in ('wsl -d %DISTRO% -u root -- wslpath -a "%ENVWIN%"') do set "ENVWSL=%%p"
 
 echo [2/6] Docker...
-wsl -d %DISTRO% -u root -- bash -c "docker info >/dev/null 2>&1 || service docker start >/dev/null 2>&1 || (nohup dockerd >/var/log/dockerd.log 2>&1 &); for i in $(seq 1 45); do docker info >/dev/null 2>&1 && echo '      Docker pret.' && exit 0; sleep 2; done; echo 'Docker ne demarre pas.'; exit 1"
+for /f "delims=" %%p in ('wsl -d %DISTRO% -u root -- wslpath -a "%~dp0deploy\wsl-docker-ready.sh"') do set "READYWSL=%%p"
+wsl -d %DISTRO% -u root -- bash "%READYWSL%"
 if errorlevel 1 (
   pause
   exit /b 1
