@@ -46,7 +46,8 @@ npx eas-cli submit --profile production --platform ios       # arrive dans TestF
 npx eas-cli submit --profile production --platform android   # arrive en test interne, en brouillon
 ```
 
-Pour Android, créez d'abord l'application dans la Play Console. Le tout premier fichier peut devoir y être déposé à la main.
+Pour Android, créez d'abord l'application dans la Play Console, puis confiez à Expo la clé d'un compte de service Google
+(`npx eas-cli credentials --platform android`).
 Testez sur un vrai iPhone et un vrai Android avant de demander la validation (liste au § 7).
 
 ## 5. Fiche
