@@ -8,9 +8,10 @@ set "ENVWIN=%~dp0deploy\.env.prod"
 echo.
 echo [1/6] Demarrage de WSL (%DISTRO%)...
 echo       Si rien ne bouge apres 1 minute : fermez cette fenetre, lancez "wsl --shutdown" dans PowerShell, puis relancez ce fichier.
-wsl -d %DISTRO% -u root -- true
-if errorlevel 1 (
-  echo WSL ne repond pas. Lancez "wsl --shutdown" dans PowerShell puis relancez ce fichier.
+set "WSLOK="
+for /f "delims=" %%r in ('wsl -d %DISTRO% -u root -- echo ok 2^>nul') do set "WSLOK=%%r"
+if not "%WSLOK%"=="ok" (
+  echo WSL ne demarre pas : redemarrez Windows, ou lancez Debloquer-WSL.bat, puis relancez ce fichier.
   pause
   exit /b 1
 )
