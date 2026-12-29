@@ -160,10 +160,32 @@ def pilot_add_key(body: KeyIn, p: Principal = Depends(require_platform("platform
                   db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     set_session_tenant(db, None, bypass_rls=True)
     if not body.key.strip().startswith("sk-or-"):
-        raise ValidationFailed("Une clé OpenRouter commence par « sk-or- ».")
+        raise ValidationFailed("Une clé OpenRouter commence par « sk-or- » (page Keys de votre compte OpenRouter).")
     out = orr.add_key(db, body.key, body.label)
     orr.check_keys(db)
     p.audit(db, "openrouter.key_add", resource_type="platform", details={"hint": out["hint"], "label": out["label"]})
+    return out
+
+
+class KeyUpdateIn(BaseModel):
+    key: str | None = Field(default=None, min_length=20, max_length=300)
+    label: str | None = Field(default=None, max_length=80)
+
+
+@router.put("/platform/openrouter/keys/{key_id}")
+def pilot_update_key(key_id: str, body: KeyUpdateIn, p: Principal = Depends(require_platform("platform:administer")),
+                     db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    """Update a key in place (new value after a rotation, or a new label): same place in the rotation."""
+    set_session_tenant(db, None, bypass_rls=True)
+    if body.key is not None and not body.key.strip().startswith("sk-or-"):
+        raise ValidationFailed("Une clé OpenRouter commence par « sk-or- » (page Keys de votre compte OpenRouter).")
+    out = orr.update_key(db, key_id, body.key, body.label)
+    if out is None:
+        raise NotFound("Clé introuvable")
+    if body.key:
+        orr.check_keys(db)
+    p.audit(db, "openrouter.key_update", resource_type="platform",
+            details={"id": key_id, "hint": out["hint"], "value_changed": bool(body.key), "label": out["label"]})
     return out
 
 

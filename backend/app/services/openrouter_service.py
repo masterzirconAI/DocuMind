@@ -220,6 +220,20 @@ def add_key(db: Session, secret: str, label: str | None) -> dict[str, Any]:
     return {"id": entry["id"], "hint": entry["hint"], "label": entry["label"]}
 
 
+def update_key(db: Session, key_id: str, secret: str | None, label: str | None) -> dict[str, Any] | None:
+    """Replace the value and / or the label of a Pilot key, keeping its place in the rotation."""
+    cfg = config(db)
+    for k in cfg.get("keys") or []:
+        if k["id"] == key_id:
+            if secret:
+                k["enc"], k["hint"], k["updated_at"] = encrypt(secret.strip()), f"…{secret.strip()[-4:]}", datetime.now(UTC).isoformat()
+            if label is not None:
+                k["label"] = label.strip()[:80]
+            _sys_save(db, CONFIG_KEY, cfg)
+            return {"id": k["id"], "hint": k["hint"], "label": k["label"]}
+    return None
+
+
 def remove_key(db: Session, key_id: str) -> bool:
     cfg = config(db)
     before = len(cfg.get("keys") or [])

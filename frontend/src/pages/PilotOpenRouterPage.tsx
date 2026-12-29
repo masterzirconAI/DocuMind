@@ -52,7 +52,6 @@ export default function PilotOpenRouterPage() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["platform", "openrouter"], queryFn: () => api<Cfg>("/platform/openrouter") });
   const [f, setF] = useState<Cfg | null>(null);
-  const [newKey, setNewKey] = useState({ key: "", label: "" });
   const [busy, setBusy] = useState<string | null>(null);
   useEffect(() => { if (q.data) setF(q.data); }, [q.data]);
   if (!f) return <PageHeader title={t("OpenRouter")} />;
@@ -102,39 +101,9 @@ export default function PilotOpenRouterPage() {
         </div>
       )}
 
-      {f.free_pool && <FreePoolCard pool={f.free_pool} onChange={reload} />}
+      <OpenRouterKeysCard keys={f.keys} onChange={reload} />
 
-      <Card>
-        <CardHeader icon={KeyRound} title={t("Clés API")} description={t("Essayées dans l'ordre : une clé refusée, sans crédit ou limitée passe la main à la suivante. Chiffrées, jamais réaffichées.")} />
-        <div className="divide-y divide-border/60 border-t border-border/60">
-          {f.keys.map((k) => (
-            <div key={k.id} className="flex items-center gap-3 px-5 py-3 text-sm">
-              {k.status?.ok ? <CheckCircle2 className="size-4 text-emerald-600" /> : k.status ? <XCircle className="size-4 text-red-600" /> : <KeyRound className="size-4 text-muted-foreground" />}
-              <span className="font-mono text-xs">{k.hint}</span>
-              <span className="truncate">{k.label || t("Sans libellé")}</span>
-              {k.source === "env" && <Badge tone="neutral">{t("Serveur")}</Badge>}
-              {k.status?.is_free_tier && <Badge tone="blue">{t("Offre gratuite")}</Badge>}
-              <span className="ml-auto text-xs text-muted-foreground">
-                {k.status?.error ? k.status.error : k.status?.usage != null ? `${t("consommé")} ${k.status.usage}${k.status.limit != null ? ` / ${k.status.limit}` : ""} $` : ""}
-              </span>
-              {k.source === "pilot" && (
-                <Button size="sm" variant="ghost" aria-label={t("Supprimer la clé")} onClick={async () => {
-                  if (await confirm(t("Supprimer cette clé ?"))) run(k.id, () => api(`/platform/openrouter/keys/${k.id}`, { method: "DELETE" }), t("Clé supprimée"));
-                }}><Trash2 className="size-4" /></Button>
-              )}
-            </div>
-          ))}
-          <form className="grid gap-3 px-5 py-4 sm:grid-cols-[1fr_200px_auto]" onSubmit={(e) => {
-            e.preventDefault();
-            run("add", () => api("/platform/openrouter/keys", { method: "POST", body: { key: newKey.key, label: newKey.label || null } }), t("Clé ajoutée et vérifiée"))
-              .then(() => setNewKey({ key: "", label: "" }));
-          }}>
-            <Input type="password" autoComplete="off" placeholder="sk-or-v1-…" value={newKey.key} onChange={(e) => setNewKey({ ...newKey, key: e.target.value })} aria-label={t("Nouvelle clé")} />
-            <Input placeholder={t("Libellé (facultatif)")} value={newKey.label} onChange={(e) => setNewKey({ ...newKey, label: e.target.value })} aria-label={t("Libellé")} />
-            <Button type="submit" disabled={newKey.key.length < 20} loading={busy === "add"}><Plus className="size-4" /> {t("Ajouter")}</Button>
-          </form>
-        </div>
-      </Card>
+      {f.free_pool && <FreePoolCard pool={f.free_pool} onChange={reload} />}
 
       <Card>
         <CardHeader icon={Route} title={t("Routage")} description={t("Traitements des documents (classement, extraction, découpage, résumés) : modèles gratuits. Assistants (Lina, Victor, agents) : modèle payant s'il est renseigné, sinon gratuit.")} />
@@ -427,6 +396,69 @@ function FreePoolCard({ pool, onChange }: { pool: { providers: PoolProvider[]; u
             </div>
           </div>
         ))}
+      </div>
+    </Card>
+  );
+}
+
+
+function OpenRouterKeysCard({ keys, onChange }: { keys: KeyRow[]; onChange: () => void }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [newKey, setNewKey] = useState({ key: "", label: "" });
+  const [edit, setEdit] = useState<{ id: string; key: string; label: string } | null>(null);
+  const run = async (id: string, fn: () => Promise<unknown>, ok: string) => {
+    setBusy(id);
+    try { await fn(); toast.success(ok); onChange(); return true; } catch (e) { toast.error((e as Error).message); return false; } finally { setBusy(null); }
+  };
+  const valid = (k: string) => k.trim().startsWith("sk-or-") && k.trim().length >= 20;
+  return (
+    <Card id="cles-openrouter">
+      <CardHeader icon={KeyRound} title={t("Clés OpenRouter")}
+                  description={t("Collez ici la clé créée sur openrouter.ai (page Keys) : elle est chiffrée, vérifiée tout de suite et jamais réaffichée. Plusieurs clés sont essayées dans l'ordre ; « Remplacer » met à jour une clé sans changer sa place.")}
+                  actions={<a href="https://openrouter.ai/settings/keys" target="_blank" rel="noreferrer" className="text-sm text-primary underline-offset-2 hover:underline">{t("Créer une clé gratuite")}</a>} />
+      <div className="divide-y divide-border/60 border-t border-border/60">
+        {keys.length === 0 && <p className="px-5 py-3 text-sm text-muted-foreground">{t("Aucune clé OpenRouter pour l'instant.")}</p>}
+        {keys.map((k) => (
+          <div key={k.id} className="px-5 py-3 text-sm">
+            <div className="flex flex-wrap items-center gap-3">
+              {k.status?.ok ? <CheckCircle2 className="size-4 text-emerald-600" /> : k.status ? <XCircle className="size-4 text-red-600" /> : <KeyRound className="size-4 text-muted-foreground" />}
+              <span className="font-mono text-xs">{k.hint}</span>
+              <span className="truncate">{k.label || t("Sans libellé")}</span>
+              {k.source === "env" && <Badge tone="neutral">{t("Serveur")}</Badge>}
+              {k.status?.is_free_tier && <Badge tone="blue">{t("Offre gratuite")}</Badge>}
+              {k.status?.ok ? <Badge tone="green">{t("Valide")}</Badge> : k.status ? <Badge tone="red">{k.status.error ?? t("Refusée")}</Badge> : null}
+              <span className="ml-auto text-xs text-muted-foreground">
+                {k.status?.usage != null ? `${t("consommé")} ${k.status.usage}${k.status.limit != null ? ` / ${k.status.limit}` : ""} $` : ""}
+              </span>
+              {k.source === "pilot" && <>
+                <Button size="sm" variant="outline" onClick={() => setEdit(edit?.id === k.id ? null : { id: k.id, key: "", label: k.label ?? "" })}>{t("Remplacer")}</Button>
+                <Button size="sm" variant="ghost" aria-label={t("Supprimer la clé")} onClick={async () => {
+                  if (await confirm(t("Supprimer cette clé ?"))) run(k.id, () => api(`/platform/openrouter/keys/${k.id}`, { method: "DELETE" }), t("Clé supprimée"));
+                }}><Trash2 className="size-4" /></Button></>}
+            </div>
+            {edit?.id === k.id && (
+              <form className="mt-3 grid gap-3 sm:grid-cols-[1fr_200px_auto]" onSubmit={async (e) => {
+                e.preventDefault();
+                const body: Record<string, string> = { label: edit.label };
+                if (edit.key) body.key = edit.key;
+                if (await run(k.id, () => api(`/platform/openrouter/keys/${k.id}`, { method: "PUT", body }), edit.key ? t("Clé remplacée et vérifiée") : t("Libellé mis à jour"))) setEdit(null);
+              }}>
+                <Input type="password" autoComplete="off" placeholder={t("Nouvelle valeur (sk-or-v1-…)")} value={edit.key} onChange={(e) => setEdit({ ...edit, key: e.target.value })} aria-label={t("Nouvelle valeur de la clé")} />
+                <Input placeholder={t("Libellé")} value={edit.label} onChange={(e) => setEdit({ ...edit, label: e.target.value })} aria-label={t("Libellé")} />
+                <Button type="submit" loading={busy === k.id} disabled={!!edit.key && !valid(edit.key)}>{t("Enregistrer")}</Button>
+                {!!edit.key && !valid(edit.key) && <p className="text-xs text-red-600 sm:col-span-3">{t("Une clé OpenRouter commence par « sk-or- » (page Keys de votre compte OpenRouter).")}</p>}
+              </form>)}
+          </div>
+        ))}
+        <form className="grid gap-3 px-5 py-4 sm:grid-cols-[1fr_200px_auto]" onSubmit={async (e) => {
+          e.preventDefault();
+          if (await run("add", () => api("/platform/openrouter/keys", { method: "POST", body: { key: newKey.key, label: newKey.label || null } }), t("Clé ajoutée et vérifiée"))) setNewKey({ key: "", label: "" });
+        }}>
+          <Input type="password" autoComplete="off" placeholder="sk-or-v1-…" value={newKey.key} onChange={(e) => setNewKey({ ...newKey, key: e.target.value })} aria-label={t("Nouvelle clé")} />
+          <Input placeholder={t("Libellé (facultatif)")} value={newKey.label} onChange={(e) => setNewKey({ ...newKey, label: e.target.value })} aria-label={t("Libellé")} />
+          <Button type="submit" disabled={!valid(newKey.key)} loading={busy === "add"}><Plus className="size-4" /> {t("Ajouter")}</Button>
+          {newKey.key.length > 5 && !valid(newKey.key) && <p className="text-xs text-red-600 sm:col-span-3">{t("Une clé OpenRouter commence par « sk-or- » (page Keys de votre compte OpenRouter).")}</p>}
+        </form>
       </div>
     </Card>
   );

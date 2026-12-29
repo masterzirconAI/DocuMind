@@ -136,3 +136,17 @@ def test_prompt_fits_the_context_window() -> None:
     system, user, cut = orr.fit("S" * 100, "A" * 5000 + "QUESTION", 2000)
     assert cut and user.endswith("QUESTION") and len(system) + len(user) < 2200
     assert orr.fit("s", "short", 2000) == ("s", "short", False)
+
+
+def test_pilot_replaces_a_key_in_place(client: TestClient, root_token: str, fake_or) -> None:
+    pilot = auth(root_token)
+    first = client.post("/api/v1/platform/openrouter/keys", headers=pilot, json={"key": "sk-or-v1-first-aaaaaaaaaaaa1111", "label": "Démo"}).json()
+    client.post("/api/v1/platform/openrouter/keys", headers=pilot, json={"key": "sk-or-v1-second-bbbbbbbbbbb2222"})
+    assert client.post("/api/v1/platform/openrouter/keys", headers=pilot, json={"key": "sk-orca-not-an-openrouter-key-1234"}).status_code == 422
+    bad = client.put(f"/api/v1/platform/openrouter/keys/{first['id']}", headers=pilot, json={"key": "sk-orca-not-an-openrouter-key-1234"})
+    assert bad.status_code == 422 and "sk-or-" in bad.text
+    out = client.put(f"/api/v1/platform/openrouter/keys/{first['id']}", headers=pilot, json={"key": "sk-or-v1-rotated-cccccccccc3333", "label": "Production"}).json()
+    assert out == {"id": first["id"], "hint": "…3333", "label": "Production"}
+    keys = [k for k in client.get("/api/v1/platform/openrouter", headers=pilot).json()["keys"] if k["source"] == "pilot"]
+    assert [k["hint"] for k in keys][-2:] in (["…2222", "…3333"], ["…3333", "…2222"]) and keys[[k["id"] for k in keys].index(first["id"])]["label"] == "Production"
+    assert client.put("/api/v1/platform/openrouter/keys/unknown", headers=pilot, json={"label": "x"}).status_code == 404
