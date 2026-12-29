@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { api } from "@/api/client";
 import { Logo } from "@/components/Logo";
+import { BetaBanner } from "@/features/beta/BetaBanner";
 import { TreeVisual } from "@/features/auth/TreeVisual";
 import { ZirconShieldStamp } from "@/features/auth/ZirconShieldStamp";
 import { formatBytes } from "@/utils/format";
@@ -66,6 +67,7 @@ export default function AboutPage() {
 
   return (
     <div className="min-h-screen bg-white text-slate-900">
+      <BetaBanner />
       {/* hero */}
       <header className="relative overflow-hidden bg-[#070b24] text-white">
         <div className="pointer-events-none absolute -left-32 -top-32 size-[520px] rounded-full bg-blue-600/25 blur-[120px]" aria-hidden="true" />

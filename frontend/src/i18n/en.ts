@@ -443,6 +443,8 @@ export const en: Record<string, string> = {
   "Menu": "Menu",
   "Ouvrir le menu": "Open menu",
   "Fermer le menu": "Close menu",
+  "Version bêta": "Beta version",
+  "lancement officiel le 1er février 2027": "official launch on 1 February 2027",
   "extrait par": "checked out by",
   "Agents IA": "AI agents",
   "Projets": "Projects",

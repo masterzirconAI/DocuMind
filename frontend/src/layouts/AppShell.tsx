@@ -60,6 +60,7 @@ import {
 import { toast } from "sonner";
 import { exitSupervision } from "@/lib/supervision";
 import { TrialBanner } from "@/features/demo/TrialBanner";
+import { BetaBanner } from "@/features/beta/BetaBanner";
 import { VictorDock } from "@/features/victor/VictorDock";
 import { AnnouncementPopup } from "@/features/announcements/AnnouncementPopup";
 import { GuideTour } from "@/features/onboarding/GuideTour";
@@ -351,6 +352,7 @@ export function AppShell() {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
+        <BetaBanner />
         {session.supervision && <SupervisionBanner name={session.supervision.tenant_name} expiresAt={session.supervision.expires_at} />}
         {!session.supervision && session.tenant?.trial_ends_at && <TrialBanner endsAt={session.tenant.trial_ends_at} />}
         <header className="relative z-10 flex h-14 shrink-0 items-center gap-2 border-b border-border/70 bg-card/80 px-2 backdrop-blur-md sm:gap-4 sm:px-4 md:px-6">

@@ -277,6 +277,8 @@ CSS = """:root{--ink:#0f172a;--muted:#475569;--line:#e2e8f0;--bg:#f8fafc;--card:
 *{box-sizing:border-box}html{-webkit-text-size-adjust:100%}body{margin:0;font-family:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg);line-height:1.65}
 a{color:var(--a1)}a:focus-visible{outline:3px solid var(--a2);outline-offset:2px}
 .wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+.beta-bar{background:linear-gradient(90deg,#7c3aed,#4f46e5,#0284c7);color:#fff;font-size:13px;font-weight:600;text-align:center;padding:6px 12px}
+.beta-tag{display:inline-block;margin-left:6px;padding:2px 5px;border-radius:4px;background:#fbbf24;color:#451a03;font-size:10px;font-weight:800;letter-spacing:.06em;vertical-align:middle;transform:rotate(8deg)}
 header{background:#0b1220;color:#e2e8f0}header .wrap{display:flex;align-items:center;gap:24px;min-height:64px;flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:10px;color:#fff;text-decoration:none;font-weight:600;font-size:1.05rem}.brand img{width:28px;height:28px}
 nav{display:flex;gap:14px;flex-wrap:wrap;flex:1}nav a{color:#cbd5e1;text-decoration:none;font-size:.88rem;white-space:nowrap}nav a:hover{color:#fff}
@@ -362,7 +364,8 @@ def page_html(p: dict) -> str:
 <script type="application/ld+json">{json.dumps(ld, ensure_ascii=False)}</script>
 </head>
 <body>
-<header><div class="wrap"><a class="brand" href="/a-propos"><img src="/brand/filewit-mark-64.png" alt="" width="32" height="32">{BRAND}</a>
+<div class="beta-bar" role="note">Version bêta — lancement officiel le 1er février 2027</div>
+<header><div class="wrap"><a class="brand" href="/a-propos"><img src="/brand/filewit-mark-64.png" alt="" width="32" height="32">{BRAND}<span class="beta-tag">BETA</span></a>
 <nav aria-label="Navigation principale">{nav}</nav><a class="cta" href="/login">Essai gratuit 3 jours</a></div></header>
 <div class="hero{' tooled' if p.get('tool') else ''}"><div class="wrap"><h1>{esc(p['h1'])}</h1><p>{esc(p['lead'])}</p></div></div>
 <main><div class="wrap">{TOOL if p.get("tool") else ""}{body}{faq_html}{"" if p.get("custom") else metiers}</div></main>

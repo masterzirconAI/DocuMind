@@ -72,7 +72,7 @@ export function GuideTour() {
   return (
     <>
       <button type="button" onClick={() => { setI(0); setOpen(true); }} aria-label={t("Guide d'utilisation")} title={t("Guide d'utilisation")}
-              className={cn("fixed right-3 z-30", trialEnds ? "top-[6.75rem]" : "top-[4.5rem]") + " flex size-8 items-center justify-center rounded-full border bg-card/80 text-muted-foreground opacity-70 shadow-sm backdrop-blur transition hover:opacity-100 hover:text-primary focus-visible:opacity-100 print:hidden"}>
+              className={cn("fixed right-3 z-30", trialEnds ? "top-[8.5rem]" : "top-[6.25rem]") + " flex size-8 items-center justify-center rounded-full border bg-card/80 text-muted-foreground opacity-70 shadow-sm backdrop-blur transition hover:opacity-100 hover:text-primary focus-visible:opacity-100 print:hidden"}>
         <Compass className="size-4" />
       </button>
       {open && (

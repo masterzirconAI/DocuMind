@@ -46,7 +46,7 @@ export function Wazer() {
     <>
       <button type="button" onClick={() => { setOpen(true); if (!audit) void run(); }} aria-label={t("Wazer, audit des anomalies")} title={t("Wazer — lancer un audit")}
               className={cn("fixed right-3 z-30 flex size-8 items-center justify-center rounded-full border bg-card/80 text-muted-foreground opacity-80 shadow-sm backdrop-blur transition hover:opacity-100 hover:text-primary print:hidden",
-                            trial ? "top-[9.25rem]" : "top-[7rem]")}>
+                            trial ? "top-[11rem]" : "top-[8.75rem]")}>
         <Radar className={cn("size-4", running && "animate-spin motion-reduce:animate-none")} />
         {high > 0 && <span className="absolute -right-1 -top-1 flex size-4 items-center justify-center rounded-full bg-destructive text-[9px] font-semibold text-white">{high > 9 ? "9+" : high}</span>}
       </button>

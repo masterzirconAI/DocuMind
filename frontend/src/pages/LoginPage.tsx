@@ -1,4 +1,5 @@
 import { Logo } from "@/components/Logo";
+import { BetaBanner } from "@/features/beta/BetaBanner";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -149,9 +150,11 @@ export function LoginPage() {
   };
 
   return (
-    <div className="grid min-h-screen lg:grid-cols-[1.08fr_1fr]">
+    <div className="flex min-h-screen flex-col">
+    <BetaBanner />
+    <div className="grid flex-1 lg:grid-cols-[1.08fr_1fr]">
       {/* ------------------------------------------------------------------ story */}
-      <aside className="relative hidden h-screen overflow-hidden bg-sidebar text-sidebar-foreground lg:block">
+      <aside className="relative hidden h-[calc(100vh-1.75rem)] overflow-hidden bg-sidebar text-sidebar-foreground lg:block">
         <div className="absolute inset-0 opacity-[0.12] [background-image:radial-gradient(circle_at_1px_1px,white_1px,transparent_0)] [background-size:22px_22px]" />
         <div className="absolute -right-40 -top-40 size-[30rem] rounded-full bg-blue-500/25 blur-3xl" />
         <div className="absolute -bottom-48 -left-24 size-[26rem] rounded-full bg-indigo-500/15 blur-3xl" />
@@ -381,6 +384,7 @@ export function LoginPage() {
         </footer>
         <ZirconShieldStamp />
       </section>
+    </div>
     </div>
   );
 }

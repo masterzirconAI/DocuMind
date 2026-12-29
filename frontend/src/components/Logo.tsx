@@ -1,4 +1,5 @@
 import { cn } from "@/utils/format";
+import { BetaTag } from "@/features/beta/BetaBanner";
 
 /** Filewit AI mark: the folder with the AI brain and its orbit (transparent PNG, sharp up to 128 px). */
 export function LogoMark({ className }: { className?: string }) {
@@ -8,10 +9,13 @@ export function LogoMark({ className }: { className?: string }) {
   );
 }
 
-export function Logo({ className, markClassName, tone = "light" }: { className?: string; markClassName?: string; tone?: "light" | "dark" }) {
+export function Logo({ className, markClassName, tone = "light", beta = true }: { className?: string; markClassName?: string; tone?: "light" | "dark"; beta?: boolean }) {
   return (
     <span className={cn("inline-flex items-center gap-2.5", className)}>
-      <LogoMark className={markClassName} />
+      <span className="relative inline-flex shrink-0">
+        <LogoMark className={markClassName} />
+        {beta && <BetaTag className="absolute -right-3 -top-1.5 rotate-12" />}
+      </span>
       <span className={cn("inline-flex items-center gap-1.5 text-[15px] font-semibold tracking-tight", tone === "light" ? "text-white" : "text-foreground")}>
         Filewit
         <span className={cn("rounded-md px-1.5 py-px text-[0.68em] font-bold leading-tight tracking-wide",
