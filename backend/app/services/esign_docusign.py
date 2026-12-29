@@ -179,7 +179,7 @@ def send_envelope(db: Session, req: Any, signers: list[Any], pdf: bytes, *, file
 
 def void(db: Session, req: Any, reason: str | None) -> None:
     c = raw_config(db, req.tenant_id)
-    _api(req.tenant_id, c, "PUT", f"/envelopes/{req.provider_ref}", json={"status": "voided", "voidedReason": (reason or "Annulé dans Doctasens AI")[:200]})
+    _api(req.tenant_id, c, "PUT", f"/envelopes/{req.provider_ref}", json={"status": "voided", "voidedReason": (reason or "Annulé dans Filewit AI")[:200]})
 
 
 def sync(db: Session, req: Any) -> str | None:

@@ -52,24 +52,34 @@ def is_overdue(doc: Document, hours: int) -> bool:
     return bool(doc.checked_out_by and doc.checked_out_at and doc.checked_out_at <= cutoff(hours))
 
 
-def participants(db: Session, doc: Document) -> set[uuid.UUID]:
+def _participant_index(db: Session, tenant_id: uuid.UUID, docs: list[Document]) -> dict[uuid.UUID, set[uuid.UUID]]:
+    """Participants of several documents in four queries (not per document): owner, holder, open workflow tasks,
+    open assignments, open discussions."""
     from app.models import Assignment, Discussion, TaskStatus, WorkflowInstance, WorkflowTask
 
-    ids: set[uuid.UUID] = {u for u in (doc.owner_id, doc.checked_out_by) if u}
-    ids |= set(db.scalars(select(WorkflowTask.assignee_id).join(WorkflowInstance, WorkflowInstance.id == WorkflowTask.instance_id)
-                          .where(WorkflowTask.tenant_id == doc.tenant_id, WorkflowInstance.document_id == doc.id,
-                                 WorkflowTask.status == TaskStatus.pending)))
-    sid = str(doc.id)
-    for a in db.scalars(select(Assignment).where(Assignment.tenant_id == doc.tenant_id, Assignment.status == "open",
+    idx: dict[uuid.UUID, set[uuid.UUID]] = {d.id: {u for u in (d.owner_id, d.checked_out_by) if u} for d in docs}
+    if not docs:
+        return idx
+    by_str = {str(d.id): d.id for d in docs}
+    for doc_id, uid in db.execute(select(WorkflowInstance.document_id, WorkflowTask.assignee_id)
+                                  .join(WorkflowInstance, WorkflowInstance.id == WorkflowTask.instance_id)
+                                  .where(WorkflowTask.tenant_id == tenant_id, WorkflowTask.status == TaskStatus.pending,
+                                         WorkflowInstance.document_id.in_(list(idx)))):
+        idx[doc_id].add(uid)
+    for a in db.scalars(select(Assignment).where(Assignment.tenant_id == tenant_id, Assignment.status == "open",
                                                  Assignment.assignee_user_id.is_not(None))):
-        if sid in (a.document_ids or []) or a.target_ref == sid:
-            ids.add(a.assignee_user_id)
-            if a.created_by:
-                ids.add(a.created_by)
-    for d in db.scalars(select(Discussion).where(Discussion.tenant_id == doc.tenant_id, Discussion.status == "open")):
-        if sid in (d.document_ids or []) or d.target_ref == sid:
-            ids |= {uuid.UUID(str(u)) for u in d.participants or []}
-    return ids
+        for ref in {*(a.document_ids or []), a.target_ref}:
+            if ref in by_str:
+                idx[by_str[ref]] |= {u for u in (a.assignee_user_id, a.created_by) if u}
+    for d in db.scalars(select(Discussion).where(Discussion.tenant_id == tenant_id, Discussion.status == "open")):
+        for ref in {*(d.document_ids or []), d.target_ref}:
+            if ref in by_str:
+                idx[by_str[ref]] |= {uuid.UUID(str(u)) for u in d.participants or []}
+    return idx
+
+
+def participants(db: Session, doc: Document) -> set[uuid.UUID]:
+    return _participant_index(db, doc.tenant_id, [doc])[doc.id]
 
 
 def _overdue_docs(db: Session, tenant_id: uuid.UUID, hours: int, limit: int = 500) -> list[Document]:
@@ -99,7 +109,9 @@ def summary(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, access: Any =
     if access is not None:
         base = base.where(access)
     over = base.where(Document.checked_out_at <= cutoff(hours))
-    alerts = [d for d in _overdue_docs(db, tenant_id, hours) if user_id in participants(db, d)]
+    overdue = _overdue_docs(db, tenant_id, hours)
+    idx = _participant_index(db, tenant_id, overdue)
+    alerts = [d for d in overdue if user_id in idx[d.id]]
     names = user_names(db, [d.checked_out_by for d in alerts])
     return {"alert_hours": hours, "total": db.scalar(base) or 0, "overdue": db.scalar(over) or 0,
             "mine": db.scalar(base.where(Document.checked_out_by == user_id)) or 0,
@@ -119,11 +131,13 @@ def sweep() -> dict[str, int]:
         with session_scope(tenant_id=tid) as db:
             hours = alert_hours(db, tid)
             day_ago = datetime.now(UTC) - timedelta(hours=24)
-            for doc in _overdue_docs(db, tid, hours):
+            docs = _overdue_docs(db, tid, hours)
+            idx = _participant_index(db, tid, docs)
+            for doc in docs:
                 recent = {r for r in db.scalars(select(Notification.user_id).where(
                     Notification.tenant_id == tid, Notification.kind == "checkout_overdue",
                     Notification.created_at >= day_ago, Notification.data["document_id"].astext == str(doc.id)))}
-                who = [u for u in participants(db, doc) if u not in recent]
+                who = [u for u in idx[doc.id] if u not in recent]
                 if not who:
                     continue
                 from app.services.document_service import user_names

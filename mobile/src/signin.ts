@@ -42,7 +42,7 @@ export async function withProvider(provider: string, email: string) {
   const verifier = Array.from(Crypto.getRandomBytes(32), (b) => b.toString(16).padStart(2, "0")).join("");
   const challenge = base64url(await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, verifier, { encoding: Crypto.CryptoEncoding.BASE64 }));
   const hint = email.includes("@") ? `&email=${encodeURIComponent(email)}` : "";
-  const r = await WebBrowser.openAuthSessionAsync(`${API_URL}/auth/sso/${provider}/start?app_challenge=${challenge}${hint}`, "doctasens://sso");
+  const r = await WebBrowser.openAuthSessionAsync(`${API_URL}/auth/sso/${provider}/start?app_challenge=${challenge}${hint}`, "filewit://sso");
   if (r.type !== "success") return undefined; // closed by the person
   const q = new URLSearchParams(r.url.split("?")[1]?.split("#")[0] ?? "");
   const code = q.get("code");

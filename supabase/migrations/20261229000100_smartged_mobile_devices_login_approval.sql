@@ -1,4 +1,4 @@
--- 0047 : application mobile, téléphones associés et connexions validées depuis un téléphone (Supabase, schéma smartged) — À APPLIQUER
+-- 0048 : application mobile, téléphones associés et connexions validées depuis un téléphone (Supabase, schéma smartged) — À APPLIQUER
 SET LOCAL search_path TO smartged, extensions, public;
 CREATE TABLE mobile_devices (
     user_id UUID NOT NULL, 
@@ -45,4 +45,4 @@ CREATE INDEX ix_login_challenges_decided_by ON login_challenges (decided_by);
 ALTER TABLE user_sessions ADD COLUMN device_id UUID;
 ALTER TABLE user_sessions ADD CONSTRAINT fk_user_sessions_device_id_mobile_devices FOREIGN KEY(device_id) REFERENCES mobile_devices (id) ON DELETE CASCADE;
 CREATE INDEX ix_user_sessions_device_id ON user_sessions (device_id);
-UPDATE smartged.alembic_version SET version_num='0047' WHERE smartged.alembic_version.version_num = '0046';
+UPDATE smartged.alembic_version SET version_num='0048' WHERE smartged.alembic_version.version_num = '0047';

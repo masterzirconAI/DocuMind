@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { ArrowDown, ArrowUp, Copy, FileImage, FileSpreadsheet, FileText, Lock, MoreHorizontal } from "lucide-react";
 import type { DocumentSummary } from "@/types/api";
-import { cn, formatBytes, formatDateTime } from "@/utils/format";
+import { cn, formatBytes, formatDate, formatDateTime } from "@/utils/format";
 import { Badge, Skeleton } from "@/components/ui/primitives";
 import { DocumentStatusBadge } from "@/components/StatusBadge";
 import { DropdownContent, DropdownMenu, DropdownTrigger } from "@/components/ui/overlay";
@@ -22,6 +22,8 @@ interface Props {
   onSort: (field: string) => void;
   rowActions?: (d: DocumentSummary) => React.ReactNode;
   showDeleted?: boolean;
+  /** Trash: days a deleted document stays restorable (shows the deadline under the deletion date). */
+  restoreDays?: number;
   /** Multi-selection (e.g. to share several documents at once). */
   selected?: Set<string>;
   onToggle?: (id: string) => void;
@@ -42,7 +44,7 @@ function SortHeader({ label, field, sort, order, onSort, className }: {
   );
 }
 
-export function DocumentTable({ items, loading, sort, order, onSort, rowActions, showDeleted, selected, onToggle, onToggleAll }: Props) {
+export function DocumentTable({ items, loading, sort, order, onSort, rowActions, showDeleted, restoreDays, selected, onToggle, onToggleAll }: Props) {
   const selectable = !!selected && !!onToggle;
   const alertHours = useCheckouts().data?.alert_hours ?? 48;
   const allSelected = selectable && !!items?.length && items.every((d) => selected!.has(d.id));
@@ -61,7 +63,7 @@ export function DocumentTable({ items, loading, sort, order, onSort, rowActions,
             <th className="hidden px-4 py-2.5 text-left font-medium lg:table-cell">{t("Type")}</th>
             <SortHeader label={t("Statut")} field="status" sort={sort} order={order} onSort={onSort} />
             <SortHeader label={t("Taille")} field="file_size" sort={sort} order={order} onSort={onSort} className="hidden md:table-cell" />
-            <SortHeader label={showDeleted ? "Modifié" : t("Déposé le")} field={showDeleted ? "updated_at" : "created_at"} sort={sort} order={order} onSort={onSort} className="hidden md:table-cell" />
+            <SortHeader label={showDeleted ? t("Supprimé le") : t("Déposé le")} field={showDeleted ? "updated_at" : "created_at"} sort={sort} order={order} onSort={onSort} className="hidden md:table-cell" />
             <th className="w-10" />
           </tr>
         </thead>
@@ -117,6 +119,12 @@ export function DocumentTable({ items, loading, sort, order, onSort, rowActions,
                 <td className="tabular hidden whitespace-nowrap px-4 py-2.5 text-muted-foreground md:table-cell">{formatBytes(d.file_size)}</td>
                 <td className="hidden whitespace-nowrap px-4 py-2.5 text-muted-foreground md:table-cell">
                   {formatDateTime(showDeleted ? d.deleted_at : d.created_at)}
+                  {showDeleted && restoreDays && d.deleted_at ? (() => {
+                    const until = new Date(new Date(d.deleted_at).getTime() + restoreDays * 86_400_000);
+                    const left = Math.ceil((until.getTime() - Date.now()) / 86_400_000);
+                    return <span className={cn("block text-xs", left <= 7 ? "text-destructive" : "text-muted-foreground")}>
+                      {t("Restaurable jusqu'au")} {formatDate(until.toISOString())} ({left > 0 ? t("{n} j", { n: left }) : t("purge imminente")})</span>;
+                  })() : null}
                 </td>
                 <td className="px-2 py-2.5 text-right">
                   {rowActions && (

@@ -49,7 +49,7 @@ export default function SignIn() {
           {pending ? <Waiting pending={pending} onBack={() => setPending(null)} onDone={() => setUnlocked(true)} /> : (
             <>
               <View style={{ gap: 6 }}>
-                <Text variant="title">Doctasens AI</Text>
+                <Text variant="title">Filewit AI</Text>
                 <Text tone="muted">{t("Connectez-vous avec le compte que vous utilisez sur le site.")}</Text>
               </View>
               <Field label={t("E-mail ou identifiant")} testID="email" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false}
@@ -106,7 +106,7 @@ function Waiting({ pending, onBack, onDone }: { pending: PendingEnrolment; onBac
   return (
     <>
       <Text variant="title">{t("Validez sur votre autre téléphone")}</Text>
-      <Text tone="muted">{t("Ouvrez Doctasens AI sur le téléphone déjà associé à votre compte et choisissez ce nombre :")}</Text>
+      <Text tone="muted">{t("Ouvrez Filewit AI sur le téléphone déjà associé à votre compte et choisissez ce nombre :")}</Text>
       <View style={[s.number, { backgroundColor: c.brandSoft }]}><Text tone="brand" testID="enrol-number" style={s.digits}>{pending.number}</Text></View>
       <Text variant="small" tone="muted">{t("Téléphone perdu ? Votre administrateur peut le dissocier.")}</Text>
       <Button kind="secondary" label={t("Annuler")} onPress={onBack} />

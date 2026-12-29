@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Doctasens AI — installation or update on a Linux server: OVHcloud VPS, Oracle Cloud Always Free (Arm), … (Ubuntu 22.04/24.04 or Debian 12).
+# Filewit AI — installation or update on a Linux server: OVHcloud VPS, Oracle Cloud Always Free (Arm), … (Ubuntu 22.04/24.04 or Debian 12).
 # Run on the server:  curl -fsSL https://raw.githubusercontent.com/masterzirconAI/DocuMind/main/deploy/install-ovh.sh | sudo bash -s -- [path/to/.env.prod]
 # The Windows helper Installer-Serveur-OVH.bat does all of this from your PC (copies .env.prod, then runs this script).
 # Idempotent: run it again to update. Secrets never leave the server; nothing is printed.
@@ -79,6 +79,6 @@ if grep -q '^DOCUMIND_DATABASE_URL=.*@db:5432' .env.prod; then
   echo "15 3 * * * root cd $APP && ./deploy/backup.sh >> /var/log/documind-backup.log 2>&1" > /etc/cron.d/documind-backup
 fi
 IP=$(curl -fsS4 --max-time 5 https://api.ipify.org || hostname -I | awk '{print $1}')
-printf '\n\033[1;32mDoctasens AI tourne sur ce serveur.\033[0m\n'
+printf '\n\033[1;32mFilewit AI tourne sur ce serveur.\033[0m\n'
 printf 'DNS chez OVH : enregistrement A  %s  →  %s\n' "${SERVED%%.zirconai.fr}" "$IP"
 printf 'Site : https://%s\n\n' "$DOMAIN"

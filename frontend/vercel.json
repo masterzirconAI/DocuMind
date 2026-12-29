@@ -7,7 +7,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://api.doctasensai.zirconai.fr/api/:path*"
+      "destination": "https://api.filewitai.zirconai.fr/api/:path*"
     },
     {
       "source": "/fonctionnalites",

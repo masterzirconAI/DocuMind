@@ -1,7 +1,7 @@
-"""E-mails in each organisation's colours: sender name, reply-to and company logo, plus a Doctasens AI QR code.
+"""E-mails in each organisation's colours: sender name, reply-to and company logo, plus a Filewit AI QR code.
 
 Every e-mail is sent as text + HTML. The HTML carries, as inline images (CID, which mail clients display, unlike
-data: URIs): the organisation's logo as a signature, and a QR code with the Doctasens AI mark in its centre that
+data: URIs): the organisation's logo as a signature, and a QR code with the Filewit AI mark in its centre that
 opens the public "About" page. The sending address stays the platform's (SPF/DKIM); only the display name changes.
 """
 
@@ -23,7 +23,7 @@ from app.core.errors import ValidationFailed
 from app.models import Tenant, TenantSetting
 
 KEY = "branding.email"
-ABOUT_URL = "https://doctasensAI.zirconai.fr/About"
+ABOUT_URL = "https://filewitai.zirconai.fr/About"
 MAX_LOGO_BYTES = 1024 * 1024
 
 
@@ -36,7 +36,7 @@ class Branding:
 
     @property
     def display_name(self) -> str:
-        return (self.sender_name or self.tenant_name or "Doctasens AI").strip()
+        return (self.sender_name or self.tenant_name or "Filewit AI").strip()
 
 
 def _row(db: Session, tenant_id: uuid.UUID) -> TenantSetting | None:
@@ -125,8 +125,8 @@ def clear_logo(db: Session, tenant_id: uuid.UUID) -> dict:
 
 # ------------------------------------------------------------------ images
 @lru_cache(maxsize=1)
-def doctasens_mark_png(size: int = 256) -> bytes:
-    """The Doctasens AI mark (tile, page, tree of meaning), drawn with Pillow at 4× then downscaled."""
+def filewit_mark_png(size: int = 256) -> bytes:
+    """The Filewit AI mark (tile, page, tree of meaning), drawn with Pillow at 4× then downscaled."""
     from PIL import Image, ImageDraw
 
     S = size * 4
@@ -176,7 +176,7 @@ def _font(size: int):  # noqa: ANN202
 
 @lru_cache(maxsize=1)
 def about_qr_png() -> bytes:
-    """QR code (high error correction) to the About page, the Doctasens AI mark in its centre, caption below."""
+    """QR code (high error correction) to the About page, the Filewit AI mark in its centre, caption below."""
     import qrcode
     from PIL import Image, ImageDraw
 
@@ -187,7 +187,7 @@ def about_qr_png() -> bytes:
     w = code.width
     logo_size = int(w * 0.24)
     plate = Image.new("RGBA", (logo_size + 16, logo_size + 16), (255, 255, 255, 255))
-    mark = Image.open(io.BytesIO(doctasens_mark_png())).resize((logo_size, logo_size), Image.LANCZOS)
+    mark = Image.open(io.BytesIO(filewit_mark_png())).resize((logo_size, logo_size), Image.LANCZOS)
     plate.paste(mark, (8, 8), mark)
     code.paste(plate, ((w - plate.width) // 2, (w - plate.height) // 2))
     caption_h = int(w * 0.16)
@@ -195,7 +195,7 @@ def about_qr_png() -> bytes:
     canvas.paste(code, (0, 0))
     d = ImageDraw.Draw(canvas)
     f = _font(int(caption_h * 0.5))
-    text = "Doctasens AI"
+    text = "Filewit AI"
     tw = d.textlength(text, font=f)
     d.text(((w - tw) / 2, w + caption_h * 0.12), text, font=f, fill=(79, 70, 229))
     out = io.BytesIO()
@@ -219,7 +219,7 @@ def _paragraphs(text: str) -> str:
 def render(subject: str, text: str, branding: Branding | None, *, inline_src: dict[str, str] | None = None) -> str:
     """HTML body. ``inline_src`` maps image names ("logo", "qr") to their src: "cid:…" for sending, data: for preview."""
     src = inline_src or {}
-    name = html.escape(branding.display_name if branding else "Doctasens AI")
+    name = html.escape(branding.display_name if branding else "Filewit AI")
     has_logo = bool(branding and branding.logo_png and "logo" in src)
     header = (f'<img src="{src["logo"]}" alt="{name}" style="max-height:48px;max-width:220px;display:block">' if has_logo
               else f'<span style="font-size:18px;font-weight:600;color:#1e1b4b">{name}</span>')
@@ -236,9 +236,9 @@ def render(subject: str, text: str, branding: Branding | None, *, inline_src: di
 <div style="margin-top:22px;padding-top:14px;border-top:1px solid #eef0f6;font-size:14px;color:#374151">— {name}{signature}</div></td></tr>
 <tr><td style="padding:20px 32px 26px;background:#fafbff;border-top:1px solid #eef0f6">
 <table role="presentation" cellpadding="0" cellspacing="0" width="100%"><tr>
-<td width="96" valign="middle"><a href="{ABOUT_URL}"><img src="{src.get('qr', '')}" width="88" alt="QR code Doctasens AI" style="display:block;border-radius:8px"></a></td>
+<td width="96" valign="middle"><a href="{ABOUT_URL}"><img src="{src.get('qr', '')}" width="88" alt="QR code Filewit AI" style="display:block;border-radius:8px"></a></td>
 <td valign="middle" style="padding-left:14px;font-size:12px;line-height:1.5;color:#6b7280">
-Envoyé avec <a href="{ABOUT_URL}" style="color:#4f46e5;font-weight:600;text-decoration:none">Doctasens AI</a>, la GED intelligente de ZirconAI.<br>
+Envoyé avec <a href="{ABOUT_URL}" style="color:#4f46e5;font-weight:600;text-decoration:none">Filewit AI</a>, la GED intelligente de ZirconAI.<br>
 Scannez le code pour découvrir la plateforme. Données hébergées en Europe, sous RGPD.</td></tr></table>
 </td></tr></table></td></tr></table></body></html>"""
 

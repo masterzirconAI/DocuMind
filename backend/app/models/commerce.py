@@ -46,9 +46,11 @@ class LicenceRequest(UUIDPk, Timestamps, TenantScoped, Base):
     __table_args__ = (Index("ix_licence_requests_status", "tenant_id", "status"),
                       Index("ix_licence_requests_requested_by_fk", "requested_by"),
                       Index("ix_licence_requests_admin_by_fk", "admin_decided_by"),
-                      Index("ix_licence_requests_pilot_by_fk", "pilot_decided_by"))
+                      Index("ix_licence_requests_pilot_by_fk", "pilot_decided_by"),
+                      Index("ix_licence_requests_cart", "tenant_id", "cart_id"))
 
     requested_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    cart_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))  # lines requested together (one basket)
     module: Mapped[str] = mapped_column(String(60), nullable=False)
     quantity: Mapped[int] = mapped_column(Integer, nullable=False)
     billing_mode: Mapped[str] = mapped_column(String(20), nullable=False)

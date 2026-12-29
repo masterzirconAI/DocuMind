@@ -518,7 +518,7 @@ def _due(c: Connector, now: datetime) -> bool:
         return False
     if mode == "daily":
         hour = sched.get("hour")
-        slot = now.replace(hour=2 if hour in (None, "") else int(hour), minute=0, second=0, microsecond=0)
+        slot = now.replace(hour=2 if hour in (None, "") else int(hour) % 24, minute=0, second=0, microsecond=0)  # 0 = midnight
         return now >= slot and (c.last_run_at is None or c.last_run_at < slot)
     return c.last_run_at is None or c.last_run_at + timedelta(minutes=c.poll_minutes) <= now
 

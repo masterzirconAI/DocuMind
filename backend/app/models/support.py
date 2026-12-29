@@ -29,6 +29,9 @@ class SupportTicket(UUIDPk, Timestamps, TenantScoped, Base):
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="open")  # open | in_progress | waiting | resolved | closed
     assigned_to: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    handled_by: Mapped[str] = mapped_column(String(10), nullable=False, default="human", server_default="human")  # agent | human
+    escalated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    agent_turns: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
 
     messages: Mapped[list[SupportMessage]] = relationship(
         back_populates="ticket", cascade="all, delete-orphan", order_by="SupportMessage.created_at")
@@ -41,8 +44,10 @@ class SupportMessage(UUIDPk, TenantScoped, Base):
 
     ticket_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("support_tickets.id", ondelete="CASCADE"), nullable=False)
-    author_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    author_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))  # None: support agent / system
     from_support: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    author_kind: Mapped[str] = mapped_column(String(10), nullable=False, default="user", server_default="user")  # user | agent | human | system
+    extra: Mapped[dict | None] = mapped_column(JSONB)  # agent: recommendations, choices
     body: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 

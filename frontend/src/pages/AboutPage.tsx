@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { api } from "@/api/client";
 import { Logo } from "@/components/Logo";
+import { BetaBanner } from "@/features/beta/BetaBanner";
 import { TreeVisual } from "@/features/auth/TreeVisual";
 import { ZirconShieldStamp } from "@/features/auth/ZirconShieldStamp";
 import { formatBytes } from "@/utils/format";
@@ -58,7 +59,7 @@ function priceLabel(o: Offers | null): string | null {
 export default function AboutPage() {
   const [offers, setOffers] = useState<Offers | null>(null);
   useEffect(() => {
-    document.title = "Doctasens AI — la GED intelligente";
+    document.title = "Filewit AI — la GED intelligente";
     api<Offers>("/public/offers").then(setOffers).catch(() => setOffers(null));
   }, []);
   const demoDays = offers?.demo.days ?? 3;
@@ -66,6 +67,7 @@ export default function AboutPage() {
 
   return (
     <div className="min-h-screen bg-white text-slate-900">
+      <BetaBanner />
       {/* hero */}
       <header className="relative overflow-hidden bg-[#070b24] text-white">
         <div className="pointer-events-none absolute -left-32 -top-32 size-[520px] rounded-full bg-blue-600/25 blur-[120px]" aria-hidden="true" />
@@ -86,7 +88,7 @@ export default function AboutPage() {
               Vos documents ne dorment plus.<br />Ils <span className="bg-gradient-to-r from-sky-300 to-violet-300 bg-clip-text text-transparent">éclairent vos décisions</span>.
             </h1>
             <p className="mt-5 max-w-xl text-lg leading-relaxed text-blue-100/80">
-              Doctasens AI est la GED intelligente de ZirconAI : elle collecte vos documents, les lit, les classe, les relie et les met au service
+              Filewit AI est la GED intelligente de ZirconAI : elle collecte vos documents, les lit, les classe, les relie et les met au service
               de vos équipes, dans un espace sécurisé propre à votre organisation.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">

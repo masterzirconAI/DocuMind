@@ -1,4 +1,5 @@
 import { Logo } from "@/components/Logo";
+import { BetaBanner } from "@/features/beta/BetaBanner";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -157,9 +158,11 @@ export function LoginPage() {
   };
 
   return (
-    <div className="grid min-h-screen lg:grid-cols-[1.08fr_1fr]">
+    <div className="flex min-h-screen flex-col">
+    <BetaBanner />
+    <div className="grid flex-1 lg:grid-cols-[1.08fr_1fr]">
       {/* ------------------------------------------------------------------ story */}
-      <aside className="relative hidden h-screen overflow-hidden bg-sidebar text-sidebar-foreground lg:block">
+      <aside className="relative hidden h-[calc(100vh-1.75rem)] overflow-hidden bg-sidebar text-sidebar-foreground lg:block">
         <div className="absolute inset-0 opacity-[0.12] [background-image:radial-gradient(circle_at_1px_1px,white_1px,transparent_0)] [background-size:22px_22px]" />
         <div className="absolute -right-40 -top-40 size-[30rem] rounded-full bg-blue-500/25 blur-3xl" />
         <div className="absolute -bottom-48 -left-24 size-[26rem] rounded-full bg-indigo-500/15 blur-3xl" />
@@ -177,7 +180,7 @@ export function LoginPage() {
               {t("Le pont technologique entre vos documents et vos décisions.")}
             </h1>
             <p className="mt-4 max-w-lg text-[15px] leading-relaxed text-sidebar-foreground/75">
-              {t("Doctasens AI relie toutes vos sources à une intelligence qui lit, comprend, orchestre et agit. Vos documents deviennent des données, des processus et des décisions.")}
+              {t("Filewit AI relie toutes vos sources à une intelligence qui lit, comprend, orchestre et agit. Vos documents deviennent des données, des processus et des décisions.")}
             </p>
             {demo.enabled && (
               <button type="button" onClick={() => setView("demo")} data-testid="hero-demo"
@@ -209,7 +212,7 @@ export function LoginPage() {
               <blockquote className="text-[15px] italic leading-relaxed text-white/90">
                 « {t("Vos documents ne dorment plus dans des dossiers : ils travaillent pour vous. L'intelligence artificielle propose, l'humain décide.")} »
               </blockquote>
-              <figcaption className="mt-2 text-xs text-sidebar-foreground/60">— {t("L'équipe ZirconAI, créatrice de Doctasens AI")}</figcaption>
+              <figcaption className="mt-2 text-xs text-sidebar-foreground/60">— {t("L'équipe ZirconAI, créatrice de Filewit AI")}</figcaption>
             </figure>
           </main>
 
@@ -339,7 +342,7 @@ export function LoginPage() {
                   {demo.enabled && (
                     <>
                       <div className="mb-4 mt-6 flex items-center gap-3 text-xs text-muted-foreground">
-                        <span className="h-px flex-1 bg-border" /> {t("Nouveau sur Doctasens AI ?")} <span className="h-px flex-1 bg-border" />
+                        <span className="h-px flex-1 bg-border" /> {t("Nouveau sur Filewit AI ?")} <span className="h-px flex-1 bg-border" />
                       </div>
                       <button type="button" onClick={() => setView("demo")} data-testid="start-demo"
                               className="group flex w-full items-center gap-3 rounded-xl border border-indigo-200 bg-gradient-to-r from-indigo-50 to-blue-50 px-4 py-3 text-left transition hover:border-indigo-300 hover:shadow-md hover:shadow-indigo-500/10">
@@ -391,6 +394,7 @@ export function LoginPage() {
         </footer>
         <ZirconShieldStamp />
       </section>
+    </div>
     </div>
   );
 }

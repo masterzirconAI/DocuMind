@@ -219,7 +219,7 @@ def test_google_sign_in_from_the_app_uses_pkce(client: TestClient, root_token: s
     verifier = "v" * 64
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
     r = _sso(client, app_challenge=challenge)
-    assert r.headers["location"].startswith("doctasens://sso?sso=ok&code=") and "documind_refresh" not in r.cookies
+    assert r.headers["location"].startswith("filewit://sso?sso=ok&code=") and "documind_refresh" not in r.cookies
     code = parse_qs(urlparse(r.headers["location"]).query)["code"][0]
     body = {"code": code, "device": {"name": "Pixel", "platform": "android"}}
     assert client.post(f"{API}/mobile/sso/exchange", json={**body, "verifier": "w" * 64}).status_code == 403  # intercepted link

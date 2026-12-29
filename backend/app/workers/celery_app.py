@@ -39,9 +39,10 @@ celery_app.conf.update(
         "risk-sweep": {"task": "documind.risk_sweep", "schedule": 86400.0},
         "auto-processing-sweep": {"task": "documind.auto_processing_sweep", "schedule": 3600.0},
         # ticks every 5 min; the scan itself runs every `scan_interval_minutes` (30) and key checks every 24 h
-        "openrouter-refresh": {"task": "documind.openrouter_refresh", "schedule": 300.0},
+        "openrouter-refresh": {"task": "documind.openrouter_refresh", "schedule": 60.0},  # runs the scan when due
         "victor-delegations": {"task": "documind.victor_delegations_sweep", "schedule": 600.0},
         "due-dates": {"task": "documind.due_dates_sweep", "schedule": 3600.0},
+        "support-idle": {"task": "documind.support_idle_sweep", "schedule": 3600.0},
         "checkout-alerts": {"task": "documind.checkout_alerts_sweep", "schedule": 3600.0},
     },
 )
@@ -189,6 +190,14 @@ def translate_document_task(tenant_id: str, document_id: str, languages: list[st
     from app.services.translation_service import run_task
 
     return run_task(_uuid.UUID(tenant_id), _uuid.UUID(document_id), languages, _uuid.UUID(user_id) if user_id else None)
+
+
+@celery_app.task(name="documind.support_idle_sweep")
+def support_idle_sweep_task() -> int:
+    """Tickets the agent could not close within 24 h go to the human support team."""
+    from app.services.support_agent import sweep_idle
+
+    return sweep_idle()
 
 
 @celery_app.task(name="documind.openrouter_refresh")

@@ -7,7 +7,7 @@ test("find an uploaded document and open it in the viewer", async ({ page, reque
   const doc = await uploadPdf(request, token, `Contrat-${stamp}.pdf`, ["Contrat de maintenance", `Reference ${stamp}`]);
   await login(page);
   await page.getByRole("link", { name: "Documents" }).first().click();
-  await page.getByPlaceholder("Rechercher dans le contenu OCR, le titre, le nom de fichier…").fill(`Contrat-${stamp}`);
+  await page.getByPlaceholder("Rechercher dans le contenu OCR, le titre, le nom de fichier ou le GUID…").fill(`Contrat-${stamp}`);
   await page.keyboard.press("Enter");
   const row = page.getByRole("link", { name: new RegExp(`Contrat-${stamp}`) }).first();
   await expect(row).toBeVisible();

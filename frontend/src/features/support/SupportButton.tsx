@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Bug, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/api/client";
@@ -18,6 +18,7 @@ export const moduleFor = (path: string) => MODULES.find(([p]) => p === "/" ? pat
 /** Small "report a problem" icon: opens a ticket pre-filled with a synthesis of the recent errors, which the user edits freely. */
 export function SupportButton({ className }: { className?: string }) {
   const loc = useLocation();
+  const navigate = useNavigate();
   const session = useSessionStore((s) => s.session);
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
@@ -44,8 +45,9 @@ export function SupportButton({ className }: { className?: string }) {
   const send = async () => {
     setBusy(true);
     try {
-      const t = await api<{ number: number }>("/support/tickets", { method: "POST", body: { module, title, description, priority, context: lines } });
-      toast.success(`Ticket n°${t.number} envoyé au support`);
+      const t = await api<{ number: number; handled_by: string }>("/support/tickets", { method: "POST", body: { module, title, description, priority, context: lines } });
+      toast.success(t.handled_by === "agent" ? `Ticket n°${t.number} : l'agent support vous répond` : `Ticket n°${t.number} envoyé au support`,
+                    { action: { label: "Voir", onClick: () => navigate("/support") } });
       setOpen(false);
     } catch (e) {
       toast.error((e as Error).message);

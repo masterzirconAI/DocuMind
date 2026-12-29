@@ -9,13 +9,13 @@
       ([règle Google](https://support.google.com/googleplay/android-developer/answer/14151465?hl=fr)).
 - [ ] **Firebase**, projet gratuit : nécessaire aux alertes Android.
 
-`fr.zirconai.doctasens` est l'identifiant des deux applications. Il devient définitif à la première publication : changez-le avant dans
+`fr.zirconai.filewit` est l'identifiant des deux applications. Il devient définitif à la première publication : changez-le avant dans
 `app.config.ts` si besoin.
 
 ## 2. Mettre le serveur à jour d'abord
 
-L'application a besoin de la version de l'API livrée avec elle, migration **0047** comprise (`alembic upgrade head`, ou
-`supabase/migrations/20261228000100_…sql`). **Appliquez la migration avant de déployer l'API** : la nouvelle version lit une colonne
+L'application a besoin de la version de l'API livrée avec elle, migration **0048** comprise (`alembic upgrade head`, ou
+`supabase/migrations/20261229000100_…sql`). **Appliquez la migration avant de déployer l'API** : la nouvelle version lit une colonne
 ajoutée à `user_sessions`, et sans elle plus personne ne peut se connecter.
 
 L'API doit pouvoir joindre `https://exp.host` pour envoyer les alertes. Sans cela tout fonctionne, mais la demande n'apparaît
@@ -30,7 +30,7 @@ npx eas-cli login
 npx eas-cli init                                   # affiche l'identifiant du projet
 npx eas-cli env:create --environment production --name EAS_PROJECT_ID --value <identifiant> --visibility plaintext
 npx eas-cli env:create --environment production --name EXPO_OWNER --value <compte-expo> --visibility plaintext
-# google-services.json vient de Firebase (application Android fr.zirconai.doctasens)
+# google-services.json vient de Firebase (application Android fr.zirconai.filewit)
 npx eas-cli env:create --environment production --name GOOGLE_SERVICES_JSON --type file --value ./google-services.json --visibility secret
 npx eas-cli credentials                            # Android : clé Firebase (FCM V1) ; iOS : clé de notification
 npx eas-cli build --profile production --platform all
@@ -52,14 +52,14 @@ Testez sur un vrai iPhone et un vrai Android avant de demander la validation (li
 
 ## 5. Fiche
 
-**Nom** : Doctasens AI
+**Nom** : Filewit AI
 **Sous-titre (30 caractères max.)** : GED intelligente et sécurisée
 **Catégorie** : Professionnel / Business
 **Description courte (Google, 80 max.)** : Vos documents, vos validations et vos connexions, en sécurité dans votre poche.
 
 **Description**
 
-> Doctasens AI est la GED intelligente de votre entreprise. L'application mobile s'utilise avec votre compte Doctasens AI.
+> Filewit AI est la GED intelligente de votre entreprise. L'application mobile s'utilise avec votre compte Filewit AI.
 >
 > • Validez vos connexions au site d'un geste, avec Face ID ou votre empreinte
 > • Photographiez ou importez un document : il est lu et classé automatiquement
@@ -70,7 +70,7 @@ Testez sur un vrai iPhone et un vrai Android avant de demander la validation (li
 > Un compte fourni par votre organisation est nécessaire.
 
 **Mots-clés (Apple, 100 max.)** : GED,documents,scan,OCR,facture,validation,archivage,workflow,entreprise,IA
-**Assistance** : https://doctasensai.zirconai.fr/faq
+**Assistance** : https://filewitai.zirconai.fr/faq
 **Confidentialité** : une page de politique de confidentialité est exigée par les deux magasins. `/securite-rgpd` présente la sécurité,
 mais n'en est pas une : **il faut en publier une** (données traitées, durées, sous-traitants dont Expo, Apple et Google pour les alertes, droits, contact).
 

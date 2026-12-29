@@ -26,6 +26,12 @@ _OOXML = {
     "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 }
+# Legacy Office (OLE2 container) and OpenDocument: viewable through the server-side PDF conversion.
+_OLE = {"doc": "application/msword", "xls": "application/vnd.ms-excel", "ppt": "application/vnd.ms-powerpoint"}
+_ODF = {"odt": "application/vnd.oasis.opendocument.text", "ods": "application/vnd.oasis.opendocument.spreadsheet",
+        "odp": "application/vnd.oasis.opendocument.presentation"}
+_OLE_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+_VBA_NAME = "_VBA_PROJECT".encode("utf-16-le")
 _TEXT = {"txt": "text/plain", "csv": "text/csv", "md": "text/markdown", "eml": "message/rfc822"}
 _DANGEROUS_IN_TEXT = (b"<script", b"MZ\x90\x00")
 
@@ -101,6 +107,27 @@ def detect_type(path: Path, extension: str) -> str:
             if any(n.lower().endswith("vbaproject.bin") for n in names):
                 raise ValidationFailed("Macro-enabled documents are not accepted", code="macro_rejected")
         return _OOXML[extension]
+    if extension in _OLE:
+        if not head.startswith(_OLE_MAGIC):
+            raise ValidationFailed("Invalid Office document", code="mime_mismatch")
+        if _VBA_NAME in path.read_bytes():
+            raise ValidationFailed("Macro-enabled documents are not accepted", code="macro_rejected")
+        return _OLE[extension]
+    if extension in _ODF:
+        if not zipfile.is_zipfile(path):
+            raise ValidationFailed("Invalid OpenDocument file", code="mime_mismatch")
+        with zipfile.ZipFile(path) as zf:
+            names = zf.namelist()
+            declared = zf.read("mimetype").decode("ascii", "ignore").strip() if "mimetype" in names else ""
+            if declared != _ODF[extension]:
+                raise ValidationFailed("File content does not match its extension", code="mime_mismatch")
+            if any(n.startswith(("Basic/", "Scripts/")) for n in names):
+                raise ValidationFailed("Documents with macros are not accepted", code="macro_rejected")
+        return _ODF[extension]
+    if extension == "rtf":
+        if not head.startswith(b"{\\rtf"):
+            raise ValidationFailed("File content does not match its extension", code="mime_mismatch")
+        return "application/rtf"
     media = _media_type(head, extension)
     if media:
         return media

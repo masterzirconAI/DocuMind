@@ -42,7 +42,7 @@ export default function Layout() {
     }
   }, []);
   const unlock = useCallback(async () => {
-    if (await confirmIdentity(t("Déverrouiller Doctasens AI"))) setUnlocked(true);
+    if (await confirmIdentity(t("Déverrouiller Filewit AI"))) setUnlocked(true);
   }, [setUnlocked]);
 
   useEffect(() => { clearOpenedFiles(); void start(); }, [start]);
@@ -70,7 +70,7 @@ export default function Layout() {
           : boot === "offline" || (signedIn && !unlocked) ? (
             <View style={{ flex: 1, backgroundColor: c.bg, justifyContent: "center", padding: 24 }}>
               <View><Empty icon={boot === "offline" ? "cloud-offline" : "lock-closed"}
-                           title={boot === "offline" ? t("Connexion impossible") : t("Doctasens AI est verrouillé")}
+                           title={boot === "offline" ? t("Connexion impossible") : t("Filewit AI est verrouillé")}
                            detail={boot === "offline" ? t("Vérifiez votre réseau, puis réessayez.") : undefined} /></View>
               <Button label={boot === "offline" ? t("Réessayer") : t("Déverrouiller")} onPress={() => void (boot === "offline" ? start() : unlock())} />
             </View>

@@ -43,7 +43,7 @@ export function TreeVisual() {
 
   return (
     <svg viewBox="10 -4 500 296" className="mx-auto block max-h-[250px] w-full [@media(max-height:800px)]:max-h-[200px]" role="img"
-         aria-label={t("Un arbre : vos documents en racines, Doctasens AI en tronc, vos décisions en branches")}>
+         aria-label={t("Un arbre : vos documents en racines, Filewit AI en tronc, vos décisions en branches")}>
       <defs>
         <linearGradient id="tree-ground" x1="0" x2="0" y1="0" y2="1">
           <stop offset="0" stopColor="#60a5fa" stopOpacity="0.16" />
@@ -117,7 +117,7 @@ export function TreeVisual() {
           <animate attributeName="stroke-opacity" values="0.5;0;0.5" dur="3.4s" repeatCount="indefinite" />
         </circle>
       )}
-      <text x={CX} y={GROUND - 32} textAnchor="middle" fontSize="8.5" fontWeight="600" fill="#ffffff">Doctasens</text>
+      <text x={CX} y={GROUND - 32} textAnchor="middle" fontSize="8.5" fontWeight="600" fill="#ffffff">Filewit</text>
       <text x={CX} y={GROUND - 22} textAnchor="middle" fontSize="8" fill="#93c5fd">AI</text>
 
       {/* sap: from each document up to its branch */}

@@ -1,4 +1,4 @@
-# Doctasens AI, application mobile (iOS et Android)
+# Filewit AI, application mobile (iOS et Android)
 
 Application Expo / React Native. On s'y connecte avec le compte du site (mot de passe, Google ou Microsoft) pour consulter,
 rechercher, photographier et déposer des documents, traiter ses tâches et interroger Lina. Elle sert surtout à **valider les

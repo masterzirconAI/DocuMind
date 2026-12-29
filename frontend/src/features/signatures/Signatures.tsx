@@ -111,7 +111,7 @@ export function SignatureRequestDialog({ docId, docTitle, onClose, onDone }: { d
         {providers?.docusign && (
           <Field label="Signer avec">
             <Select value={provider} onChange={(e) => setProvider(e.target.value as "native" | "docusign")}>
-              <option value="native">Doctasens AI (signature électronique simple)</option>
+              <option value="native">Filewit AI (signature électronique simple)</option>
               <option value="docusign">DocuSign (compte de l'organisation)</option>
             </Select>
           </Field>

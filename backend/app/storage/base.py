@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import abc
+import re
 from collections.abc import Iterator
 from typing import BinaryIO
 
@@ -84,6 +85,21 @@ def versioned_object_key(tenant_id: object, service_id: object | None, document_
     ext = f".{extension.lower()}" if extension else ""
     service = str(service_id) if service_id else "_global"
     return f"tenants/{tenant_id}/services/{service}/documents/{document_id}/versions/v{version:06d}{ext}"
+
+
+_KEY_IDS = re.compile(r"tenants/(?P<tenant>[0-9a-f-]{36})/(?:services/(?P<service>[0-9a-f-]{36}|_global)/)?documents/(?P<document>[0-9a-f-]{36})/v(?:ersions/v)?0*(?P<version>\d+)")
+
+
+def key_metadata(key: str) -> dict[str, str]:
+    """Identity written on every stored object, whatever the storage (R2, S3, Azure Blob, Azure Files): the document's
+    GUID, its organisation, its service and its version — so a file found on a share can always be traced back."""
+    m = _KEY_IDS.search(key)
+    if not m:
+        return {}
+    meta = {"filewit-document-id": m["document"], "filewit-tenant-id": m["tenant"], "filewit-version": m["version"]}
+    if m["service"] and m["service"] != "_global":
+        meta["filewit-service-id"] = m["service"]
+    return meta
 
 
 def object_key(tenant_id: object, document_id: object, version: int, sha256: str, extension: str) -> str:

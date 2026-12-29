@@ -8,7 +8,7 @@ import { timeAgo } from "@/utils/format";
 import { Badge, Button, Card, CardHeader, Field, Input, PageHeader, Select, SwitchField, Textarea, Tabs } from "@/components/ui/primitives";
 import { InvoiceList, type InvoiceT } from "@/features/billing/InvoiceList";
 import { Dialog } from "@/components/ui/overlay";
-import { BillingTable, REQ_STATUS, type BillingT, type LicenceRequestT } from "@/pages/LicencesPage";
+import { BillingTable, REQ_STATUS, groupByCart, type BillingT, type LicenceRequestT } from "@/pages/LicencesPage";
 import { ModuleIcon } from "@/components/ui/moduleIcons";
 import { confirm } from "@/components/ui/confirm";
 
@@ -38,6 +38,12 @@ export default function PilotCommercePage() {
     act(() => api(`/platform/licence-requests/${r.id}/decision`, { method: "POST", body: { approve, comment } }),
         { ok: approve ? "Licence accordée et facturée" : "Demande refusée", qc, keys: [["pilot-requests"], ["pilot-billing"]] });
   };
+  const decideCart = (cartId: string, approve: boolean) => {
+    const comment = approve ? null : window.prompt("Motif du refus") ?? null;
+    if (!approve && !comment) return;
+    act(() => api(`/platform/licence-carts/${cartId}/decision`, { method: "POST", body: { approve, comment } }),
+        { ok: approve ? "Panier accordé : licences actives et facturées" : "Panier refusé", qc, keys: [["pilot-requests"], ["pilot-billing"]] });
+  };
   const savePrice = () => edit && act(() => api(`/platform/prices/${edit.module}`, { method: "PUT", body: {
     billing_mode: edit.billing_mode, unit_price_cents: edit.unit_price_cents, currency: edit.currency || "EUR", is_active: edit.is_active, description: edit.description } }),
     { ok: "Prix enregistré", qc, keys: [["pilot-prices"]] }).then((r) => r && setEdit(null));
@@ -52,16 +58,28 @@ export default function PilotCommercePage() {
         { value: "requests", label: "Demandes", count: requests.filter((r) => r.status === "pending_pilot").length }, { value: "invoices", label: "Factures" },
         { value: "prices", label: "Prix des modules" }, { value: "billing", label: "Facturation" }, { value: "connectors", label: "Connecteurs" }]} />
       {tab === "requests" && (
-        <Card><ul className="divide-y">{requests.map((r) => (
-          <li key={r.id} className="flex flex-wrap items-center gap-3 px-5 py-3 text-sm">
-            <ModuleIcon code={r.module} />
-            <div className="min-w-0 flex-1"><div className="font-medium">{r.tenant} — {r.module_label}{r.billing_mode === "per_user" ? ` × ${r.quantity}` : ""}</div>
-              <div className="text-xs text-muted-foreground">{r.requested_by_name} · validé par {r.admin_decided_by_name ?? "—"} · {timeAgo(r.created_at)} · {euros(r.annual_amount_cents, r.currency)} / an</div></div>
-            <Badge tone={REQ_STATUS[r.status]?.tone}>{REQ_STATUS[r.status]?.label ?? r.status}</Badge>
-            {admin && r.status === "pending_pilot" && <>
-              <Button size="sm" variant="outline" onClick={() => decide(r, false)}><X /> Refuser</Button>
-              <Button size="sm" onClick={() => decide(r, true)}><Check /> Accorder</Button></>}
-          </li>))}{!requests.length && <li className="px-5 py-6 text-sm text-muted-foreground">Aucune demande.</li>}</ul></Card>)}
+        <Card><ul className="divide-y">{groupByCart(requests).map((g) => {
+          const first = g.rows[0];
+          const sum = g.rows.reduce((a, r) => a + r.annual_amount_cents, 0);
+          const waiting = g.rows.filter((r) => r.status === "pending_pilot");
+          return (
+            <li key={g.key} className="px-5 py-3 text-sm">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-medium">{first.tenant} — {g.cart ? `panier de ${g.rows.length} ligne(s)` : first.module_label}</span>
+                <span className="text-xs text-muted-foreground">{first.requested_by_name} · validé par {first.admin_decided_by_name ?? "—"} · {timeAgo(first.created_at)} · {euros(sum, first.currency)} / an</span>
+                {admin && waiting.length > 0 && <span className="ml-auto flex gap-2">
+                  <Button size="sm" variant="outline" onClick={() => g.cart ? decideCart(g.key, false) : decide(first, false)}><X /> Refuser</Button>
+                  <Button size="sm" onClick={() => g.cart ? decideCart(g.key, true) : decide(first, true)}><Check /> {g.cart ? "Accorder le panier" : "Accorder"}</Button></span>}
+              </div>
+              <ul className="mt-2 space-y-1.5">{g.rows.map((r) => (
+                <li key={r.id} className="flex flex-wrap items-center gap-2">
+                  <ModuleIcon code={r.module} size="sm" /><span>{r.module_label}{r.billing_mode === "per_user" ? ` × ${r.quantity}` : ""}</span>
+                  <span className="text-xs tabular-nums text-muted-foreground">{euros(r.annual_amount_cents, r.currency)} / an</span>
+                  <Badge tone={REQ_STATUS[r.status]?.tone}>{REQ_STATUS[r.status]?.label ?? r.status}</Badge>
+                </li>))}</ul>
+              {first.comment && <p className="mt-1 text-xs text-muted-foreground">« {first.comment} »</p>}
+            </li>);
+        })}{!requests.length && <li className="px-5 py-6 text-sm text-muted-foreground">Aucune demande.</li>}</ul></Card>)}
       {tab === "prices" && (
         <Card className="overflow-x-auto"><table className="w-full text-sm">
           <thead className="border-b bg-muted/40 text-xs text-muted-foreground"><tr><th className="px-4 py-2 text-left font-medium">Module</th><th className="px-4 py-2 text-left font-medium">Facturation</th><th className="px-4 py-2 text-right font-medium">Prix / an</th><th className="px-4 py-2 text-left font-medium">En vente</th><th /></tr></thead>

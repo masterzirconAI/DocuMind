@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { t } from "@/i18n";
 import { RotateCcw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/api/client";
@@ -16,6 +18,8 @@ export default function TrashPage() {
   const [toPurge, setToPurge] = useState<DocumentSummary | null>(null);
   const [busy, setBusy] = useState(false);
   const { data, isLoading } = useDocuments({ trashed: true, sort: "updated_at", order: "desc", page, page_size: 25 });
+  const settings = useQuery({ queryKey: ["trash-settings"], queryFn: () => api<{ retention_days: number }>("/documents/trash/settings") });
+  const days = settings.data?.retention_days;
 
   const restore = async (d: DocumentSummary) => {
     try {
@@ -43,13 +47,15 @@ export default function TrashPage() {
 
   return (
     <>
-      <PageHeader title="Corbeille" description="Les documents supprimés restent récupérables jusqu'à leur purge définitive par un administrateur." />
+      <PageHeader title={t("Corbeille")} description={days
+        ? t("Un document supprimé reste dans la corbeille et peut être restauré pendant {d} jours (deux mois au minimum). Passé ce délai, il est effacé définitivement.", { d: days })
+        : days === 0 ? t("Les documents supprimés restent dans la corbeille jusqu'à ce qu'un administrateur la vide.") : undefined} />
       <Card>
         {data?.total === 0 ? (
           <EmptyState icon={Trash2} title="La corbeille est vide" />
         ) : (
           <>
-            <DocumentTable items={data?.items} loading={isLoading} sort="updated_at" order="desc" onSort={() => {}} showDeleted
+            <DocumentTable items={data?.items} loading={isLoading} sort="updated_at" order="desc" onSort={() => {}} showDeleted restoreDays={days || undefined}
               rowActions={(d) => (
                 <>
                   <DropdownItem onSelect={() => restore(d)}><RotateCcw /> Restaurer</DropdownItem>

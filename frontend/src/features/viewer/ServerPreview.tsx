@@ -11,12 +11,15 @@ export const SERVER_PREVIEW_MIME = new Set([
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  "application/msword", "application/vnd.ms-excel", "application/vnd.ms-powerpoint", "application/rtf",
+  "application/vnd.oasis.opendocument.text", "application/vnd.oasis.opendocument.spreadsheet", "application/vnd.oasis.opendocument.presentation",
 ]);
 
 type Sheet = { name: string; rows: number; truncated: boolean; html: string };
 type Slide = { number: number; title: string; lines: string[] };
 type PreviewData =
   | { kind: "pages"; pages: number; truncated: boolean; version: number }
+  | { kind: "pdf"; pages: number; version: number }
   | { kind: "html"; html: string; version: number }
   | { kind: "sheets"; sheets: Sheet[]; truncated: boolean; version: number }
   | { kind: "slides"; slides: Slide[]; version: number }
@@ -52,12 +55,30 @@ export function ServerPreview({ documentId, version }: { documentId: string; ver
     );
   if (q.error) return <div className="p-8 text-center text-sm text-destructive">{(q.error as Error).message}</div>;
   const data = q.data!;
+  if (data.kind === "pdf") return <OfficePdf documentId={documentId} version={version} />;
   if (data.kind === "pages") return <TiffPages documentId={documentId} version={version} count={data.pages} truncated={data.truncated} />;
   if (data.kind === "html")
     return <iframe title="Aperçu du document" sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={frameDoc(DOC_CSS, `<div class="page">${data.html}</div>`)} className="h-full w-full border-0" />;
   if (data.kind === "sheets") return <Sheets sheets={data.sheets} />;
   if (data.kind === "slides") return <Slides slides={data.slides} />;
   return <div className="p-8 text-center text-sm text-muted-foreground">Aperçu non disponible pour ce format.</div>;
+}
+
+/** Office / OpenDocument rendered as PDF by LibreOffice on the server: same layout as in Office. */
+function OfficePdf({ documentId, version }: { documentId: string; version: number }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let objectUrl: string | null = null;
+    let cancelled = false;
+    fetchBlob(`/documents/${documentId}/preview/pdf`, { version })
+      .then((blob) => { if (!cancelled) { objectUrl = URL.createObjectURL(new Blob([blob], { type: "application/pdf" })); setUrl(objectUrl); } })
+      .catch((e: Error) => !cancelled && setError(e.message));
+    return () => { cancelled = true; if (objectUrl) URL.revokeObjectURL(objectUrl); };
+  }, [documentId, version]);
+  if (error) return <div className="p-8 text-center text-sm text-destructive">{error}</div>;
+  if (!url) return <div className="flex h-full items-center justify-center"><Spinner className="size-6" /></div>;
+  return <iframe title="Aperçu du document" src={`${url}#toolbar=1&view=FitH`} className="h-full w-full border-0" />;
 }
 
 function TiffPages({ documentId, version, count, truncated }: { documentId: string; version: number; count: number; truncated: boolean }) {

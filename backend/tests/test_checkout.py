@@ -64,3 +64,32 @@ def test_checkout_alerts_and_versions(client: TestClient, two_tenants: dict) -> 
     # UI check-in without file
     assert client.post(f"/api/v1/documents/{doc_id}/checkout", headers=auth(member)).status_code == 200
     assert client.post(f"/api/v1/documents/{doc_id}/checkin", headers=auth(member)).json()["checked_out_by"] is None
+
+
+def test_guid_trace_and_trash_two_months(client: TestClient, two_tenants: dict) -> None:
+    from app.services.document_service import purge_expired_trash
+    from app.storage.base import key_metadata
+
+    admin = two_tenants["token_a"]
+    d = client.post("/api/v1/documents", headers=auth(admin), files={"file": ("note.txt", b"Note interne", "text/plain")}).json()
+    # the GUID finds the document, and every stored object carries it
+    found = client.get("/api/v1/documents", headers=auth(admin), params={"q": d["id"]}).json()
+    assert [x["id"] for x in found["items"]] == [d["id"]]
+    with session_scope(bypass_rls=True) as db:
+        key = db.execute(text("SELECT storage_path FROM documents WHERE id = :i"), {"i": d["id"]}).scalar()
+    assert d["id"] in key and key_metadata(key)["filewit-document-id"] == d["id"]
+    r = client.get(f"/api/v1/documents/{d['id']}/download", headers=auth(admin))
+    assert r.headers["x-document-id"] == d["id"]
+    # trash: restorable for 60 days at least, even if the organisation asked for less
+    assert client.get("/api/v1/documents/trash/settings", headers=auth(admin)).json()["retention_days"] == 60
+    assert client.delete(f"/api/v1/documents/{d['id']}", headers=auth(admin)).status_code == 200
+    with session_scope(bypass_rls=True) as db:
+        db.execute(text("UPDATE tenant_settings SET value = '10' WHERE key = 'documents.retention_days_trash'"))
+        db.execute(text("UPDATE documents SET deleted_at = :t WHERE id = :i"), {"t": datetime.now(UTC) - timedelta(days=45), "i": d["id"]})
+    purge_expired_trash()
+    assert client.post(f"/api/v1/documents/{d['id']}/restore", headers=auth(admin)).status_code == 200
+    assert client.delete(f"/api/v1/documents/{d['id']}", headers=auth(admin)).status_code == 200
+    with session_scope(bypass_rls=True) as db:
+        db.execute(text("UPDATE documents SET deleted_at = :t WHERE id = :i"), {"t": datetime.now(UTC) - timedelta(days=61), "i": d["id"]})
+    assert purge_expired_trash()["documents"] >= 1
+    assert client.post(f"/api/v1/documents/{d['id']}/restore", headers=auth(admin)).status_code == 404

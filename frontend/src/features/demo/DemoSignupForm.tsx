@@ -9,7 +9,7 @@ import { useSessionStore } from "@/stores/session";
 import type { Session } from "@/types/api";
 import { Button } from "@/components/ui/primitives";
 import { t } from "@/i18n";
-import { cn } from "@/utils/format";
+import { cn, formatDateTime } from "@/utils/format";
 
 const RULES = [
   { test: (v: string) => v.length >= 10, label: "10 caractères" },
@@ -32,8 +32,12 @@ const ERRORS: Record<string, string> = {
   rate_limited: "Trop de démos créées depuis cette connexion. Réessayez dans une heure.",
   demo_disabled: "La démo gratuite n'est pas disponible pour le moment.",
   weak_password: "Le mot de passe ne respecte pas les règles.",
-  domain_claimed: "Votre organisation utilise déjà Doctasens AI : demandez un accès à son administrateur.",
+  domain_claimed: "Votre organisation utilise déjà Filewit AI : demandez un accès à son administrateur.",
+  organisation_had_demo: "Votre organisation a déjà eu une démo.",
 };
+
+type Check = { status: "ok" | "email_taken" | "domain_claimed" | "organisation_had_demo"; pro?: boolean; organisation?: string;
+               trial_ends_at?: string | null; expired?: boolean; admin?: string | null; can_extend?: boolean; extend_days?: number };
 
 type Field = React.InputHTMLAttributes<HTMLInputElement> & { icon: React.ComponentType<{ className?: string }>; invalid?: boolean };
 function Input({ icon: Icon, invalid, ...props }: Field) {
@@ -51,12 +55,33 @@ export function DemoSignupForm({ days, onBack }: { days: number; onBack: () => v
   const navigate = useNavigate();
   const setSession = useSessionStore((s) => s.setSession);
   const [error, setError] = useState<string | null>(null);
-  const { register, handleSubmit, watch, formState } = useForm<Values>({ resolver: zodResolver(schema) });
+  const [check, setCheck] = useState<Check | null>(null);
+  const [extended, setExtended] = useState<string | null>(null);
+  const [extending, setExtending] = useState(false);
+  const { register, handleSubmit, watch, formState, getValues } = useForm<Values>({ resolver: zodResolver(schema) });
+  const runCheck = async (email: string): Promise<Check | null> => {
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) return null;
+    try {
+      const c = await api<Check>("/auth/demo-check", { method: "POST", body: { email: email.trim(), organisation: getValues("organisation") || null } });
+      setCheck(c);
+      return c;
+    } catch { return null; }
+  };
+  const extend = async () => {
+    setExtending(true);
+    try {
+      const r = await api<{ organisation: string; trial_ends_at: string }>("/auth/demo-extend", { method: "POST", body: { email: getValues("email").trim() } });
+      setExtended(formatDateTime(r.trial_ends_at));
+      setCheck((c) => c && { ...c, can_extend: false, expired: false });
+    } catch (e) { setError(e instanceof ApiError ? t(e.message) : t("Prolongation impossible pour le moment")); } finally { setExtending(false); }
+  };
   const pwd = watch("password") ?? "";
   const err = formState.errors;
 
   const onSubmit = async (v: Values) => {
     setError(null);
+    const c = await runCheck(v.email);
+    if (c && c.status === "organisation_had_demo") return;  // the panel above explains and offers the extension
     try {
       const s = await api<Session>("/auth/demo-signup", { method: "POST", body: v });
       setSession(s);
@@ -92,15 +117,36 @@ export function DemoSignupForm({ days, onBack }: { days: number; onBack: () => v
             {err.full_name && <p className="text-xs text-destructive">{err.full_name.message}</p>}
           </div>
           <div className="space-y-1.5">
-            <label htmlFor="demo-org" className="text-sm font-medium">{t("Organisation")}</label>
+            <label htmlFor="demo-org" className="text-sm font-medium">{t("Organisation (votre espace)")}</label>
             <Input id="demo-org" icon={Building2} autoComplete="organization" placeholder={t("Atelier Lumière")} invalid={!!err.organisation} {...register("organisation")} />
             {err.organisation && <p className="text-xs text-destructive">{err.organisation.message}</p>}
           </div>
         </div>
         <div className="space-y-1.5">
           <label htmlFor="demo-email" className="text-sm font-medium">{t("E-mail professionnel")}</label>
-          <Input id="demo-email" icon={Mail} type="email" autoComplete="email" placeholder={t("vous@entreprise.fr")} invalid={!!err.email} {...register("email")} />
+          <Input id="demo-email" icon={Mail} type="email" autoComplete="email" placeholder={t("vous@entreprise.fr")} invalid={!!err.email}
+                 {...register("email", { onBlur: (e) => { setExtended(null); void runCheck(e.target.value); } })} />
           {err.email && <p className="text-xs text-destructive">{err.email.message}</p>}
+          {check?.status === "email_taken" && <p className="text-xs text-destructive">{t(ERRORS.email_taken)}</p>}
+          {check?.status === "domain_claimed" && <p className="text-xs text-destructive">{t(ERRORS.domain_claimed)}</p>}
+          {check?.status === "organisation_had_demo" && (
+            <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-[13px] text-amber-900" role="status" data-testid="demo-already">
+              <p>
+                <strong>{t("Votre organisation a déjà eu une démo")}</strong> {check.organisation ? `(« ${check.organisation} »)` : ""}.{" "}
+                {check.expired ? t("Elle est terminée.") : check.trial_ends_at ? `${t("Elle reste active jusqu'au")} ${formatDateTime(check.trial_ends_at)}.` : ""}
+                {check.admin && <> {t("Son administrateur")} ({check.admin}) {t("peut vous inviter.")}</>}
+              </p>
+              {extended ? (
+                <p className="font-medium text-emerald-800">{t("Démo prolongée jusqu'au")} {extended}. {t("L'administrateur de votre organisation est prévenu.")}</p>
+              ) : check.can_extend ? (
+                <Button type="button" size="sm" variant="outline" loading={extending} onClick={extend}>
+                  {t("Prolonger la démo de {d} jours", { d: check.extend_days ?? 3 })}
+                </Button>
+              ) : (
+                <p>{t("La démo a déjà été prolongée. Contactez-nous pour continuer avec Filewit AI.")}</p>
+              )}
+            </div>
+          )}
         </div>
         <div className="space-y-1.5">
           <label htmlFor="demo-password" className="text-sm font-medium">{t("Mot de passe")}</label>

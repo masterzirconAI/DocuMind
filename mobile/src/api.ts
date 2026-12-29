@@ -8,8 +8,8 @@ const extra = Constants.expoConfig?.extra as { apiUrl: string; uploadUrl: string
 export const API_URL = extra.apiUrl;
 export const UPLOAD_URL = extra.uploadUrl;
 
-const REFRESH = "doctasens.refresh";
-const DEVICE = "doctasens.device"; // "<id>:<secret>", kept after a sign-out: this phone stays trusted
+const REFRESH = "filewit.refresh";
+const DEVICE = "filewit.device"; // "<id>:<secret>", kept after a sign-out: this phone stays trusted
 const TIMEOUT_MS = 20_000;
 
 export class ApiError extends Error {

@@ -13,7 +13,8 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any, BinaryIO
 
-from app.storage.base import StorageBackend, StorageError
+from app.storage.base import StorageBackend, StorageError, key_metadata
+from app.storage.providers import _azure_meta
 from app.storage.r2 import (
     ACCESS_DENIED,
     BUCKET_NOT_FOUND,
@@ -131,7 +132,7 @@ class AzureBlobStorageProvider(_AzureBase):
         if sha256 and digest != sha256:
             raise StorageError("Checksum mismatch before upload")
         try:
-            self.container.upload_blob(key, body, overwrite=False, metadata={"sha256": digest},
+            self.container.upload_blob(key, body, overwrite=False, metadata={"sha256": digest, **_azure_meta(key_metadata(key))},
                                        content_settings=ContentSettings(content_type=content_type))
         except Exception as exc:  # noqa: BLE001
             raise StorageError(f"Upload failed: {classify(exc)[1]}") from exc
@@ -216,7 +217,7 @@ class AzureFilesStorageProvider(_AzureBase):
             raise StorageError("Checksum mismatch before upload")
         try:
             self._ensure_dirs(key)
-            self.share.get_file_client(key).upload_file(body, metadata={"sha256": digest},
+            self.share.get_file_client(key).upload_file(body, metadata={"sha256": digest, **_azure_meta(key_metadata(key))},
                                                         content_settings=ContentSettings(content_type=content_type))
         except Exception as exc:  # noqa: BLE001
             raise StorageError(f"Upload failed: {classify(exc)[1]}") from exc

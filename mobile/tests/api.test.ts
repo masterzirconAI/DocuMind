@@ -39,16 +39,16 @@ it("renews an expired token once for simultaneous requests, then repeats them", 
 it("keeps the session when the network fails, drops it when the server says it is over", async () => {
   fetchMock.mockRejectedValueOnce(new TypeError("offline"));
   await expect(renew()).rejects.toMatchObject({ code: "network" });
-  expect(store.get("doctasens.refresh")).toBe("refresh");
+  expect(store.get("filewit.refresh")).toBe("refresh");
   fetchMock.mockResolvedValueOnce(reply(401, { error: { code: "session_expired" } }));
   expect(await renew()).toBe(false);
-  expect(store.has("doctasens.refresh")).toBe(false);
+  expect(store.has("filewit.refresh")).toBe(false);
   expect(useSession.getState().session).toBeNull();
 });
 
 it("signing out forgets the session but this phone stays trusted", async () => {
   fetchMock.mockRejectedValueOnce(new TypeError("offline"));
   await signOut();
-  expect(store.has("doctasens.refresh")).toBe(false);
+  expect(store.has("filewit.refresh")).toBe(false);
   expect(await knownDevice()).toEqual({ id: "dev", secret: "s3cret" });
 });

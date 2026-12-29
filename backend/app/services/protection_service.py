@@ -214,7 +214,7 @@ def protect(data: bytes, mime: str, rule: dict[str, Any], code: int) -> bytes:
     c = canvas.Canvas(out, pageCompression=1)  # images stored losslessly (Flate), so the pixel fingerprint survives
     c.setTitle("Document protégé")
     c.setKeywords(f"dsfp:{code:012x}")
-    c.setProducer("Doctasens AI")
+    c.setProducer("Filewit AI")
     for page in done:
         w, h = page.size[0] * 72 / dpi, page.size[1] * 72 / dpi
         c.setPageSize((w, h))

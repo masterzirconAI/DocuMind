@@ -9,7 +9,7 @@ import time
 import uuid
 from typing import Any, BinaryIO
 
-from app.storage.base import StorageBackend, StorageError
+from app.storage.base import StorageBackend, StorageError, key_metadata
 
 log = logging.getLogger(__name__)
 
@@ -117,7 +117,7 @@ class CloudflareR2StorageProvider(StorageBackend):
         if sha256 and digest != sha256:
             raise StorageError("Checksum mismatch before upload")
         extra: dict[str, Any] = {"ChecksumSHA256": base64.b64encode(bytes.fromhex(digest)).decode(),
-                                 "Metadata": {"sha256": digest}}
+                                 "Metadata": {"sha256": digest, **key_metadata(key)}}
         try:
             self.client.put_object(Bucket=self.bucket, Key=key, Body=body, ContentType=content_type, **extra)
         except Exception as exc:  # noqa: BLE001

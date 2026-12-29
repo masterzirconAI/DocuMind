@@ -1,4 +1,4 @@
-# Doctasens AI - installe ou met a jour le serveur OVH depuis ce PC.
+# Filewit AI - installe ou met a jour le serveur OVH depuis ce PC.
 # Copie deploy\.env.prod sur le serveur (jamais affiche), puis lance deploy/install-ovh.sh.
 # Le mot de passe du serveur (e-mail OVH) est demande par SSH dans cette fenetre : il n'est enregistre nulle part.
 $ErrorActionPreference = "Stop"

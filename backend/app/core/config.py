@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_prefix="DOCUMIND_", extra="ignore")
 
     # --- General -----------------------------------------------------------
-    app_name: str = "Doctasens AI"
+    app_name: str = "Filewit AI"
     environment: Literal["dev", "test", "uat", "prod"] = "dev"
     debug: bool = False
     api_prefix: str = "/api/v1"
@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     db_startup_options: bool = True
     db_pool_size: int = 10
     db_max_overflow: int = 20
+    db_pool_timeout: int = 10  # seconds to wait for a free connection before answering 503 instead of hanging
+    db_pool_recycle: int = 1800  # poolers (Supabase, PgBouncer) close idle connections: renew them first
 
     # --- Redis / Celery ----------------------------------------------------
     redis_url: str = "redis://localhost:6379/0"
@@ -53,7 +55,7 @@ class Settings(BaseSettings):
     login_approval_enabled: bool = True
     login_approval_ttl_seconds: int = 120
     mobile_session_ttl_days: int = 60  # sliding: extended each time the app is used
-    mobile_app_scheme: str = "doctasens"
+    mobile_app_scheme: str = "filewit"
     expo_push_url: str = "https://exp.host/--/api/v2/push/send"
     # Self-service demo from the login page ("Démarrer une démo gratuite").
     demo_signup_enabled: bool = True
@@ -84,7 +86,7 @@ class Settings(BaseSettings):
     allowed_extensions: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: [
             "pdf", "png", "jpg", "jpeg", "tif", "tiff", "txt", "csv", "md",
-            "docx", "xlsx", "pptx", "eml", "mp4", "mov", "webm", "mkv", "mp3", "m4a", "wav",
+            "docx", "xlsx", "pptx", "doc", "xls", "ppt", "odt", "ods", "odp", "rtf", "eml", "mp4", "mov", "webm", "mkv", "mp3", "m4a", "wav",
         ]
     )
 
@@ -102,7 +104,7 @@ class Settings(BaseSettings):
     ai_max_retries: int = 3
     # Default OpenRouter keys (comma-separated), always available to every organisation; the Pilot can add more in the app.
     openrouter_api_keys: str = ""
-    openrouter_site_url: str = "https://doctasensAI.zirconai.fr"
+    openrouter_site_url: str = "https://filewitai.zirconai.fr"
     ai_retry_base_seconds: float = 1.0
     ai_max_document_chars: int = 60_000
 
@@ -112,7 +114,7 @@ class Settings(BaseSettings):
     smtp_username: str | None = None
     smtp_password: str | None = None
     smtp_starttls: bool = True
-    smtp_from: str = "Doctasens AI <no-reply@documind.local>"
+    smtp_from: str = "Filewit AI <no-reply@documind.local>"
     public_app_url: str = "http://localhost:5173"
 
     # --- System document certification (Azure Key Vault; no local private-key fallback) ---
@@ -140,12 +142,17 @@ class Settings(BaseSettings):
         return v
 
     @property
-    def db_connect_args(self) -> dict[str, str]:
-        # ``extensions`` holds pgvector on Supabase (and locally); missing schemas are ignored by PostgreSQL.
+    def db_connect_args(self) -> dict[str, object]:
+        args: dict[str, object] = {}
+        if ":6543/" in self.database_url:
+            # Supabase transaction pooler (PgBouncer-like): server-side prepared statements must be disabled.
+            # The tenant context is set per transaction (set_config(..., true)), which this mode supports.
+            args["prepare_threshold"] = None
         if not self.db_startup_options:
-            return {}
+            return args
+        # ``extensions`` holds pgvector on Supabase (and locally); missing schemas are ignored by PostgreSQL.
         schema = f"{self.db_schema}," if self.db_schema else ""
-        return {"options": f"-csearch_path={schema}public,extensions"}
+        return {**args, "options": f"-csearch_path={schema}public,extensions"}
 
     @property
     def broker_url(self) -> str:

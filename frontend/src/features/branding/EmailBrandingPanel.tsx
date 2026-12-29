@@ -73,7 +73,7 @@ export function EmailBrandingPanel({ mode, tenantId, canManage }: { mode: "tenan
 
         <Card className="flex items-start gap-3 p-5 text-[13px] text-muted-foreground">
           <QrCode className="mt-0.5 size-5 shrink-0 text-primary" />
-          <p>Chaque e-mail porte en pied de page un QR code Doctasens AI. Scanné, il ouvre <a href={data.about_url} target="_blank" rel="noopener noreferrer" className="font-medium text-primary hover:underline">{data.about_url}</a>.</p>
+          <p>Chaque e-mail porte en pied de page un QR code Filewit AI. Scanné, il ouvre <a href={data.about_url} target="_blank" rel="noopener noreferrer" className="font-medium text-primary hover:underline">{data.about_url}</a>.</p>
         </Card>
       </div>
 

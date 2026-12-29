@@ -18,7 +18,7 @@ def test_admin_claims_domain_verified_by_dns_and_manages_its_people(client: Test
     assert client.post("/api/v1/tenant/domains", headers=a, json={"domain": "pas un domaine"}).status_code == 422
 
     d = client.post("/api/v1/tenant/domains", headers=a, json={"domain": "@Acme-Industrie.FR"}).json()
-    assert d["domain"] == "acme-industrie.fr" and d["status"] == "pending" and d["txt_value"].startswith("doctasens-verification=")
+    assert d["domain"] == "acme-industrie.fr" and d["status"] == "pending" and d["txt_value"].startswith("filewit-verification=")
     # Another organisation cannot claim it too.
     assert client.post("/api/v1/tenant/domains", headers=b, json={"domain": "acme-industrie.fr"}).json()["error"]["code"] == "domain_taken"
     # Pending: nothing is enforced yet.

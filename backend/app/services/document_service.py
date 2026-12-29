@@ -50,10 +50,15 @@ def _check_storage_quota(db: Session, tenant_id: uuid.UUID, incoming: int) -> No
     limit = tenant_service.get_quota(db, tenant_id, "storage_bytes")
     if limit is None:
         return
-    used = tenant_service.tenant_usage(db, tenant_id)["storage_bytes"]
+    usage = tenant_service.tenant_usage(db, tenant_id)
+    used = usage["storage_bytes"]
     if used + incoming > limit:
         raise QuotaExceeded("Storage quota exceeded for this organisation",
                             details={"used": used, "limit": limit, "incoming": incoming})
+    max_docs = tenant_service.get_quota(db, tenant_id, "documents")  # set for demos
+    if max_docs is not None and usage["documents"] >= max_docs:
+        raise QuotaExceeded(f"Limite de la démo atteinte : {max_docs} documents au plus",
+                            details={"documents": usage["documents"], "limit": max_docs})
 
 
 def _normalise_tags(tags: list[str]) -> list[str]:
@@ -252,6 +257,13 @@ def build_search(
         stmt = stmt.where(Document.id.in_(sub))
 
     rank = None
+    guid = _as_guid(q)
+    if guid is not None:  # the document's GUID (or one of its versions') typed in the search box
+        from app.models import DocumentVersion
+
+        stmt = stmt.where(or_(Document.id == guid, Document.id.in_(select(DocumentVersion.document_id).where(
+            DocumentVersion.tenant_id == tenant_id, DocumentVersion.id == guid))))
+        q = None
     if q and q.strip():
         tsq = func.websearch_to_tsquery("simple", q.strip())
         prefix = func.to_tsquery("simple", _prefix_query(q))
@@ -266,6 +278,13 @@ def build_search(
 
 def _escape_like(value: str) -> str:
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _as_guid(q: str | None) -> uuid.UUID | None:
+    try:
+        return uuid.UUID(q.strip().strip("{}")) if q and len(q.strip().strip("{}")) in (32, 36) else None
+    except ValueError:
+        return None
 
 
 def _prefix_query(q: str) -> str:
@@ -790,20 +809,34 @@ def user_names(db: Session, ids: list[uuid.UUID | None]) -> dict[uuid.UUID, str]
     return dict(db.execute(select(User.id, User.full_name).where(User.id.in_(wanted))).all())
 
 
+TRASH_MIN_DAYS = 60  # a deleted document stays restorable for two months at least
+
+
+def trash_retention_days(db: Session, tenant_id: uuid.UUID) -> int:
+    """Days a deleted document stays in the trash and can be restored: the organisation's setting, never less than
+    two months; 0 = kept until an administrator empties it."""
+    from app.services.ai_service import get_setting
+
+    try:
+        days = int(get_setting(db, tenant_id, "documents.retention_days_trash", TRASH_MIN_DAYS) or 0)
+    except (TypeError, ValueError):
+        days = TRASH_MIN_DAYS
+    return 0 if days <= 0 else max(days, TRASH_MIN_DAYS)
+
+
 def purge_expired_trash(now: datetime | None = None) -> dict[str, int]:
     """Daily job: permanently delete documents that stayed in the trash longer than the organisation's retention
-    (setting ``documents.retention_days_trash``, default 30, 0 = never). Files are removed after the commit."""
+    (setting ``documents.retention_days_trash``, 60 days by default and at least, 0 = never). Files are removed after the commit."""
     from app.database.session import session_scope
     from app.models import Tenant
     from app.services import audit_service
-    from app.services.ai_service import get_setting
 
     now = now or datetime.now(UTC)
     purged = files = 0
     to_delete: list[tuple[str, str]] = []
     with session_scope(bypass_rls=True) as db:
         for tenant in db.scalars(select(Tenant)):
-            days = int(get_setting(db, tenant.id, "documents.retention_days_trash", 30) or 0)
+            days = trash_retention_days(db, tenant.id)
             if days <= 0:
                 continue
             limit = now - timedelta(days=days)

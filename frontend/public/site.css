@@ -2,6 +2,8 @@
 *{box-sizing:border-box}html{-webkit-text-size-adjust:100%}body{margin:0;font-family:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg);line-height:1.65}
 a{color:var(--a1)}a:focus-visible{outline:3px solid var(--a2);outline-offset:2px}
 .wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+.beta-bar{background:linear-gradient(90deg,#7c3aed,#4f46e5,#0284c7);color:#fff;font-size:13px;font-weight:600;text-align:center;padding:6px 12px}
+.beta-tag{display:inline-block;margin-left:6px;padding:2px 5px;border-radius:4px;background:#fbbf24;color:#451a03;font-size:10px;font-weight:800;letter-spacing:.06em;vertical-align:middle;transform:rotate(8deg)}
 header{background:#0b1220;color:#e2e8f0}header .wrap{display:flex;align-items:center;gap:24px;min-height:64px;flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:10px;color:#fff;text-decoration:none;font-weight:600;font-size:1.05rem}.brand img{width:28px;height:28px}
 nav{display:flex;gap:14px;flex-wrap:wrap;flex:1}nav a{color:#cbd5e1;text-decoration:none;font-size:.88rem;white-space:nowrap}nav a:hover{color:#fff}
@@ -34,6 +36,9 @@ footer{padding:32px 0;color:var(--muted);font-size:.9rem}footer a{color:var(--mu
 .flow strong{display:block;font-size:1.02rem}.flow span{color:var(--muted);font-size:.92rem}
 .plan{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border:1px solid var(--line);border-radius:12px;background:var(--card);margin-top:18px}
 .plan-col{padding:20px 22px}.plan-col+.plan-col{border-left:1px solid var(--line)}
+.plan-pitch{display:block;font-size:.82rem;color:var(--muted);margin:1px 0 6px}
+.mod h3 a.anchor{color:inherit;text-decoration:none}.mod h3 a.anchor:hover{text-decoration:underline}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .plan-col h3{margin:0 0 6px;font-size:1.08rem}.plan-col p{font-size:.9rem;color:var(--muted);margin:0 0 10px}
 .plan-col ol{margin:0;padding-left:1.4em}.plan-col li{margin:4px 0}.plan-col a{text-decoration:none}.plan-col a:hover{text-decoration:underline}
 .fam{margin-top:64px}.fam>h2{font-size:1.8rem;border-bottom:1px solid var(--line);padding-bottom:10px}

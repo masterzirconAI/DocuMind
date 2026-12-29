@@ -1,4 +1,4 @@
-"""Sign-in approval from the Doctasens AI mobile app.
+"""Sign-in approval from the Filewit AI mobile app.
 
 - A phone is *enrolled* the first time its owner signs in to the app. It receives a secret kept in the phone's
   secure storage: with it, the same phone can sign in again without a second approval.
@@ -70,7 +70,7 @@ def enroll(db: Session, user: User, *, name: str, platform: str, ip: str | None)
                          resource_type="mobile_device", resource_id=device.id, ip_address=ip,
                          details={"name": device.name, "platform": platform})
     _mail(user, "Un téléphone valide désormais vos connexions",
-          f"Bonjour {user.full_name},\n\nLe téléphone « {device.name} » a été associé à votre compte Doctasens AI. Vos connexions "
+          f"Bonjour {user.full_name},\n\nLe téléphone « {device.name} » a été associé à votre compte Filewit AI. Vos connexions "
           "au site devront être validées depuis l'application.\n\nSi ce n'est pas vous, changez votre mot de passe et "
           "prévenez votre administrateur : il peut dissocier ce téléphone.")
     return device, secret
@@ -95,7 +95,7 @@ def revoke_devices(db: Session, user_id: uuid.UUID, device_id: uuid.UUID | None 
 
 def notify_reset(user: User) -> None:
     _mail(user, "Vos téléphones ont été dissociés",
-          f"Bonjour {user.full_name},\n\nUn administrateur a dissocié les téléphones de votre compte Doctasens AI. Vos connexions "
+          f"Bonjour {user.full_name},\n\nUn administrateur a dissocié les téléphones de votre compte Filewit AI. Vos connexions "
           "au site ne demandent plus de validation tant que vous ne vous reconnectez pas dans l'application mobile.")
 
 
@@ -135,7 +135,7 @@ def alert_phones(db: Session, challenge: LoginChallenge) -> None:
     from app.workers.celery_app import enqueue_push
 
     try:
-        enqueue_push(tokens, "Connexion à valider", "Une connexion à Doctasens AI attend votre décision.",
+        enqueue_push(tokens, "Connexion à valider", "Une connexion à Filewit AI attend votre décision.",
                      {"type": "login_approval"}, ttl=get_settings().login_approval_ttl_seconds)
     except Exception:  # noqa: BLE001 - queue down: the request still shows in the app
         log.warning("push_enqueue_failed")

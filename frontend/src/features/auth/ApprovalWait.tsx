@@ -61,7 +61,7 @@ export function ApprovalWait({ initial, onSession, onBack }: {
           <p className="text-sm text-muted-foreground">
             {state.status === "denied"
               ? t("Cette connexion a été refusée depuis l'application mobile.")
-              : t("Personne n'a validé la connexion à temps. Recommencez, puis ouvrez l'application Doctasens AI.")}
+              : t("Personne n'a validé la connexion à temps. Recommencez, puis ouvrez l'application Filewit AI.")}
           </p>
           <Button type="button" className="h-11 w-full rounded-xl" onClick={onBack}>{t("Réessayer")}</Button>
         </div>
@@ -70,7 +70,7 @@ export function ApprovalWait({ initial, onSession, onBack }: {
           <span className="mx-auto flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary"><Smartphone className="size-6" /></span>
           <div>
             <h2 className="text-xl font-semibold tracking-tight">{t("Validez sur votre téléphone")}</h2>
-            <p className="mt-1 text-sm text-muted-foreground">{t("Ouvrez l'application Doctasens AI et choisissez ce nombre :")}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{t("Ouvrez l'application Filewit AI et choisissez ce nombre :")}</p>
           </div>
           <div className="mx-auto w-fit rounded-2xl border bg-muted/50 px-8 py-4 text-5xl font-bold tabular-nums tracking-wider" data-testid="approval-number" aria-live="polite">
             {state?.number ?? "··"}

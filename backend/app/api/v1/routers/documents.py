@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.errors import Conflict, Forbidden
+from app.core.errors import Conflict, Forbidden, ValidationFailed
 from app.core.logging import get_logger
 from app.database.session import get_db
 from app.models import Document, DocumentStatus, OcrPage, ProcessingJob, StepStatus
@@ -209,7 +209,7 @@ def download(document_id: uuid.UUID, version: int | None = None, inline: bool = 
         return StreamingResponse(iter([protected]), media_type="application/pdf", headers={
             "Content-Disposition": f"{'inline' if inline else 'attachment'}; filename*=UTF-8''{quote(name)}",
             "Content-Length": str(len(protected)), "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store",
-            "X-Document-Protected": "1"})
+            "X-Document-Protected": "1", "X-Document-Id": str(doc.id), "X-Document-Version": str(v.version_number)})
     p.audit(db, "document.downloaded" if not inline else "document.previewed", resource_type="document",
             resource_id=doc.id, details={"version": v.version_number, **({"original_of_protected": True} if rule else {})})
     if not inline:
@@ -223,7 +223,7 @@ def download(document_id: uuid.UUID, version: int | None = None, inline: bool = 
         storage.iter_chunks(v.storage_path), media_type=v.mime_type,
         headers={"Content-Disposition": f"{disposition}; filename*=UTF-8''{quote(v.file_name)}",
                  "Content-Length": str(v.file_size), "X-Content-Type-Options": "nosniff",
-                 "Cache-Control": "private, no-store"},
+                 "Cache-Control": "private, no-store", "X-Document-Id": str(doc.id), "X-Document-Version": str(v.version_number)},
     )
 
 
@@ -247,6 +247,26 @@ def preview(document_id: uuid.UUID, version: int | None = None,
             details={"version": v.version_number, "renderer": data.get("kind")})
     db.commit()
     return {**data, "version": v.version_number}
+
+
+@router.get("/{document_id}/preview/pdf")
+def preview_pdf(document_id: uuid.UUID, version: int | None = None,
+                p: Principal = Depends(require("document:download")), db: Session = Depends(get_db, scope="function")):
+    """Office / OpenDocument rendered as PDF by LibreOffice, for the viewer (read-only copy; the original is unchanged)."""
+    from fastapi.responses import FileResponse
+
+    from app.services import preview_service
+
+    doc, v = _previewable_version(db, p, document_id, version)
+    try:
+        path = preview_service.pdf_path(p.tenant_id, v.sha256)
+    except Exception:  # noqa: BLE001 — cache evicted or another instance: rebuild once
+        preview_service.build(p.tenant_id, sha256=v.sha256, mime_type=v.mime_type,
+                              storage_provider=doc.storage_provider, storage_path=v.storage_path)
+        path = preview_service.pdf_path(p.tenant_id, v.sha256)
+    return FileResponse(path, media_type="application/pdf", headers={
+        "Content-Disposition": "inline", "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+        "X-Document-Id": str(doc.id)})
 
 
 @router.get("/{document_id}/preview/pages/{page}")
@@ -354,6 +374,65 @@ def jobs(document_id: uuid.UUID, p: Principal = Depends(require("document:read")
     return sorted(rows, key=lambda j: STEPS.index(j.step) if j.step in STEPS else 99)
 
 
+@router.get("/{document_id}/keywords")
+def document_keywords(document_id: uuid.UUID, p: Principal = Depends(require("document:read")),
+                      db: Session = Depends(get_db, scope="function")) -> dict:
+    """Tags and the most significant terms of the document's text (computed on demand)."""
+    from app.services import keyword_service
+
+    doc = get_owned(db, Document, p.tenant_id, document_id, include_deleted=True, label="Document")
+    return {"tags": sorted(t.tag for t in doc.tags), "keywords": keyword_service.keywords(doc.content_text),
+            "has_text": bool(doc.content_text)}
+
+
+@router.post("/{document_id}/concatenate", response_model=DocumentDetail)
+def concatenate(document_id: uuid.UUID, document_ids: str | None = Form(default=None, description="Comma-separated ids"),
+                position: Literal["end", "start"] = Form(default="end"), comment: str | None = Form(default=None, max_length=1000),
+                file: UploadFile | None = File(default=None), p: Principal = Depends(require("document:update")),
+                db: Session = Depends(get_db, scope="function")) -> DocumentDetail:
+    """Append other documents (or an uploaded file) to this one: the merged PDF becomes a new version."""
+    from app.security import doc_access
+    from app.services import merge_service
+
+    try:
+        ids = [uuid.UUID(x.strip()) for x in (document_ids or "").split(",") if x.strip()]
+    except ValueError as exc:
+        raise ValidationFailed("Identifiant de document invalide", code="invalid_id") from exc
+    upload = (file.file, file.filename) if file is not None and file.filename else None
+    doc = merge_service.concatenate(db, tenant_id=p.tenant_id, user_id=p.user.id, document_id=document_id, other_ids=ids,
+                                    upload=upload, position=position, comment=comment, access=doc_access.condition(db))
+    p.audit(db, "document.concatenated", resource_type="document", resource_id=doc.id,
+            details={"sources": [str(i) for i in ids], "uploaded": upload[1] if upload else None, "position": position,
+                     "version": doc.current_version})
+    db.commit()
+    enqueue_processing(p.tenant_id, doc.id)
+    db.refresh(doc)
+    return _detail(db, doc)
+
+
+OCR_STEPS = ["text_extraction", "language", "indexing"]
+
+
+@router.post("/{document_id}/ocr", response_model=Message)
+def rerun_ocr(document_id: uuid.UUID, p: Principal = Depends(require("document:update")),
+              db: Session = Depends(get_db, scope="function")) -> Message:
+    """Re-run the OCR of the current version (text, language, index); progress is readable at /jobs."""
+    from sqlalchemy import update
+
+    doc = get_owned(db, Document, p.tenant_id, document_id, label="Document")
+    if doc.ocr_status == StepStatus.running:
+        raise Conflict("L'océrisation de ce document est déjà en cours", code="ocr_running")
+    if doc.checked_out_by and doc.checked_out_by != p.user.id:
+        raise Conflict("Document extrait par un autre utilisateur", code="checked_out")
+    db.execute(update(ProcessingJob).where(ProcessingJob.document_id == doc.id, ProcessingJob.version_number == doc.current_version,
+                                           ProcessingJob.step.in_(OCR_STEPS)).values(status=StepStatus.pending, error=None))
+    doc.ocr_status = StepStatus.pending
+    p.audit(db, "document.ocr_requested", resource_type="document", resource_id=doc.id, details={"version": doc.current_version})
+    db.commit()
+    enqueue_processing(p.tenant_id, doc.id, force=True, priority=True, only_steps=OCR_STEPS)
+    return Message(message="OCR relancé")
+
+
 @router.post("/{document_id}/reprocess", response_model=Message)
 def reprocess(document_id: uuid.UUID, p: Principal = Depends(require("processing:administer")),
               db: Session = Depends(get_db, scope="function")) -> Message:
@@ -426,6 +505,12 @@ def trash(document_id: uuid.UUID, p: Principal = Depends(require("document:delet
     dispatch(db, p.tenant_id, "document.deleted", doc)
     p.audit(db, "document.trashed", resource_type="document", resource_id=document_id)
     return Message(message="Document moved to the trash")
+
+
+@router.get("/trash/settings")
+def trash_settings(p: Principal = Depends(require("document:read")), db: Session = Depends(get_db, scope="function")) -> dict:
+    """How long a deleted document stays restorable (two months at least)."""
+    return {"retention_days": document_service.trash_retention_days(db, p.tenant_id), "minimum_days": document_service.TRASH_MIN_DAYS}
 
 
 @router.post("/{document_id}/restore", response_model=DocumentDetail)

@@ -1,4 +1,4 @@
-# Doctasens AI — public pages are open to search engines and AI search assistants; the application is private.
+# Filewit AI — public pages are open to search engines and AI search assistants; the application is private.
 User-agent: *
 Allow: /
 Disallow: /api/
@@ -7,6 +7,7 @@ Disallow: /admin
 Disallow: /platform
 Disallow: /documents
 Disallow: /s/
+Disallow: /a/
 
 # AI search and answer engines (citations in ChatGPT, Claude, Perplexity, Copilot, Gemini)
 User-agent: OAI-SearchBot
@@ -32,4 +33,4 @@ Allow: /
 User-agent: Googlebot
 Allow: /
 
-Sitemap: https://doctasensai.zirconai.fr/sitemap.xml
+Sitemap: https://filewitai.zirconai.fr/sitemap.xml

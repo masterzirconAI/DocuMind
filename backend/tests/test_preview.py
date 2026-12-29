@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import io
+import shutil
 import zipfile
 
+import pytest
 from fastapi.testclient import TestClient
 from openpyxl import Workbook
 from PIL import Image
@@ -59,7 +61,10 @@ def _post(client: TestClient, token: str, name: str, data: bytes, mime: str) -> 
     return r.json()["id"]
 
 
-def test_previews_for_tiff_word_and_excel(client: TestClient, two_tenants: dict) -> None:
+def test_previews_for_tiff_word_and_excel(client: TestClient, two_tenants: dict, monkeypatch) -> None:  # noqa: ANN001
+    from app.services import preview_service
+
+    monkeypatch.setattr(preview_service, "soffice_path", lambda: None)  # lightweight converters (no LibreOffice)
     ta, tb = two_tenants["token_a"], two_tenants["token_b"]
 
     tif = _post(client, ta, "scan.tiff", _tiff(2), "image/tiff")
@@ -102,3 +107,14 @@ def test_html_sanitiser_drops_active_content() -> None:
     assert "onclick" not in clean and "javascript:" not in clean and "<script" not in clean
     assert 'href="https://ok.example"' in clean and "track.example" not in clean
     assert "data:image/png;base64,AAA=" in clean
+
+
+@pytest.mark.skipif(not shutil.which("soffice"), reason="LibreOffice not installed")
+def test_office_rendered_as_pdf_with_libreoffice(client: TestClient, two_tenants: dict) -> None:
+    ta = two_tenants["token_a"]
+    doc = _post(client, ta, "contrat-lo.docx", _docx(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+    data = client.get(f"/api/v1/documents/{doc}/preview", headers=auth(ta)).json()
+    assert data["kind"] == "pdf" and data["pages"] >= 1
+    pdf = client.get(f"/api/v1/documents/{doc}/preview/pdf", headers=auth(ta))
+    assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF") and pdf.headers["x-document-id"] == doc
+    assert client.get(f"/api/v1/documents/{doc}/preview/pdf", headers=auth(two_tenants["token_b"])).status_code == 404

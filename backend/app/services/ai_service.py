@@ -97,17 +97,18 @@ def fallback_chain(db: Session, tenant_id: uuid.UUID, provider: AIProvider) -> l
         fb = active_provider(db, tenant_id, provider.fallback_provider_id)
         if fb is not None and fb.id != provider.id:
             chain.append(fb)
-    free = orr.fallback_for(db, tenant_id, provider)
-    if free is not None and all(free.id != c.id for c in chain):
-        chain.append(free)
+    for fb in orr.platform_fallbacks(db, tenant_id, provider):  # OpenRouter free tier, then the free providers
+        if all(fb.id != c.id for c in chain):
+            chain.append(fb)
     return chain
 
 
-def provider_config(p: AIProvider, model: str | None = None) -> ProviderConfig:
+def provider_config(p: AIProvider, model: str | None = None, *, feature: str | None = None,
+                    need_tokens: int = 0) -> ProviderConfig:
     from app.services import openrouter_service as orr
 
     if orr.is_managed(p):
-        return orr.build_config(p, model)
+        return orr.build_config(p, model, feature=feature, need_tokens=need_tokens)
     return ProviderConfig(
         kind=p.kind.value, api_key=decrypt(p.api_key_encrypted) if p.api_key_encrypted else None,
         model=model or p.default_model, base_url=p.base_url, api_version=p.api_version,
@@ -219,10 +220,29 @@ def record_usage(db: Session, *, tenant_id: uuid.UUID, key: str, feature: str, p
 
 
 # --------------------------------------------------------------------- run
+def _note_health(cfg: ProviderConfig, completion: Completion | None, error: AIProviderError | None) -> None:
+    """Router health for the platform gateway: the model that answered succeeds; the models OpenRouter skipped
+    before it, or the first one of a failed request, fail."""
+    from app.services import ai_router
+    from app.services import openrouter_service as orr
+
+    chain = list((cfg.extra_body or {}).get("models") or [cfg.model])
+    if completion is not None:
+        used = completion.model or chain[0]
+        for m in chain:
+            if m == used or m == orr.FREE_ROUTER or used.startswith(m.removesuffix(":free")):
+                break
+            ai_router.record_failure(m, "skipped by the gateway", soft=True)
+        ai_router.record_success(used, completion.latency_ms)
+    elif error is not None and chain:
+        ai_router.record_failure(chain[0], str(error), error.status)
+
+
 def run_prompt(db: Session, tenant_id: uuid.UUID, *, prompt_code: str | None = None,
                prompt_version: AIPromptVersion | None = None, variables: dict[str, Any], feature: str,
                idempotency_key: str, document_id: uuid.UUID | None = None, user_id: uuid.UUID | None = None,
                provider_id: uuid.UUID | None = None, model: str | None = None) -> AIResult:
+    from app.services import ai_router
     from app.services import openrouter_service as orr
 
     provider = active_provider(db, tenant_id, provider_id, feature=feature)
@@ -233,6 +253,32 @@ def run_prompt(db: Session, tenant_id: uuid.UUID, *, prompt_code: str | None = N
     system = render(version.system_prompt, variables)
     user = render(version.user_template, variables)
     json_mode = version.output_format == "json"
+    opt = orr.config(db)["optimize"]
+    if opt.get("compact"):  # token optimisation: same meaning, fewer tokens
+        user, saved = ai_router.compact(user)
+        ai_router.count("compact_chars", saved)
+
+    ckey = None
+    if opt.get("cache") and json_mode and feature in ai_router.CACHEABLE and not provider_id and not model:
+        ckey = ai_router.cache_key(tenant_id, version.id, version.version, system, user)
+        hit = ai_router.cache_get(ckey)
+        # a new run on the same document wants a fresh answer (re-processing, retry after a poor result):
+        # the cache serves identical texts in other documents (duplicates, copies, re-imports)
+        if hit and document_id is not None and hit.get("document_id") == str(document_id):
+            hit = None
+        if hit and (data := parse_json(hit["text"])) is not None:
+            completion = Completion(text=hit["text"], input_tokens=0, output_tokens=0, latency_ms=0, model=hit.get("model") or "cache")
+            stmt = insert(AIUsageEvent).values(
+                tenant_id=tenant_id, idempotency_key=f"{idempotency_key}:cache"[:200], user_id=user_id, feature=feature,
+                provider_id=provider.id, provider_kind=provider.kind.value, model=completion.model, prompt_code=version.prompt.code,
+                prompt_version=version.version, document_id=document_id, status="cached", input_tokens=0, output_tokens=0,
+                latency_ms=0, estimated_cost=None, price_id=None, credits=0, error=None,
+            ).on_conflict_do_nothing(index_elements=["idempotency_key"])
+            db.execute(stmt)
+            ai_router.count("cache_hits")
+            ai_router.count("cache_tokens", int(hit.get("tokens") or 0))
+            return AIResult(data=data, text=hit["text"], completion=completion, provider=provider, prompt_version=version,
+                            cost=None, credits=0)
 
     chain = fallback_chain(db, tenant_id, provider)
     last_error: AIProviderError | None = None
@@ -241,24 +287,46 @@ def run_prompt(db: Session, tenant_id: uuid.UUID, *, prompt_code: str | None = N
         used_model = model if (model and i == 0 and not managed) else (
             version.model if i == 0 and version.model and not managed else current.default_model)
         key = f"{idempotency_key}:{current.id}"
-        cfg = provider_config(current, used_model)
-        sys_msg, user_msg = system, user
-        if managed:  # token management: the prompt must fit the model's window
-            sys_msg, user_msg, _ = orr.fit(system, user, orr.prompt_budget_chars(db, cfg))
-        try:
-            completion = complete(cfg, sys_msg, user_msg, json_mode=json_mode)
-        except AIProviderError as exc:
-            record_usage(db, tenant_id=tenant_id, key=key, feature=feature, provider=current, model=used_model,
-                         prompt=version, document_id=document_id, user_id=user_id, completion=None, error=str(exc))
-            log.warning("ai_provider_failed", extra={"provider": current.kind.value, "error": str(exc)})
-            last_error = exc
-            continue
-        cost, credits = record_usage(db, tenant_id=tenant_id, key=key, feature=feature, provider=current,
-                                     model=(completion.model or used_model) if managed else used_model, prompt=version, document_id=document_id, user_id=user_id,
-                                     completion=completion, error=None)
-        data = parse_json(completion.text) if json_mode else None
-        return AIResult(data=data, text=completion.text, completion=completion, provider=current,
-                        prompt_version=version, cost=cost, credits=credits)
+        attempts = 2 if managed else 1  # managed: one re-route after a failure (cooling models are skipped)
+        tried: list[str] = []
+        for attempt in range(attempts):
+            if managed:
+                need = ai_router.estimate_tokens(system, user) + orr.expected_output(db, current, feature)
+                cfg = provider_config(current, used_model, feature=feature, need_tokens=need)
+                if attempt and cfg.model in tried:
+                    break
+                tried.append(cfg.model)
+            else:
+                cfg = provider_config(current, used_model)
+            sys_msg, user_msg = system, user
+            if managed:  # token management: the prompt must fit the model's window
+                sys_msg, user_msg, cut = orr.fit(system, user, orr.prompt_budget_chars(db, cfg))
+                if cut:
+                    ai_router.count("truncated")
+            try:
+                completion = complete(cfg, sys_msg, user_msg, json_mode=json_mode)
+            except AIProviderError as exc:
+                if managed:
+                    _note_health(cfg, None, exc)
+                record_usage(db, tenant_id=tenant_id, key=f"{key}:{attempt}" if attempt else key, feature=feature,
+                             provider=current, model=cfg.model if managed else used_model, prompt=version,
+                             document_id=document_id, user_id=user_id, completion=None, error=str(exc))
+                log.warning("ai_provider_failed", extra={"provider": current.kind.value, "error": str(exc)})
+                last_error = exc
+                if attempt == 0 and managed:
+                    ai_router.count("rerouted")
+                continue
+            if managed:
+                _note_health(cfg, completion, None)
+            cost, credits = record_usage(db, tenant_id=tenant_id, key=f"{key}:{attempt}" if attempt else key, feature=feature,
+                                         provider=current, model=(completion.model or cfg.model) if managed else used_model,
+                                         prompt=version, document_id=document_id, user_id=user_id, completion=completion, error=None)
+            data = parse_json(completion.text) if json_mode else None
+            if ckey and data is not None:
+                ai_router.cache_put(ckey, completion.text, completion.input_tokens + completion.output_tokens,
+                                    completion.model or cfg.model, int(opt.get("cache_ttl_hours") or 72), document_id)
+            return AIResult(data=data, text=completion.text, completion=completion, provider=current,
+                            prompt_version=version, cost=cost, credits=credits)
     assert last_error is not None
     raise last_error
 
@@ -277,6 +345,12 @@ def validate_prompt_template(system: str, user: str) -> list[str]:
 
 
 # ------------------------------------------------------------------ streaming
+def _is_gateway(cfg: ProviderConfig) -> bool:
+    from app.services import openrouter_service as orr
+
+    return (cfg.base_url or "").rstrip("/") == orr.BASE_URL
+
+
 class PreparedStream:
     """Prompt rendered and provider settings resolved while the request's session is open.
     Streaming touches no database; usage is recorded afterwards with ``finish`` in a fresh session."""
@@ -299,9 +373,14 @@ class PreparedStream:
                     started = True
                     yield delta
                 self.completion, self.used = holder["completion"], (provider_id, model)
+                if _is_gateway(cfg):
+                    _note_health(cfg, self.completion, None)
+                    self.used = (provider_id, self.completion.model or cfg.model)
                 return
             except AIProviderError as exc:
                 self.errors.append((provider_id, model, str(exc)))
+                if _is_gateway(cfg):
+                    _note_health(cfg, None, exc)
                 if started:  # never switch provider in the middle of an answer
                     raise
         raise AIProviderError(self.errors[-1][2] if self.errors else "No provider")
@@ -325,6 +404,7 @@ class PreparedStream:
 
 
 def prepare_stream(db: Session, tenant_id: uuid.UUID, *, prompt_code: str, variables: dict[str, Any]) -> PreparedStream:
+    from app.services import ai_router
     from app.services import openrouter_service as orr
 
     feature = prompt_code.split("_")[0] if prompt_code else None
@@ -334,11 +414,17 @@ def prepare_stream(db: Session, tenant_id: uuid.UUID, *, prompt_code: str, varia
     check_quota(db, tenant_id)
     version = resolve_prompt(db, tenant_id, prompt_code)
     system, user = render(version.system_prompt, variables), render(version.user_template, variables)
+    if orr.config(db)["optimize"].get("compact"):
+        user, saved = ai_router.compact(user)
+        ai_router.count("compact_chars", saved)
+    need = ai_router.estimate_tokens(system, user)
     chain = []
     for i, current in enumerate(fallback_chain(db, tenant_id, provider)):
         managed = orr.is_managed(current)
         model = version.model if (i == 0 and version.model and not managed) else current.default_model
-        chain.append((current.id, model, provider_config(current, model)))
+        cfg = (provider_config(current, model, feature=feature, need_tokens=need + orr.expected_output(db, current, feature))
+               if managed else provider_config(current, model))
+        chain.append((current.id, model, cfg))
     budgets = [orr.prompt_budget_chars(db, c) for pid, _, c in chain
                if (p := db.get(AIProvider, pid)) is not None and orr.is_managed(p)]
     if budgets:  # one prompt for the whole chain: fit the smallest window
