@@ -1,7 +1,8 @@
+import { confirm } from "@/components/ui/confirm";
 import { TypeScopePicker } from "@/pages/GroupsPage";
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BadgeCheck, Briefcase, Building2, FileSpreadsheet, Search, UserRound, Globe2, KeyRound, KeySquare, Lock, LockOpen, MonitorSmartphone, Users, Mail, MoreHorizontal, Pencil, Plus, ShieldCheck, UserMinus, UserX, UserCheck } from "lucide-react";
+import { BadgeCheck, Briefcase, Building2, FileSpreadsheet, Search, UserRound, Globe2, KeyRound, KeySquare, Lock, LockOpen, MonitorSmartphone, Smartphone, Users, Mail, MoreHorizontal, Pencil, Plus, ShieldCheck, UserMinus, UserX, UserCheck } from "lucide-react";
 import { UserProfileDialog } from "@/features/users/UserProfileDialog";
 import { DomainsPanel } from "@/features/domains/DomainsPanel";
 import { TenantSsoPanel } from "@/features/sso/TenantSsoPanel";
@@ -119,6 +120,7 @@ function Members() {
                     </Badge>
                     {m.locked_until && <Badge tone="red" ><Lock className="size-3" /> Bloqué</Badge>}
                     {!!m.active_sessions && <Badge tone="outline" title="Sessions ouvertes">{m.active_sessions} session(s)</Badge>}
+                    {!!m.mobile_devices && <Badge tone="green" title="Connexions validées depuis l'application mobile"><Smartphone className="size-3" /> {m.mobile_devices}</Badge>}
                     {(m.licences ?? []).length > 0 && <Badge tone="blue" title={(m.licences ?? []).join(", ")}>{(m.licences ?? []).length} licence(s)</Badge>}
                   </div>
                 </td>
@@ -141,6 +143,12 @@ function Members() {
                         {can("user:update") && <DropdownItem onSelect={() => setSessionsFor(m)}><MonitorSmartphone /> Sessions ({m.active_sessions ?? 0})</DropdownItem>}
                         {can("user:update") && m.locked_until && (
                           <DropdownItem onSelect={() => run(() => api(`/users/${m.user.id}/unlock`, { method: "POST" }), "Compte débloqué")}><LockOpen /> Débloquer le compte</DropdownItem>
+                        )}
+                        {can("user:administer") && !!m.mobile_devices && (
+                          <DropdownItem onSelect={async () => {
+                            if (await confirm(`Dissocier le(s) téléphone(s) de ${m.user.full_name} ? À faire en cas de perte : ses connexions ne demanderont plus de validation jusqu'à sa prochaine connexion dans l'application.`))
+                              await run(() => api(`/users/${m.user.id}/devices`, { method: "DELETE" }), "Téléphone(s) dissocié(s)");
+                          }}><Smartphone /> Dissocier le téléphone</DropdownItem>
                         )}
                         {can("user:administer") && (
                           <DropdownItem onSelect={() => { setPwd(""); setPwdFor(m); }}><KeyRound /> Définir le mot de passe</DropdownItem>

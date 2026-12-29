@@ -104,6 +104,21 @@ def enqueue_email(to: str, subject: str, text: str, tenant_id: object | None = N
     send_email_task.apply_async(args=[to, subject, text, str(tenant_id) if tenant_id else None], queue="documents")
 
 
+@celery_app.task(name="documind.send_push", bind=True, max_retries=2)
+def send_push_task(self, tokens: list[str], title: str, body: str, data: dict, ttl: int) -> None:  # type: ignore[no-untyped-def]
+    from app.services.approval_service import send_push
+
+    try:
+        send_push(tokens, title, body, data, ttl)
+    except Exception as exc:
+        raise self.retry(exc=exc, countdown=5) from exc
+
+
+def enqueue_push(tokens: list[str], title: str, body: str, data: dict, *, ttl: int) -> None:
+    """Alert phones. Dropped when it could no longer be useful, and ahead of document processing."""
+    send_push_task.apply_async(args=[tokens, title, body, data, ttl], queue="documents_priority", expires=ttl)
+
+
 @celery_app.task(name="documind.send_documents_mail", bind=True, max_retries=3)
 def send_documents_mail_task(self, tenant_id: str, document_ids: list[str], to: list[str], cc: list[str],  # type: ignore[no-untyped-def]
                              subject: str, text: str, reply_to: str | None = None) -> None:

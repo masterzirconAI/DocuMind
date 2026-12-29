@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { CheckCircle2, CircleAlert, Globe, KeyRound, Lock, Monitor, Moon, Palette, Server, ShieldCheck, Sun } from "lucide-react";
+import { CheckCircle2, CircleAlert, Globe, KeyRound, Lock, Monitor, Moon, Palette, Server, ShieldCheck, Smartphone, Sun } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/api/client";
 import { useSessionStore, useUiStore } from "@/stores/session";
 import { cn } from "@/utils/format";
 import { Avatar, Badge, Button, Card, CardHeader, Field, Input, PageHeader } from "@/components/ui/primitives";
-import { t } from "@/i18n";
+import { locale, t } from "@/i18n";
 import { LanguageSwitch } from "@/features/LanguageSwitch";
 
 const CAPABILITY_LABELS: Record<string, string> = {
@@ -30,6 +30,7 @@ export default function SettingsPage() {
   const [pwd, setPwd] = useState({ current_password: "", new_password: "" });
   const [busy, setBusy] = useState(false);
   const health = useQuery({ queryKey: ["health"], queryFn: () => api<{ capabilities: Record<string, string>; redis: string; environment: string }>("/health/ready") });
+  const devices = useQuery({ queryKey: ["my-devices"], queryFn: () => api<{ id: string; name: string; created_at: string }[]>("/auth/devices"), enabled: !session.supervision });
   const s = strength(pwd.new_password);
 
   const changePassword = async () => {
@@ -101,6 +102,21 @@ export default function SettingsPage() {
             )}
             <Button type="submit" loading={busy} disabled={!pwd.current_password || !pwd.new_password}>{t("Changer le mot de passe")}</Button>
           </form>
+        </Card>
+
+        <Card className="lg:col-span-2">
+          <CardHeader icon={Smartphone} title={t("Application mobile")} description={t("Dès que vous vous connectez à l'application, chaque connexion au site attend votre accord sur le téléphone.")} />
+          <ul className="space-y-2 px-5 pb-5 text-sm">
+            {devices.data?.map((d) => (
+              <li key={d.id} className="flex items-center gap-3 rounded-xl border border-border/80 px-3.5 py-3">
+                <Smartphone className="size-4 text-emerald-600" />
+                <span className="flex-1 font-medium">{d.name}</span>
+                <span className="text-xs text-muted-foreground">{t("Associé le {date}", { date: new Date(d.created_at).toLocaleDateString(locale) })}</span>
+              </li>
+            ))}
+            {devices.data?.length === 0 && <li className="text-muted-foreground">{t("Aucun téléphone associé : vos connexions ne demandent que votre mot de passe.")}</li>}
+            {!!devices.data?.length && <li className="text-xs text-muted-foreground">{t("Un téléphone se retire depuis l'application (Compte), ou par votre administrateur s'il est perdu.")}</li>}
+          </ul>
         </Card>
 
         <Card className="lg:col-span-2">

@@ -95,6 +95,7 @@ backend/   FastAPI · SQLAlchemy 2 · Alembic · Celery
   app/workers          pipeline documentaire Celery
   migrations/          schéma + politiques RLS
 frontend/  React 19 · TypeScript · Vite · TanStack Query · Zustand · Tailwind · Radix
+mobile/    application iOS / Android (Expo) : voir mobile/README.md
 docs/      architecture, sécurité, déploiement, ADR
 ```
 

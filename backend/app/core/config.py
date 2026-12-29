@@ -51,6 +51,12 @@ class Settings(BaseSettings):
     # Account lock-out: after this many consecutive wrong passwords, the account is locked for N minutes.
     login_lockout_threshold: int = 5
     login_lockout_minutes: int = 15
+    # Mobile app: once a person has enrolled a phone, their sign-ins wait for its approval.
+    login_approval_enabled: bool = True
+    login_approval_ttl_seconds: int = 120
+    mobile_session_ttl_days: int = 60  # sliding: extended each time the app is used
+    mobile_app_scheme: str = "filewit"
+    expo_push_url: str = "https://exp.host/--/api/v2/push/send"
     # Self-service demo from the login page ("Démarrer une démo gratuite").
     demo_signup_enabled: bool = True
     demo_trial_days: int = 3

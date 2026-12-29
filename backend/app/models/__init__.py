@@ -53,6 +53,7 @@ from app.models.identity import (
 from app.models.infrastructure import StorageHealthCheck, StorageOperation, SystemStorageConfig, TenantStorageProfile
 from app.models.integrations import ApiKey, Connector, ConnectorItem, WebhookDelivery, WebhookEndpoint
 from app.models.knowledge import DocumentChunk, LinaConversation, LinaMessage
+from app.models.mobile import LoginChallenge, MobileDevice
 from app.models.objects import BusinessObject, DocumentObjectLink, ObjectStatus, ObjectType
 from app.models.organization import ServiceResourceShare, TenantService, TenantServiceMember
 from app.models.projects import (
@@ -113,9 +114,9 @@ __all__ = [
     "InstanceStatus", "TaskStatus", "WorkflowDefinition", "WorkflowInstance", "WorkflowTask",
     "DocumentChunk", "LinaConversation", "LinaMessage",
     "DocumentSplitProposal", "SplitStatus",
-    "AuditLog", "Notification", "Document", "DocumentMetadataValue", "DocumentRelation", "DocumentStatus",
+    "AuditLog", "MobileDevice", "Notification", "Document", "DocumentMetadataValue", "DocumentRelation", "DocumentStatus",
     "DocumentTag", "DocumentType", "DocumentVersion", "Folder", "MetadataDataType", "MetadataDefinition",
-    "OcrPage", "ProcessingJob", "StepStatus", "Group", "GroupMember", "MembershipStatus", "Permission",
+    "OcrPage", "ProcessingJob", "StepStatus", "Group", "GroupMember", "LoginChallenge", "MembershipStatus", "Permission",
     "PlatformRole", "Role", "RolePermission", "User", "UserRole", "UserSession", "UserTenant",
     "SubscriptionPlan", "SystemSetting", "Tenant", "TenantDomain", "TenantModule", "TenantQuota", "TenantSetting",
     "TenantStatus", "BusinessObject", "DocumentObjectLink", "ObjectStatus", "ObjectType", "DocumentView",

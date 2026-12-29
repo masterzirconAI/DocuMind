@@ -65,6 +65,18 @@ class SessionOut(BaseModel):
     platform_capabilities: list[str]
 
 
+class ApprovalState(BaseModel):
+    status: Literal["pending", "approved", "denied", "expired", "used"]
+    number: int  # to pick on the phone
+    expires_in: int
+
+
+class ApprovalPending(ApprovalState):
+    """Sign-in accepted, waiting for the person's phone: no session exists yet."""
+
+    approval_required: Literal[True] = True
+
+
 class RoleBrief(ORM):
     id: uuid.UUID
     code: str
@@ -83,6 +95,7 @@ class MemberOut(BaseModel):
     locked_until: datetime | None = None
     active_sessions: int = 0
     licences: list[str] = []
+    mobile_devices: int = 0  # enrolled phones: sign-ins wait for their approval
 
 
 class MemberCreate(BaseModel):

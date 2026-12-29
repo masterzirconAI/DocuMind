@@ -8,6 +8,7 @@ Dépôt : https://github.com/masterzirconAI/DocuMind (branches `main`, `dev`) �
 
 | Module | Backend | Frontend | Tests |
 |---|---|---|---|
+| Application mobile iOS / Android (`mobile/`, Expo) et validation des connexions au site depuis le téléphone (migration 0048, à appliquer avant l'API). Publication dans les magasins : à faire, voir `mobile/store/PUBLICATION.md` | ✅ | ✅ | ✅ + Playwright ; reste à essayer sur de vrais téléphones |
 | Réponses de Lina et Victor affichées au fil de l'eau (SSE, compatible OpenAI, Anthropic, Gemini, Azure) | ✅ | ✅ | ✅ |
 | Aperçu navigateur des fichiers Word (HTML nettoyé, iframe sans script), Excel (tableaux par feuille), PowerPoint (texte des diapositives) et TIFF multipage (pages PNG), conversion serveur mise en cache | ✅ | ✅ | ✅ |
 | Signature électronique simple (eIDAS SES) : signataires membres ou externes, en parallèle ou dans l'ordre, lien personnel à usage unique, signature dessinée, preuves (horodatage, IP, empreinte SHA-256), refus motivé, relances automatiques, version signée avec page de certificat, page « Signatures » | ✅ | ✅ page publique de signature (mobile) | ✅ + Playwright |

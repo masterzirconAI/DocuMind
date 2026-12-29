@@ -92,3 +92,6 @@ def test_new_sources_import_documents_and_references(client: TestClient, two_ten
         row.config = {**row.config, "schedule": {"mode": "daily", "hour": 0}}
         row.last_run_at = None
         assert c._due(row, datetime.now(UTC)) is True
+        assert c._due(row, datetime(2026, 1, 5, 0, 30, tzinfo=UTC)) is True  # midnight is an hour, not "unset"
+        row.config = {**row.config, "schedule": {"mode": "daily"}}
+        assert c._due(row, datetime(2026, 1, 5, 0, 30, tzinfo=UTC)) is False  # default: 2 am
