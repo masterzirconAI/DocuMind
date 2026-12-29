@@ -52,3 +52,37 @@ def test_translation_manual_auto_and_workflow(client: TestClient, two_tenants: d
     finally:
         providers.transport = None
     assert client.get("/api/v1/documents/" + doc + "/translations", headers=auth(two_tenants["token_b"])).status_code == 404
+
+
+def test_magic_translation_creates_a_word_document(client: TestClient, two_tenants: dict) -> None:
+    import io
+    import zipfile
+
+    h = auth(two_tenants["token_a"])
+    client.post("/api/v1/ai/providers", headers=h, json={"name": "L", "kind": "openai_compatible", "base_url": "http://llm.local/v1", "default_model": "m"})
+    providers.transport = httpx.MockTransport(_llm)
+    try:
+        doc = client.post("/api/v1/documents", headers=h, files={"file": ("bail.pdf", text_pdf(["Contrat de bail", "Loyer 900 EUR"]), "application/pdf")}).json()["id"]
+        assert client.get("/api/v1/translation/magic-languages", headers=h).json() == {"en": "English", "de": "Deutsch", "fr": "Français", "ar": "العربية", "zh": "中文"}
+        assert client.post(f"/api/v1/documents/{doc}/magic-translate", headers=h, json={"language": "es"}).status_code == 422
+        r = client.post(f"/api/v1/documents/{doc}/magic-translate", headers=h, json={"language": "ar"}).json()
+        assert r["status"] == "queued"  # translated in the background, then delivered
+        rel = client.get(f"/api/v1/documents/{doc}/relations", headers=h).json()
+        tr = next(x for x in (rel if isinstance(rel, list) else rel.get("items", [])) if x.get("relation_type") == "translated_to")
+        new_id = tr.get("document_id") or tr.get("target_id") or tr["document"]["id"]
+        new = client.get(f"/api/v1/documents/{new_id}", headers=h).json()
+        assert new["title"].endswith("(AR)") and new["extension"] in ("docx", ".docx") and "traduction-ar" in new["tags"]
+        raw = client.get(f"/api/v1/documents/{new_id}/download", headers=h).content
+        xml = zipfile.ZipFile(io.BytesIO(raw)).read("word/document.xml").decode()
+        assert "TRANSLATED: Contrat de bail" in xml and "<w:bidi/>" in xml  # right-to-left paragraphs for Arabic
+        notes = client.get("/api/v1/notifications", headers=h).json()
+        items = notes if isinstance(notes, list) else notes.get("items", [])
+        assert any("Traduction prête" in n["title"] for n in items)
+        # already translated: the same Word document comes back at once
+        again = client.post(f"/api/v1/documents/{doc}/magic-translate", headers=h, json={"language": "ar"}).json()
+        assert again == {"status": "ready", "document_id": new_id, "created": False, "language": "ar", "label": "arabe"}
+        zh = client.post(f"/api/v1/documents/{doc}/magic-translate", headers=h, json={"language": "zh"}).json()
+        assert zh["status"] == "queued"
+    finally:
+        providers.transport = None
+    assert client.post(f"/api/v1/documents/{doc}/magic-translate", headers=auth(two_tenants["token_b"]), json={"language": "en"}).status_code == 404

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Bot, Flame, Scale, ChevronDown, ChevronUp, GripHorizontal, Maximize2, PanelRight, PictureInPicture2, Download, Share2, Lock, Mail, MessageCircleQuestion, MessagesSquare, MoreHorizontal, PauseCircle, Pencil, PlayCircle, RotateCcw, Scissors, Trash2, Unlock, XCircle, FileSignature, Send, ScanText, FileStack } from "lucide-react";
+import { ArrowLeft, Bot, Flame, Scale, ChevronDown, ChevronUp, GripHorizontal, Maximize2, PanelRight, PictureInPicture2, Download, Share2, Lock, Mail, MessageCircleQuestion, MessagesSquare, MoreHorizontal, PauseCircle, Pencil, PlayCircle, RotateCcw, Scissors, Trash2, Unlock, XCircle, FileSignature, Send, ScanText, FileStack, Sparkles } from "lucide-react";
 import { MailDialog, ReasonDialog, RequestDialog } from "@/features/documents/DocumentActionDialogs";
 import { CommentsPanel, HistoryPanel, RequestsPanel } from "@/features/viewer/CollabPanels";
 import { toast } from "sonner";
@@ -31,6 +31,7 @@ import { SplitBanner } from "@/features/splitting/SplitBanner";
 import { CheckinDialog, CheckoutBanner } from "@/features/documents/Checkout";
 import { OcrProgress, rerunOcr } from "@/features/documents/OcrProgress";
 import { ConcatenateDialog, KeywordsBar } from "@/features/viewer/KeywordsAndMerge";
+import { MagicTranslateDialog } from "@/features/viewer/MagicTranslate";
 import { InfoPanel, ProcessingPanel, RelationsPanel, TextPanel, VersionsPanel } from "@/features/viewer/Panels";
 import { t } from "@/i18n";
 
@@ -59,6 +60,7 @@ export default function DocumentViewerPage() {
   const [checkin, setCheckin] = useState(false);
   const [ocrWatch, setOcrWatch] = useState(false);
   const [mergeOpen, setMergeOpen] = useState(false);
+  const [magicOpen, setMagicOpen] = useState(false);
   const invalidate = useInvalidateDocs();
   const { data: doc, isLoading, error } = useDocument(id);
   const { data: types = [] } = useDocumentTypes();
@@ -211,6 +213,11 @@ export default function DocumentViewerPage() {
                       onSelect={() => rerunOcr(doc.id).then(() => setOcrWatch(true)).catch((e) => toast.error((e as Error).message))}>
                       <ScanText /> {t("Relancer l'océrisation (OCR)")}
                     </DropdownItem>
+                    {can("document:create") && (
+                      <DropdownItem onSelect={() => setMagicOpen(true)}>
+                        <Sparkles className="text-violet-500" /> {t("Traduction magique…")}
+                      </DropdownItem>
+                    )}
                     <DropdownItem disabled={lockedByOther || doc.legal_hold} onSelect={() => setMergeOpen(true)}>
                       <FileStack /> {t("Concaténer avec d'autres documents…")}
                     </DropdownItem>
@@ -419,6 +426,7 @@ export default function DocumentViewerPage() {
                      onConfirm={() => run(async () => { await api(`/documents/${doc.id}`, { method: "DELETE" }); setConfirmTrash(false); navigate("/documents"); }, t("Document placé dans la corbeille"))} />
       {checkinDialog}
       {mergeOpen && <ConcatenateDialog doc={doc} onClose={() => setMergeOpen(false)} />}
+      {magicOpen && <MagicTranslateDialog doc={doc} onClose={() => setMagicOpen(false)} />}
     </div>
   );
 }
