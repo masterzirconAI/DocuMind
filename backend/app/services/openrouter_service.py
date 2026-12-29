@@ -412,13 +412,15 @@ def refresh(db: Session, *, force: bool = False) -> dict[str, Any]:
     st = state(db)
     did: dict[str, Any] = {"models": False, "keys": False}
     if force or _older_than(st.get("models_checked_at"), timedelta(minutes=cfg["scan_interval_minutes"])):
-        if all_keys(cfg) or force or not st.get("models_checked_at"):
-            scan_models(db)  # the catalogue is public: it is filled even before any key
+        try:
+            scan_models(db)  # the catalogue is public: it is renewed even before any key
+        except Exception as exc:  # noqa: BLE001 - OpenRouter unreachable: keep the previous catalogue
+            log.warning("openrouter_scan_failed", extra={"error": str(exc)[:200]})
         from app.services import free_pool_service as pool
 
         pool.check(db)
         st2 = state(db)
-        st2["models_checked_at"] = st2.get("models_checked_at") or datetime.now(UTC).isoformat()
+        st2["models_checked_at"] = datetime.now(UTC).isoformat()  # next run in scan_interval_minutes, whatever happened
         _sys_save(db, STATE_KEY, st2)
         did["models"] = True
     if force or _older_than(state(db).get("keys_checked_at"), timedelta(hours=cfg["key_check_hours"])):
