@@ -37,6 +37,9 @@ class SystemStorageConfig(UUIDPk, Timestamps, Base):
     last_test_detail: Mapped[str | None] = mapped_column(String(500))
     last_test_write_ok: Mapped[bool | None] = mapped_column(Boolean)
     config_fingerprint: Mapped[str | None] = mapped_column(String(64))  # what the last successful test validated
+    # Amazon S3 / Azure Blob / Azure Files rows: non-secret settings and a Fernet-encrypted JSON of secrets.
+    settings: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb"))
+    secrets_encrypted: Mapped[str | None] = mapped_column(Text)
     updated_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
 
 

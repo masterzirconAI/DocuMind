@@ -187,3 +187,41 @@ def test_azure_profile_validation(client: TestClient, two_tenants: dict) -> None
                                                                          "settings": {"account_name": "acmestore", "share": "ged"},
                                                                          "secrets": {"account_key": "a2V5LWV4YW1wbGU="}})
     assert ok.status_code == 201 and ok.json()["provider_label"].startswith("Azure Files")
+
+
+def test_azure_blob_browse_lists_one_level() -> None:
+    from datetime import UTC, datetime
+
+    from azure.storage.blob import BlobPrefix
+
+    from app.storage.azure import AzureBlobStorageProvider
+
+    class Pages:
+        continuation_token = "next-1"
+
+        def __init__(self, items):  # noqa: ANN001
+            self.items = items
+
+        def __iter__(self):
+            return iter([self.items])
+
+        def __next__(self):
+            return self.items
+
+    class Blob:
+        def __init__(self, name: str) -> None:
+            self.name, self.size, self.last_modified = name, 12, datetime(2026, 12, 30, tzinfo=UTC)
+
+    class Walk:
+        def by_page(self, token):  # noqa: ANN001
+            assert token is None
+            return Pages([BlobPrefix(prefix="tenants/a/"), Blob("tenants/readme.txt")])
+
+    class Container:
+        def walk_blobs(self, **kw):  # noqa: ANN003
+            assert kw["name_starts_with"] == "tenants/" and kw["delimiter"] == "/"
+            return Walk()
+
+    p = AzureBlobStorageProvider(account_name="filewit", container="docs", account_key="a2V5", client=Container())
+    out = p.browse("tenants/")
+    assert out["folders"] == ["tenants/a/"] and out["objects"][0]["key"] == "tenants/readme.txt" and out["next_token"] == "next-1"

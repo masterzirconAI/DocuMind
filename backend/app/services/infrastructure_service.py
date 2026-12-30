@@ -172,13 +172,37 @@ def r2_provider(db: Session) -> Any:
                                        secret_access_key=secrets.decrypt(row.secret_access_key_encrypted))
 
 
-def browse(db: Session, prefix: str, token: str | None) -> dict[str, Any]:
+def browsable(db: Session, code: str | None) -> tuple[str, Any, str, str | None]:
+    """(code, provider, container name, account) of the platform storage to browse: the one asked for, else the one
+    receiving new documents, else the first configured one."""
+    from app.services import platform_storage_service as ps
+
+    order = [code] if code else []
+    r2row = get_config(db)
+    if not code:
+        if r2row is not None and r2row.enabled:
+            order.append(R2)
+        order += [c for c in ps.CODES if (r := ps.get(db, c)) is not None and r.enabled]
+        order += [R2, *ps.CODES]
+    for c in order:
+        if c == R2:
+            p = r2_provider(db)
+            if p is not None:
+                return R2, p, r2row.bucket, r2row.account_id  # type: ignore[union-attr]
+        else:
+            row = ps.get(db, c)
+            if row is not None and row.secrets_encrypted:
+                return c, ps.build(row), row.bucket, row.account_id
+        if code:
+            break
+    raise ValidationFailed("Stockage non configuré")
+
+
+def browse(db: Session, prefix: str, token: str | None, code: str | None = None) -> dict[str, Any]:
     """Pilot's view of the bucket: one level, with organisation and document names next to the stored keys."""
     from app.models import Document, Tenant
 
-    provider = r2_provider(db)
-    if provider is None:
-        raise ValidationFailed("Stockage R2 non configuré")
+    code, provider, bucket, account = browsable(db, code)
     try:
         page = provider.browse(prefix, token)
     except Exception as exc:  # noqa: BLE001
@@ -207,17 +231,14 @@ def browse(db: Session, prefix: str, token: str | None) -> dict[str, Any]:
             if d is not None:
                 docs[o["key"]] = {"id": str(d.id), "title": d.title, "tenant_id": str(d.tenant_id)}
                 break
-    row = get_config(db)
-    return {"bucket": row.bucket if row else None, "account_id": row.account_id if row else None, "prefix": prefix,
+    return {"provider": code, "bucket": bucket, "account_id": account, "prefix": prefix,
             "folders": [{"prefix": f, "name": f[len(prefix):].rstrip("/"), "label": names.get(f)} for f in page["folders"]],
             "objects": [{**o, "name": o["key"][len(prefix):], "document": docs.get(o["key"])} for o in page["objects"]],
             "next_token": page["next_token"]}
 
 
-def object_link(db: Session, key: str) -> dict[str, Any]:
-    provider = r2_provider(db)
-    if provider is None:
-        raise ValidationFailed("Stockage R2 non configuré")
+def object_link(db: Session, key: str, code: str | None = None) -> dict[str, Any]:
+    _, provider, _, _ = browsable(db, code)
     info = provider.object_details(key)
     if info is None:
         raise ValidationFailed("Objet introuvable dans le bucket")
@@ -232,6 +253,10 @@ def set_enabled(db: Session, enabled: bool) -> SystemStorageConfig:
     if enabled and not config_out(row)["ready_to_enable"]:
         raise ValidationFailed("Testez d'abord la connexion avec l'essai d'écriture : le dernier test réussi doit "
                                "porter sur la configuration actuelle", code="test_required")
+    if enabled:  # only one platform storage receives new documents
+        from app.services import platform_storage_service
+
+        platform_storage_service.disable_all(db)
     row.enabled = enabled
     db.flush()
     invalidate()

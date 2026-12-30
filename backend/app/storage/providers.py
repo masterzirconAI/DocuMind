@@ -137,6 +137,10 @@ def _r2() -> StorageBackend:
 def get_storage(provider: str | None = None) -> StorageBackend:
     if provider == "r2":
         return _r2()
+    if provider and provider.startswith("ps:"):
+        from app.services import platform_storage_service
+
+        return platform_storage_service.resolve(provider)
     if provider and provider.startswith("tp:"):
         from app.services import storage_profile_service
 
@@ -145,16 +149,24 @@ def get_storage(provider: str | None = None) -> StorageBackend:
 
 
 def platform_storage() -> StorageBackend:
-    from app.services import infrastructure_service
+    """R2 when enabled by the Pilot, else the S3 / Azure storage the Pilot enabled, else the deployment default."""
+    from app.services import infrastructure_service, platform_storage_service
 
-    return _r2() if infrastructure_service.r2_enabled() else _env_storage(None)
+    if infrastructure_service.r2_enabled():
+        return _r2()
+    code = platform_storage_service.enabled_code()
+    return platform_storage_service.resolve(platform_storage_service.provider_key(code)) if code else _env_storage(None)
 
 
 def platform_storage_label() -> str:
-    from app.services import infrastructure_service
+    from app.services import infrastructure_service, platform_storage_service
 
     if infrastructure_service.r2_enabled():
         return "Cloudflare R2 de la plateforme"
+    code = platform_storage_service.enabled_code()
+    if code:
+        return {"s3": "Amazon S3 de la plateforme", "azure_blob": "Azure Blob de la plateforme",
+                "azure_files": "Azure Files de la plateforme"}[code]
     return {"local": "Disque du serveur", "s3": "Amazon S3 de la plateforme",
             "azure_blob": "Azure Blob de la plateforme"}.get(get_settings().storage_provider, "Stockage de la plateforme")
 

@@ -33,16 +33,139 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 
 /** Pilot · Infrastructure & storage — database health and Cloudflare R2 configuration (platform administrators). */
 export default function PilotInfrastructurePage() {
+  const overview = useQuery({ queryKey: ["infra-providers"], queryFn: () => api<Overview>("/platform/infrastructure/storage/providers") });
+  const [tab, setTab] = useState<Code | null>(null);
+  const current: Code = tab ?? overview.data?.active ?? "r2";
   return (
     <div className="space-y-6">
-      <PageHeader title={t("Infrastructure & stockage")} description={t("État de la base de données et stockage des documents (Cloudflare R2). Réservé aux administrateurs de la plateforme.")} />
+      <PageHeader title={t("Infrastructure & stockage")} description={t("État de la base de données et stockage des documents : Cloudflare R2, Amazon S3, Azure Blob ou Azure Files. Réservé aux administrateurs de la plateforme.")} />
       <div className="grid gap-6 xl:grid-cols-[1fr_1.4fr]">
         <DatabaseCard />
-        <StorageCard />
+        <div className="space-y-3">
+          <ProviderTabs overview={overview.data} value={current} onChange={setTab} />
+          {current === "r2" ? <StorageCard /> : overview.data && <ProviderCard key={current} p={overview.data.providers.find((x) => x.code === current)!} />}
+        </div>
       </div>
-      <BucketBrowserCard />
+      <BucketBrowserCard provider={current} />
       <OperationsCard />
     </div>
+  );
+}
+
+type Code = "r2" | "s3" | "azure_blob" | "azure_files";
+type Provider = {
+  code: Exclude<Code, "r2">; label: string; settings_fields: string[]; secret_fields: string[]; required: string[]; console: string; how: string;
+  configured: boolean; enabled: boolean; settings: Record<string, string>; secrets_set: string[]; secret_hint: string | null; documents: number;
+  ready_to_enable: boolean; last_test: { status: string; at: string; latency_ms: number | null; detail: string | null; write_ok: boolean | null; current: boolean } | null;
+};
+type Overview = { active: Code | null; default_provider: string; r2: { configured: boolean; enabled: boolean; documents: number }; providers: Provider[] };
+
+const PROVIDER_META: Record<Code, { label: string; short: string; container: string }> = {
+  r2: { label: "Cloudflare R2", short: "R2", container: "bucket" },
+  s3: { label: "Amazon S3", short: "S3", container: "bucket" },
+  azure_blob: { label: "Azure Blob Storage", short: "Azure Blob", container: "conteneur" },
+  azure_files: { label: "Azure Files", short: "Azure Files", container: "partage" },
+};
+const FIELD: Record<string, { label: string; hint?: string; placeholder?: string; secret?: boolean }> = {
+  region: { label: "Région", placeholder: "eu-west-3", hint: "Paris : eu-west-3 · Francfort : eu-central-1" },
+  bucket: { label: "Bucket", placeholder: "filewit-documents" },
+  endpoint_url: { label: "Point de terminaison (optionnel)", placeholder: "https://s3.gra.io.cloud.ovh.net", hint: "Uniquement pour un service compatible S3 (OVHcloud, Scaleway, Wasabi, MinIO…). Vide pour Amazon S3." },
+  account_name: { label: "Nom du compte de stockage", placeholder: "filewitstorage", hint: "3 à 24 lettres minuscules ou chiffres" },
+  container: { label: "Conteneur", placeholder: "documents" },
+  share: { label: "Partage de fichiers", placeholder: "documents" },
+  endpoint_suffix: { label: "Suffixe du point de terminaison (optionnel)", placeholder: "core.windows.net", hint: "À changer seulement pour un cloud Azure souverain" },
+  access_key_id: { label: "Access Key ID", secret: true },
+  secret_access_key: { label: "Secret Access Key", secret: true },
+  account_key: { label: "Clé d'accès du compte", secret: true, hint: "Compte de stockage → Clés d'accès" },
+  sas_token: { label: "Jeton SAS (à la place de la clé)", secret: true, hint: "Lecture, écriture, suppression et liste. Sans clé, les téléchargements passent par l'API." },
+};
+
+/** Which platform storage the Pilot is looking at, and which one receives new documents. */
+function ProviderTabs({ overview, value, onChange }: { overview?: Overview; value: Code; onChange: (c: Code) => void }) {
+  const state = (c: Code) => c === "r2" ? overview?.r2 : overview?.providers.find((p) => p.code === c);
+  return (
+    <div role="tablist" aria-label={t("Fournisseur de stockage")} className="grid grid-cols-2 gap-1 rounded-xl border bg-muted/50 p-1 sm:grid-cols-4" data-testid="storage-provider-tabs">
+      {(Object.keys(PROVIDER_META) as Code[]).map((c) => {
+        const st = state(c);
+        return (
+          <button key={c} role="tab" aria-selected={value === c} onClick={() => onChange(c)} data-testid={`storage-tab-${c}`}
+                  className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition ${value === c ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
+            <span className={`size-2 rounded-full ${st?.enabled ? "bg-success" : st?.configured ? "bg-amber-400" : "bg-muted-foreground/30"}`}
+                  title={st?.enabled ? t("Reçoit les nouveaux documents") : st?.configured ? t("Configuré, non activé") : t("Non configuré")} />
+            {t(PROVIDER_META[c].short)}
+          </button>);
+      })}
+    </div>
+  );
+}
+
+/** Amazon S3 / Azure Blob / Azure Files as the platform storage: configure, test with a write, enable. */
+function ProviderCard({ p }: { p: Provider }) {
+  const qc = useQueryClient();
+  const keys = [["infra-providers"], ["infra-storage"], ["infra-browse"]];
+  const [f, setF] = useState<Record<string, string>>(() => ({ ...p.settings }));
+  const [sec, setSec] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState<string | null>(null);
+  const [res, setRes] = useState<{ status: string; detail?: string; latency_ms?: number | null } | null>(null);
+  const base = `/platform/infrastructure/storage/providers/${p.code}`;
+  const run = async (name: string, fn: () => Promise<unknown>, ok?: string) => { setBusy(name); const r = await act(fn, { ok, qc, keys }); setBusy(null); return r; };
+  const save = () => run("save", () => api(base, { method: "PUT", body: { settings: f, secrets: sec } }), t("Configuration enregistrée")).then((r) => r && setSec({}));
+  const test = () => run("test", () => api<{ status: string; detail?: string; latency_ms?: number | null }>(`${base}/test`, { method: "POST", body: { write_test: true } }))
+    .then((r) => r && setRes(r as { status: string }));
+  const lt = res ?? p.last_test;
+  const missing = p.required.filter((k) => !(f[k] || sec[k] || p.secrets_set.includes(k)));
+  const isAzure = p.code !== "s3";
+  return (
+    <Card>
+      <CardHeader title={`${t("Stockage des fichiers")} · ${p.label}`}
+                  description={t(isAzure ? "Stockage Microsoft Azure, accès privé. Les fichiers sont rangés par organisation, service, document et version." : "API S3, HTTPS, bucket privé. Les fichiers sont rangés par organisation, service, document et version.")}
+                  actions={<Badge tone={p.enabled ? "green" : "neutral"}>{p.enabled ? t("Activé pour les nouveaux documents") : t("Désactivé")}</Badge>} />
+      <div className="space-y-4 p-5">
+        <div className="flex items-start gap-2 rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground">
+          <Cloud className="mt-0.5 size-3.5 shrink-0" />
+          <p className="flex-1">{t(p.how)} <a href={p.console} target="_blank" rel="noreferrer" className="font-medium text-primary hover:underline">{t(isAzure ? "Ouvrir le portail Azure" : "Ouvrir la console AWS")}</a></p>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {p.settings_fields.map((k) => (
+            <Field key={k} label={`${t(FIELD[k]?.label ?? k)}${p.required.includes(k) ? " *" : ""}`} hint={FIELD[k]?.hint ? t(FIELD[k].hint!) : undefined}>
+              <Input value={f[k] ?? ""} placeholder={FIELD[k]?.placeholder} data-testid={`ps-${k}`}
+                     onChange={(e) => setF({ ...f, [k]: ["bucket", "account_name", "container", "share"].includes(k) ? e.target.value.toLowerCase().trim() : e.target.value })} />
+            </Field>))}
+          {p.secret_fields.map((k) => {
+            const stored = p.secrets_set.includes(k);
+            return (
+              <Field key={k} label={`${t(FIELD[k]?.label ?? k)}${p.required.includes(k) ? " *" : ""}`}
+                     hint={stored ? t("Enregistrée (chiffrée, jamais réaffichée) — laisser vide pour la conserver") : FIELD[k]?.hint ? t(FIELD[k].hint!) : t("Chiffrée côté serveur, jamais réaffichée")}>
+                <Input type="password" autoComplete="new-password" value={sec[k] ?? ""} placeholder={stored ? "••••••••••••" : ""} data-testid={`ps-${k}`}
+                       onChange={(e) => setSec({ ...sec, [k]: e.target.value })} />
+              </Field>);
+          })}
+        </div>
+        {isAzure && <p className="text-xs text-muted-foreground">{t("Renseignez la clé d'accès ou un jeton SAS : l'un des deux suffit.")}</p>}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button loading={busy === "save"} onClick={save} disabled={missing.length > 0} title={missing.length ? `${t("Champs requis")} : ${missing.map((k) => t(FIELD[k]?.label ?? k)).join(", ")}` : ""}>
+            <Save /> {t("Enregistrer la configuration")}</Button>
+          <Button variant="outline" loading={busy === "test"} disabled={!p.configured} onClick={test}><Activity /> {t("Tester avec essai d'écriture")}</Button>
+          <span className="flex-1" />
+          {p.enabled
+            ? <Button variant="outline" loading={busy === "off"} onClick={() => run("off", () => api(`${base}/disable`, { method: "POST" }), t("Stockage désactivé pour les nouveaux documents"))}><PowerOff /> {t("Désactiver")}</Button>
+            : <Button loading={busy === "on"} disabled={!p.ready_to_enable} data-testid="ps-enable"
+                      title={p.ready_to_enable ? t("Les nouveaux documents iront ici ; le stockage actuel cesse d'en recevoir") : t("Un test réussi avec essai d'écriture sur la configuration actuelle est requis")}
+                      onClick={() => run("on", () => api(`${base}/enable`, { method: "POST" }), `${p.label} ${t("activé pour les nouveaux documents")}`)}><Power /> {t("Activer")}</Button>}
+        </div>
+        {lt && (
+          <div className={`flex items-start gap-3 rounded-lg border p-3 text-sm ${lt.status === "CONNECTED" ? "border-success/30 bg-success/5" : "border-destructive/30 bg-destructive/5"}`}>
+            {lt.status === "CONNECTED" ? <CheckCircle2 className="mt-0.5 size-4 text-success" /> : <XCircle className="mt-0.5 size-4 text-destructive" />}
+            <div className="flex-1">
+              <div className="font-medium">{t(STATUS_LABEL[lt.status] ?? lt.status)} <span className="font-mono text-xs text-muted-foreground">{lt.status}</span></div>
+              <div className="text-muted-foreground">{lt.detail}{lt.latency_ms != null ? ` · ${lt.latency_ms} ms` : ""}</div>
+              {p.last_test && p.last_test.status === "CONNECTED" && !p.last_test.current && <div className="text-xs text-warning">{t("La configuration a changé depuis ce test : testez à nouveau avant d'activer.")}</div>}
+            </div>
+          </div>)}
+        <div className="flex items-start gap-2 text-xs text-muted-foreground"><KeyRound className="mt-0.5 size-3.5 shrink-0" />
+          <p>{t("Un seul stockage de plateforme reçoit les nouveaux documents. En activer un autre ne déplace rien : les documents existants restent où ils sont et restent lisibles.")}{p.documents ? ` ${p.documents} ${t("document(s) rangé(s) ici.")}` : ""}</p></div>
+      </div>
+    </Card>
   );
 }
 
@@ -87,7 +210,7 @@ function DatabaseCard() {
 
 function StorageCard() {
   const qc = useQueryClient();
-  const keys = [["infra-storage"], ["infra-ops"]];
+  const keys = [["infra-storage"], ["infra-ops"], ["infra-providers"]];
   const { data: cfg } = useQuery({ queryKey: ["infra-storage"], queryFn: () => api<Config>("/platform/infrastructure/storage/config") });
   const [f, setF] = useState({ account_id: "", endpoint_url: "", bucket: "", region: "auto", access_key_id: "", secret_access_key: "" });
   const [endpointEdited, setEndpointEdited] = useState(false);
@@ -199,30 +322,41 @@ type Browse = {
 const bytes = (n: number | null) => n == null ? "—" : n < 1024 ? `${n} o` : n < 1024 ** 2 ? `${(n / 1024).toFixed(1)} Ko` : n < 1024 ** 3 ? `${(n / 1024 ** 2).toFixed(1)} Mo` : `${(n / 1024 ** 3).toFixed(2)} Go`;
 
 /** Read-only view of the platform bucket, folder by folder, with the organisation / document behind each key. */
-function BucketBrowserCard() {
-  const cfg = useQuery({ queryKey: ["infra-storage"], queryFn: () => api<Config>("/platform/infrastructure/storage/config") });
+function BucketBrowserCard({ provider }: { provider: Code }) {
+  const r2cfg = useQuery({ queryKey: ["infra-storage"], queryFn: () => api<Config>("/platform/infrastructure/storage/config") });
+  const ov = useQuery({ queryKey: ["infra-providers"], queryFn: () => api<Overview>("/platform/infrastructure/storage/providers") });
+  const alt = ov.data?.providers.find((p) => p.code === provider);
+  const target = provider === "r2" ? r2cfg.data?.bucket : alt?.settings.bucket ?? alt?.settings.container ?? alt?.settings.share;
+  const cfg = { data: { configured: provider === "r2" ? !!r2cfg.data?.configured : !!alt?.configured, bucket: target ?? "", account_id: provider === "r2" ? r2cfg.data?.account_id : "" } };
   const [open, setOpen] = useState(false);
   const [prefix, setPrefix] = useState("");
   const [pages, setPages] = useState<string[]>([]);
   const [busyKey, setBusyKey] = useState<string | null>(null);
-  const q = useQuery({ queryKey: ["infra-browse", prefix, pages.at(-1)], enabled: open && !!cfg.data?.configured,
-                       queryFn: () => api<Browse>("/platform/infrastructure/storage/browse", { query: { prefix, token: pages.at(-1) || undefined } }) });
+  useEffect(() => { setPrefix(""); setPages([]); }, [provider]);
+  const q = useQuery({ queryKey: ["infra-browse", provider, prefix, pages.at(-1)], enabled: open && !!cfg.data?.configured,
+                       queryFn: () => api<Browse>("/platform/infrastructure/storage/browse", { query: { provider, prefix, token: pages.at(-1) || undefined } }) });
   const go = (p: string) => { setPrefix(p); setPages([]); };
   const crumbs = prefix.split("/").filter(Boolean);
   const download = async (key: string) => {
     setBusyKey(key);
-    try { const r = await api<{ url: string }>("/platform/infrastructure/storage/object", { query: { key } }); window.open(r.url, "_blank", "noopener"); }
+    try {
+      const r = await api<{ url: string | null }>("/platform/infrastructure/storage/object", { query: { key, provider } });
+      if (!r.url) throw new Error(t("Lien direct indisponible avec un jeton SAS : ajoutez la clé d'accès du compte pour télécharger depuis ici."));
+      window.open(r.url, "_blank", "noopener");
+    }
     catch (e) { const { toast } = await import("sonner"); toast.error((e as Error).message); } finally { setBusyKey(null); }
   };
   const c = cfg.data;
-  const dash = c?.account_id && c.bucket ? `https://dash.cloudflare.com/${c.account_id}/r2/default/buckets/${c.bucket}` : null;
+  const dash = provider === "r2" ? (c?.account_id && c.bucket ? `https://dash.cloudflare.com/${c.account_id}/r2/default/buckets/${c.bucket}` : null)
+    : provider === "s3" ? (c.bucket ? `https://s3.console.aws.amazon.com/s3/buckets/${c.bucket}` : null) : alt?.console ?? null;
+  const consoleLabel = provider === "r2" ? t("Ouvrir dans Cloudflare") : provider === "s3" ? t("Ouvrir dans AWS") : t("Ouvrir dans Azure");
   return (
     <Card>
-      <CardHeader icon={FolderOpen} title={t("Contenu du bucket")}
-                  description={c?.configured ? `${t("Parcourez les fichiers rangés dans")} ${c.bucket}, ${t("dossier par dossier, en lecture seule. Chaque fichier indique l'organisation et le document auxquels il appartient ; un lien de téléchargement valable 2 minutes est journalisé.")}` : t("Configurez d'abord le stockage R2 ci-dessus.")}
+      <CardHeader icon={FolderOpen} title={`${t("Contenu du stockage")} · ${t(PROVIDER_META[provider].label)}`}
+                  description={c?.configured ? `${t("Parcourez les fichiers rangés dans")} ${c.bucket}, ${t("dossier par dossier, en lecture seule. Chaque fichier indique l'organisation et le document auxquels il appartient ; un lien de téléchargement valable 2 minutes est journalisé.")}` : t("Configurez d'abord ce stockage ci-dessus.")}
                   actions={<div className="flex gap-2">
-                    {dash && <a href={dash} target="_blank" rel="noreferrer"><Button size="sm" variant="outline"><ExternalLink className="size-4" /> {t("Ouvrir dans Cloudflare")}</Button></a>}
-                    <Button size="sm" disabled={!c?.configured} onClick={() => setOpen(!open)}><FolderOpen className="size-4" /> {open ? t("Masquer") : t("Parcourir le bucket")}</Button>
+                    {dash && <a href={dash} target="_blank" rel="noreferrer"><Button size="sm" variant="outline"><ExternalLink className="size-4" /> {consoleLabel}</Button></a>}
+                    <Button size="sm" disabled={!c?.configured} onClick={() => setOpen(!open)}><FolderOpen className="size-4" /> {open ? t("Masquer") : t("Parcourir")}</Button>
                   </div>} />
       {open && c?.configured && (
         <div className="border-t">

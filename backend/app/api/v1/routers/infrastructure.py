@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Path, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -114,21 +114,81 @@ def storage_operations(status: str | None = None, _: Principal = Depends(ADMIN),
             for o, name in _db(db).execute(q)]
 
 
+PROVIDER = Query(default=None, pattern=r"^(r2|s3|azure_blob|azure_files)$")
+
+
 @router.get("/storage/browse")
 def storage_browse(prefix: str = Query(default="", max_length=500), token: str | None = Query(default=None, max_length=2000),
+                   provider: str | None = PROVIDER,
                    p: Principal = Depends(ADMIN), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
-    """Browse the platform bucket one level at a time (read only)."""
-    out = infra.browse(_db(db), prefix, token)
-    p.audit(db, "storage.browse", resource_type="platform", details={"prefix": prefix})
+    """Browse a platform bucket / container / share one level at a time (read only)."""
+    out = infra.browse(_db(db), prefix, token, provider)
+    p.audit(db, "storage.browse", resource_type="platform", details={"prefix": prefix, "provider": out["provider"]})
     db.commit()
     return out
 
 
 @router.get("/storage/object")
-def storage_object(key: str = Query(min_length=1, max_length=1000), p: Principal = Depends(ADMIN),
+def storage_object(key: str = Query(min_length=1, max_length=1000), provider: str | None = PROVIDER, p: Principal = Depends(ADMIN),
                    db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
     """Details of one stored object and a download link valid two minutes (audited)."""
-    out = infra.object_link(_db(db), key)
-    p.audit(db, "storage.object_download_link", resource_type="platform", details={"key": key, "size": out.get("size")})
+    out = infra.object_link(_db(db), key, provider)
+    p.audit(db, "storage.object_download_link", resource_type="platform", details={"key": key, "size": out.get("size"), "provider": provider})
     db.commit()
     return out
+
+
+# ------------------------------------------------------------------ Amazon S3 · Azure Blob · Azure Files
+class ProviderIn(BaseModel):
+    settings: dict[str, str] = Field(default_factory=dict)
+    # Write-only: empty values keep what is stored.
+    secrets: dict[str, str] = Field(default_factory=dict)
+
+
+CODE = Path(pattern=r"^(s3|azure_blob|azure_files)$")
+
+
+@router.get("/storage/providers")
+def storage_providers(_: Principal = Depends(ADMIN), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    from app.services import platform_storage_service as ps
+
+    return ps.overview(_db(db))
+
+
+@router.put("/storage/providers/{code}")
+def save_storage_provider(body: ProviderIn, code: str = CODE, p: Principal = Depends(ADMIN),
+                          db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    from app.services import platform_storage_service as ps
+
+    row = ps.save(_db(db), code, settings=body.settings, secrets=body.secrets, actor_id=p.user.id)
+    p.audit(db, "platform.storage_config_saved", details={"provider": code, "target": row.bucket,
+                                                          "credentials_rotated": any(v.strip() for v in body.secrets.values())})
+    return ps.view(db, code, row)
+
+
+@router.post("/storage/providers/{code}/test")
+def test_storage_provider(body: TestIn, code: str = CODE, p: Principal = Depends(ADMIN),
+                          db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    from app.services import platform_storage_service as ps
+
+    result = ps.test(_db(db), code, actor_id=p.user.id, write_test=body.write_test)
+    p.audit(db, "platform.storage_tested", details={"provider": code, "status": result.get("status"), "write_test": body.write_test})
+    return {**result, "provider": ps.view(db, code, ps.get(db, code))}
+
+
+@router.post("/storage/providers/{code}/enable")
+def enable_storage_provider(code: str = CODE, p: Principal = Depends(ADMIN), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    from app.services import platform_storage_service as ps
+
+    row = ps.set_enabled(_db(db), code, True)
+    p.audit(db, "platform.storage_enabled", details={"provider": code, "target": row.bucket})
+    return ps.overview(db)
+
+
+@router.post("/storage/providers/{code}/disable")
+def disable_storage_provider(code: str = CODE, p: Principal = Depends(ADMIN), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    from app.services import platform_storage_service as ps
+
+    ps.set_enabled(_db(db), code, False)
+    p.audit(db, "platform.storage_disabled", details={"provider": code})
+    return ps.overview(db)

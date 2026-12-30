@@ -267,3 +267,50 @@ def test_pilot_browses_the_bucket(client: TestClient, root_token: str, two_tenan
     assert link["url"].startswith(ENDPOINT) and "X-Amz-Signature" in link["url"] and link["expires_in"] == 120
     assert client.get("/api/v1/platform/infrastructure/storage/object", headers=root, params={"key": "nope/none"}).status_code == 422
     assert client.get("/api/v1/platform/infrastructure/storage/browse", headers=h).status_code == 403  # Pilot only
+
+
+# ------------------------------------------------------------------ Amazon S3 / Azure as the platform storage
+def test_pilot_switches_platform_storage_to_amazon_s3_and_back(client: TestClient, root_token: str, two_tenants: dict, r2) -> None:
+    from app.services import platform_storage_service
+
+    platform_storage_service.invalidate()
+    r2.create_bucket(Bucket="filewit-s3")  # moto serves AWS S3 too (default endpoint)
+    root = auth(root_token)
+    base = "/api/v1/platform/infrastructure/storage/providers"
+    ov = client.get(base, headers=root).json()
+    assert [p["code"] for p in ov["providers"]] == ["s3", "azure_blob", "azure_files"] and ov["active"] is None
+    configure(client, root)  # R2 receives new documents first
+    h = auth(two_tenants["token_a"])
+    on_r2 = client.post("/api/v1/documents", headers=h, files={"file": ("a.pdf", text_pdf(["Sur R2"]), "application/pdf")}).json()
+
+    bad = client.put(f"{base}/azure_blob", headers=root, json={"settings": {"account_name": "Bad_Name!", "container": "docs"},
+                                                                "secrets": {"account_key": "x"}})
+    assert bad.status_code == 422
+    r = client.put(f"{base}/s3", headers=root, json={"settings": {"region": "us-east-1", "bucket": "filewit-s3"},
+                                                     "secrets": {"access_key_id": "AKIAS3TEST9876", "secret_access_key": "s3-very-secret"}})
+    assert r.status_code == 200, r.text
+    assert "s3-very-secret" not in r.text and "AKIAS3TEST9876" not in r.text and r.json()["secret_hint"] == "…9876"
+    assert client.post(f"{base}/s3/enable", headers=root).json()["error"]["code"] == "test_required"
+    t = client.post(f"{base}/s3/test", headers=root, json={"write_test": True}).json()
+    assert t["status"] == "CONNECTED" and t["provider"]["ready_to_enable"], t
+    ov = client.post(f"{base}/s3/enable", headers=root).json()
+    assert ov["active"] == "s3" and not ov["r2"]["enabled"]
+
+    on_s3 = client.post("/api/v1/documents", headers=h, files={"file": ("b.pdf", text_pdf(["Sur S3"]), "application/pdf")}).json()
+    from app.database.session import session_scope
+    from app.models import Document
+
+    with session_scope(bypass_rls=True) as db:
+        assert db.get(Document, on_s3["id"]).storage_provider == "ps:s3"
+        assert db.get(Document, on_r2["id"]).storage_provider == "r2"
+    assert r2.list_objects_v2(Bucket="filewit-s3").get("KeyCount", 0) >= 1
+    top = client.get("/api/v1/platform/infrastructure/storage/browse", headers=root).json()
+    assert top["provider"] == "s3" and top["bucket"] == "filewit-s3"
+    assert client.get("/api/v1/platform/infrastructure/storage/browse", headers=root, params={"provider": "r2"}).json()["bucket"] == BUCKET
+
+    # back to R2: S3 stops receiving documents, both documents stay readable
+    assert client.post("/api/v1/platform/infrastructure/storage/enable", headers=root).json()["enabled"]
+    assert client.get(base, headers=root).json()["active"] == "r2"
+    for d in (on_r2, on_s3):
+        assert client.get(f"/api/v1/documents/{d['id']}/download", headers=h).status_code == 200
+    assert client.get(base, headers=h).status_code == 403

@@ -176,6 +176,25 @@ class AzureBlobStorageProvider(_AzureBase):
     def list_document_versions(self, prefix: str) -> list[dict[str, object]]:
         return [{"key": b.name, "size": b.size} for b in self.container.list_blobs(name_starts_with=prefix)]
 
+    def browse(self, prefix: str = "", token: str | None = None, limit: int = 200) -> dict[str, object]:
+        """One « folder » level of the container (virtual folders on "/")."""
+        from azure.storage.blob import BlobPrefix
+
+        pages = self.container.walk_blobs(name_starts_with=prefix or None, delimiter="/", results_per_page=max(1, min(limit, 1000))).by_page(token)
+        page = next(pages, [])
+        folders: list[str] = []
+        objects: list[dict[str, object]] = []
+        for item in page:
+            if isinstance(item, BlobPrefix):
+                folders.append(item.name)
+            elif item.name != prefix:
+                objects.append({"key": item.name, "size": item.size,
+                                "last_modified": item.last_modified.isoformat() if item.last_modified else None})
+        return {"folders": folders, "objects": objects, "next_token": getattr(pages, "continuation_token", None)}
+
+    def object_details(self, key: str) -> dict[str, object] | None:
+        return self.get_document_metadata(key)
+
     def _probe(self) -> None:
         self.container.get_container_properties()
         next(iter(self.container.list_blobs(results_per_page=1)), None)
@@ -265,6 +284,24 @@ class AzureFilesStorageProvider(_AzureBase):
             return [{"key": f"{prefix.rstrip('/')}/{i['name']}", "size": i.get("size")} for i in items if not i.get("is_directory")]
         except Exception:  # noqa: BLE001 - folder not created yet
             return []
+
+    def browse(self, prefix: str = "", token: str | None = None, limit: int = 200) -> dict[str, object]:
+        """One folder of the share (real directories)."""
+        base = prefix.rstrip("/")
+        pages = self.share.get_directory_client(base).list_directories_and_files(results_per_page=max(1, min(limit, 1000))).by_page(token)
+        folders: list[str] = []
+        objects: list[dict[str, object]] = []
+        for item in next(pages, []):
+            path = f"{base}/{item['name']}" if base else item["name"]
+            if item.get("is_directory"):
+                folders.append(path + "/")
+            else:
+                lm = item.get("last_modified")
+                objects.append({"key": path, "size": item.get("size"), "last_modified": lm.isoformat() if lm else None})
+        return {"folders": folders, "objects": objects, "next_token": getattr(pages, "continuation_token", None)}
+
+    def object_details(self, key: str) -> dict[str, object] | None:
+        return self.get_document_metadata(key)
 
     def _probe(self) -> None:
         self.share.get_share_properties()
