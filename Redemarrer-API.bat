@@ -33,11 +33,23 @@ if errorlevel 1 (
 echo [3/6] Copie de la configuration (.env.prod)...
 wsl -d %DISTRO% -u root -- bash -c "install -m 600 '%ENVWSL%' /opt/documind-prod/.env.prod && grep -E '^(DOMAIN|API_DOMAIN)=' /opt/documind-prod/.env.prod | sed 's/^/      /'"
 
+rem Bascule demandee vers la base PostgreSQL du serveur (fichier deploy\basculer-base-locale.flag) : faite une seule fois.
+if exist "%~dp0deploy\basculer-base-locale.flag" (
+  echo [3b] Bascule vers la base PostgreSQL de ce serveur...
+  for /f "delims=" %%p in ('wsl -d %DISTRO% -u root -- wslpath -a "%~dp0deploy\switch-to-localdb.sh"') do set "SWITCHWSL=%%p"
+  wsl -d %DISTRO% -u root -- bash "%SWITCHWSL%" "%ENVWSL%"
+  if not errorlevel 1 ren "%~dp0deploy\basculer-base-locale.flag" basculer-base-locale.fait
+)
+set "PROFILE="
+for /f "delims=" %%r in ('wsl -d %DISTRO% -u root -- bash -c "grep -q '^DOCUMIND_DATABASE_URL=.*@db:5432' /opt/documind-prod/.env.prod && echo localdb"') do set "PROFILE=--profile localdb"
+set "DBSVC="
+if defined PROFILE set "DBSVC=db"
+
 echo [4/6] Telechargement des dernieres images (plusieurs minutes si une mise a jour est disponible)...
-wsl -d %DISTRO% -u root -- bash -c "cd /opt/documind-prod && docker compose -f docker-compose.prod.yml --env-file .env.prod pull api worker beat web"
+wsl -d %DISTRO% -u root -- bash -c "cd /opt/documind-prod && docker compose -f docker-compose.prod.yml --env-file .env.prod %PROFILE% pull api worker beat web"
 
 echo [5/6] Redemarrage des conteneurs...
-wsl -d %DISTRO% -u root -- bash -c "cd /opt/documind-prod && docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --force-recreate api worker beat web caddy"
+wsl -d %DISTRO% -u root -- bash -c "cd /opt/documind-prod && docker compose -f docker-compose.prod.yml --env-file .env.prod %PROFILE% up -d %DBSVC% && docker compose -f docker-compose.prod.yml --env-file .env.prod %PROFILE% up -d --force-recreate api worker beat web caddy"
 rem Relance la tache qui garde WSL actif apres la fermeture de cette fenetre (ancien et nouveau nom).
 schtasks /run /tn "Filewit AI - API" >nul 2>&1
 schtasks /run /tn "Doctasens AI - API" >nul 2>&1
@@ -50,7 +62,7 @@ for %%h in (api.filewitai.zirconai.fr api.doctasensai.zirconai.fr) do (
 )
 echo       (HTTP 200 = certificat et API OK ; HTTP 000 = certificat pas encore obtenu ou API arretee)
 
-wsl -d %DISTRO% -u root -- bash -c "cd /opt/documind-prod && docker compose -f docker-compose.prod.yml --env-file .env.prod ps -a && echo ===== CADDY && docker compose -f docker-compose.prod.yml --env-file .env.prod logs --no-color --tail 60 caddy && echo ===== API && docker compose -f docker-compose.prod.yml --env-file .env.prod logs --no-color --tail 60 api" > diagnostic-api.txt 2>&1
+wsl -d %DISTRO% -u root -- bash -c "cd /opt/documind-prod && docker compose -f docker-compose.prod.yml --env-file .env.prod %PROFILE% ps -a && echo ===== CADDY && docker compose -f docker-compose.prod.yml --env-file .env.prod logs --no-color --tail 60 caddy && echo ===== API && docker compose -f docker-compose.prod.yml --env-file .env.prod logs --no-color --tail 60 api" > diagnostic-api.txt 2>&1
 echo.
 echo Termine. Rapport ecrit dans diagnostic-api.txt.
 pause
