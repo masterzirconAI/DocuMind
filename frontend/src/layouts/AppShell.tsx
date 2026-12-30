@@ -195,6 +195,9 @@ const NAV: { section: string; mode: Mode; items: NavItem[] }[] = [
     ],
   },
 ];
+const ADMIN_PERMS = ["tenant_settings:administer", "user:read", "document_type:create", "object_type:update", "workflow:create",
+                     "risk:administer", "connector:read", "prompt:read", "audit:read"];
+
 const CONFIG_PATHS = NAV.filter((g) => g.mode === "config").flatMap((g) => g.items.map((i) => i.to)).filter((p) => p !== "/licences");
 
 const PILOT_NAV: { section: string; items: (NavItem & { admin?: boolean })[] }[] = [
@@ -270,7 +273,9 @@ export function AppShell() {
   const location = routeLocation;
   const hasModule = useFeatures();
   const configItems = NAV.filter((g) => g.mode === "config").flatMap((g) => g.items).filter((i) => (!i.perm || can(i.perm)) && hasModule(i.module) && (!i.flag || flags[i.flag]));
-  const canConfigure = !!session?.tenant && configItems.length > 0;
+  // Reading groups, services or the technical queue is part of normal work: the configuration space opens only
+  // for people holding at least one administrative permission.
+  const canConfigure = !!session?.tenant && configItems.length > 0 && ADMIN_PERMS.some((perm) => can(perm));
   const visible = (i: NavItem) => (!i.perm || can(i.perm)) && hasModule(i.module) && (!i.flag || flags[i.flag]) && !(i.membersOnly && canConfigure);
   const isPlatform = session.platform_capabilities.includes("platform:read");
   const pilotAdmin = session.platform_capabilities.includes("platform:administer");

@@ -1,3 +1,4 @@
+import { startDocDrag } from "@/features/documents/dnd";
 import { Link } from "react-router-dom";
 import { ArrowDown, ArrowUp, Copy, FileImage, FileSpreadsheet, FileText, Lock, MoreHorizontal } from "lucide-react";
 import type { DocumentSummary } from "@/types/api";
@@ -78,7 +79,8 @@ export function DocumentTable({ items, loading, sort, order, onSort, rowActions,
           {items?.map((d) => {
             const Icon = fileIcon(d.mime_type);
             return (
-              <tr key={d.id} className={cn("group hover:bg-muted/40", selected?.has(d.id) && "bg-accent/40")}>
+              <tr key={d.id} className={cn("group hover:bg-muted/40", selected?.has(d.id) && "bg-accent/40", !showDeleted && "cursor-grab active:cursor-grabbing")}
+                  draggable={!showDeleted} onDragStart={(e) => startDocDrag(e, d.id, d.title, selected)} data-testid="doc-row">
                 {selectable && (
                   <td className="w-10 pl-4">
                     <input type="checkbox" aria-label={`Sélectionner ${d.title}`} checked={selected!.has(d.id)}

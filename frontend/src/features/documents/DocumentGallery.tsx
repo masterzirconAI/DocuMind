@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { File, FileImage, FileSpreadsheet, FileText, FileType2, LayoutGrid, LayoutList, List, Rows3, type LucideIcon } from "lucide-react";
 import { fetchBlob } from "@/api/client";
+import { startDocDrag } from "@/features/documents/dnd";
 import type { DocumentSummary } from "@/types/api";
 import { cn, formatBytes, formatDate } from "@/utils/format";
 import { Skeleton } from "@/components/ui/primitives";
@@ -77,7 +78,7 @@ export function DocumentGallery({ mode, items, loading, selected, onToggle }: {
         {items.map((d) => {
           const { Icon, tone } = iconFor(d);
           return (
-            <div key={d.id} className={cn("grid grid-cols-[32px_minmax(0,1fr)] items-center gap-3 border-b px-4 py-2 hover:bg-muted/40 md:grid-cols-[32px_minmax(0,1fr)_160px_140px_110px]",
+            <div key={d.id} draggable onDragStart={(e) => startDocDrag(e, d.id, d.title, selected)} className={cn("grid grid-cols-[32px_minmax(0,1fr)] items-center gap-3 border-b px-4 py-2 hover:bg-muted/40 md:grid-cols-[32px_minmax(0,1fr)_160px_140px_110px]",
                                           selected?.has(d.id) && "bg-primary/5")}>
               <span className="flex items-center gap-2">{check(d)}</span>
               <Link to={`/documents/${d.id}`} className="flex min-w-0 items-center gap-2.5 hover:underline">
@@ -99,7 +100,7 @@ export function DocumentGallery({ mode, items, loading, selected, onToggle }: {
         {items.map((d) => {
           const { Icon, tone } = iconFor(d);
           return (
-            <div key={d.id} className={cn("group relative flex flex-col items-center rounded-lg p-3 text-center hover:bg-muted/60", selected?.has(d.id) && "bg-primary/10 ring-1 ring-primary/30")}>
+            <div key={d.id} draggable onDragStart={(e) => startDocDrag(e, d.id, d.title, selected)} className={cn("group relative flex flex-col items-center rounded-lg p-3 text-center hover:bg-muted/60", selected?.has(d.id) && "bg-primary/10 ring-1 ring-primary/30")}>
               <span className="absolute left-2 top-2 opacity-0 transition group-hover:opacity-100 has-[:checked]:opacity-100">{check(d)}</span>
               <Link to={`/documents/${d.id}`} className="flex flex-col items-center gap-2" title={d.title}>
                 <span className={cn("flex size-16 items-center justify-center rounded-xl", tone)}><Icon className="size-9" /></span>
@@ -114,7 +115,7 @@ export function DocumentGallery({ mode, items, loading, selected, onToggle }: {
   return (
     <div className="grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
       {items.map((d) => (
-        <div key={d.id} className={cn("overflow-hidden rounded-xl border bg-card transition hover:shadow-md", selected?.has(d.id) && "ring-2 ring-primary/40")}>
+        <div key={d.id} draggable onDragStart={(e) => startDocDrag(e, d.id, d.title, selected)} className={cn("overflow-hidden rounded-xl border bg-card transition hover:shadow-md", selected?.has(d.id) && "ring-2 ring-primary/40")}>
           <Link to={`/documents/${d.id}`} className="block border-b bg-muted/30"><Thumb d={d} /></Link>
           <div className="p-3">
             <div className="flex items-start gap-2">

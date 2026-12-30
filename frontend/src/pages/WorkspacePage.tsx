@@ -4,23 +4,25 @@
  * centre: the document list of the selected queue, with filters and the workflow state of each row;
  * right: the selected document's card — properties, workflow (with transitions), access rights, history.
  */
-import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { confirm } from "@/components/ui/confirm";
 import {
   AlertTriangle, ChevronDown, Clock, Send, UserCheck, Wand2, ChevronLeft, ChevronRight, ClipboardCheck, Eye, FileText, Filter, GitBranch, History,
   Inbox, KeyRound, Layers, ListChecks, Lock, LockKeyhole, PanelRightClose, RefreshCw, Search, Share2, ShieldCheck,
-  Star, Tag, User, Users, X,
+  Star, Tag, User, Users, X, Upload, File, FileImage, FileSpreadsheet, FileType2, Keyboard, MousePointerClick, Sparkles, ArrowUpDown,
 } from "lucide-react";
-import { api } from "@/api/client";
+import { api, fetchBlob } from "@/api/client";
+import { UploadDialog } from "@/features/UploadDialog";
+import { hasFiles } from "@/features/documents/dnd";
 import { t } from "@/i18n";
 import { useCan } from "@/stores/session";
 import { useDocument, useDocumentTypes, useViews } from "@/hooks/queries";
-import type { DocumentFilters, DocumentStatus, DocumentSummary, Page } from "@/types/api";
-import { cn, formatDate, formatDateTime, timeAgo } from "@/utils/format";
-import { Badge, Button, EmptyState, Input, Select, Skeleton, Spinner, Switch, Tabs } from "@/components/ui/primitives";
+import type { DocumentFilters, DocumentSummary, Page } from "@/types/api";
+import { cn, formatBytes, formatDate, formatDateTime, timeAgo } from "@/utils/format";
+import { Badge, Button, Input, Select, Skeleton, Spinner, Switch, Tabs } from "@/components/ui/primitives";
 import { DocumentStatusBadge } from "@/components/StatusBadge";
 import { LaunchVictor } from "@/features/victor/LaunchVictor";
 import { AssignDialog } from "@/features/assign/AssignDialog";
@@ -53,11 +55,6 @@ interface Access {
 }
 
 const PAGE_SIZE = 50;
-const STATUSES: DocumentStatus[] = ["uploaded", "processing", "pending_validation", "published", "rejected", "archived", "failed"];
-const STATUS_LABEL: Record<DocumentStatus, string> = {
-  uploaded: "Déposé", processing: "En traitement", pending_validation: "À valider", published: "Publié",
-  rejected: "Rejeté", archived: "Archivé", failed: "Échec",
-};
 const RIGHT_LABEL: Record<string, string> = {
   read: "Lire", update: "Modifier", download: "Télécharger", share: "Partager", delete: "Supprimer",
   approve: "Approuver", validate: "Valider",
@@ -69,6 +66,34 @@ function sourceKey(s: Source) {
   return `q:${s.workflow}:${s.state ?? ""}:${s.mine ? 1 : 0}`;
 }
 
+const QUICK_STATUS: { value: string; label: string; dot: string }[] = [
+  { value: "", label: "Tous", dot: "bg-slate-400" },
+  { value: "pending_validation", label: "À valider", dot: "bg-amber-500" },
+  { value: "processing", label: "En traitement", dot: "bg-sky-500" },
+  { value: "published", label: "Publiés", dot: "bg-emerald-500" },
+  { value: "rejected", label: "Rejetés", dot: "bg-rose-500" },
+  { value: "failed", label: "En échec", dot: "bg-red-600" },
+];
+
+const BASKET_META: Record<BasketKey, { label: string; hint: string; icon: typeof Inbox; tone: string; empty: string }> = {
+  all: { label: "Tous les documents", hint: "Tout ce que vous pouvez consulter", icon: Layers, tone: "bg-slate-500/10 text-slate-600", empty: "Aucun document pour l'instant. Déposez vos premiers fichiers pour commencer." },
+  assigned: { label: "Assignés à moi", hint: "Documents qu'un collègue vous a confiés", icon: UserCheck, tone: "bg-violet-500/10 text-violet-600", empty: "Personne ne vous a assigné de document. Vous êtes à jour." },
+  pending_processing: { label: "En attente de traitement", hint: "Arrivés, pas encore classés ni analysés", icon: Clock, tone: "bg-amber-500/10 text-amber-600", empty: "Aucun document n'attend de traitement." },
+  my_tasks: { label: "Mes tâches", hint: "Étapes de workflow qui attendent votre action", icon: ListChecks, tone: "bg-blue-500/10 text-blue-600", empty: "Aucune tâche en attente : vous êtes à jour." },
+  to_validate: { label: "À valider", hint: "Propositions de l'IA à vérifier", icon: ClipboardCheck, tone: "bg-amber-500/10 text-amber-600", empty: "Rien à valider pour le moment." },
+  attention: { label: "À traiter", hint: "Rejetés ou mis en attente, avec leur motif", icon: AlertTriangle, tone: "bg-rose-500/10 text-rose-600", empty: "Aucun document rejeté ou en attente." },
+  mine: { label: "Mes documents", hint: "Ceux que vous avez déposés", icon: User, tone: "bg-emerald-500/10 text-emerald-600", empty: "Vous n'avez encore déposé aucun document." },
+  checked_out: { label: "Extraits par moi", hint: "Verrouillés pendant que vous les modifiez", icon: LockKeyhole, tone: "bg-orange-500/10 text-orange-600", empty: "Aucun document extrait : rien n'est verrouillé à votre nom." },
+};
+
+function fileIcon(mime: string): { Icon: typeof File; tone: string } {
+  if (mime === "application/pdf") return { Icon: FileType2, tone: "bg-rose-500/10 text-rose-600" };
+  if (mime.startsWith("image/")) return { Icon: FileImage, tone: "bg-violet-500/10 text-violet-600" };
+  if (mime.includes("sheet") || mime.includes("excel") || mime === "text/csv") return { Icon: FileSpreadsheet, tone: "bg-emerald-500/10 text-emerald-600" };
+  if (mime.includes("word") || mime.startsWith("text/")) return { Icon: FileText, tone: "bg-sky-500/10 text-sky-600" };
+  return { Icon: File, tone: "bg-slate-500/10 text-slate-600" };
+}
+
 export default function WorkspacePage() {
   const can = useCan();
   const [source, setSource] = useState<Source>(() => ({ kind: "basket", key: can("workflow:read") ? "my_tasks" : "all" }));
@@ -78,7 +103,13 @@ export default function WorkspacePage() {
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<string | null>(null);
   const [showCard, setShowCard] = useState(true);
-  useEffect(() => { setPage(1); }, [source, q, typeId, status]);
+  const [sort, setSort] = useState<"updated_at" | "created_at" | "title">("updated_at");
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [dropped, setDropped] = useState<File[] | null>(null);
+  const [dragOver, setDragOver] = useState(false);
+  const navigate = useNavigate();
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { setPage(1); }, [source, q, typeId, status, sort]);
 
   const qc = useQueryClient();
   const auto = useQuery({ queryKey: ["auto-processing", "status"], queryFn: () => api<AutoStatus>("/auto-processing/status"), refetchInterval: 30_000 });
@@ -110,7 +141,7 @@ export default function WorkspacePage() {
   const types = useDocumentTypes();
 
   const list = useQuery({
-    queryKey: ["workspace", "list", sourceKey(source), q, typeId, status, page],
+    queryKey: ["workspace", "list", sourceKey(source), q, typeId, status, page, sort],
     placeholderData: (prev) => prev,
     refetchInterval: source.kind === "basket" && source.key === "pending_processing" ? 15_000 : 60_000,
     queryFn: async () => {
@@ -132,7 +163,7 @@ export default function WorkspacePage() {
         binder: f.binder || undefined, meta: meta.length ? meta : undefined,
         mine: f.mine || (source.kind === "basket" && source.key === "mine") || undefined,
         attention: f.attention || (source.kind === "basket" && source.key === "attention") || undefined,
-        sort: q ? "relevance" : f.sort || "updated_at", order: f.order || "desc", ...paging,
+        sort: q ? "relevance" : f.sort || sort, order: f.order || (sort === "title" ? "asc" : "desc"), ...paging,
       };
       return api<Page<DocumentSummary>>("/documents", { query });
     },
@@ -169,18 +200,56 @@ export default function WorkspacePage() {
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const activeFilters = [q, typeId, status].filter(Boolean).length;
 
+  const move = (delta: number) => {
+    if (!ids.length) return;
+    const i = Math.max(0, ids.indexOf(selected ?? ""));
+    const next = ids[Math.min(ids.length - 1, Math.max(0, i + delta))];
+    setSelected(next); setShowCard(true);
+    listRef.current?.querySelector(`[data-id="${next}"]`)?.scrollIntoView({ block: "nearest" });
+  };
+  const onKey = (e: React.KeyboardEvent) => {
+    if ((e.target as HTMLElement).closest("input, select, textarea")) return;
+    if (e.key === "ArrowDown" || e.key === "j") { e.preventDefault(); move(1); }
+    else if (e.key === "ArrowUp" || e.key === "k") { e.preventDefault(); move(-1); }
+    else if (e.key === "Enter" && selected) { e.preventDefault(); navigate(`/documents/${selected}`); }
+  };
+  const canUpload = can("document:create");
+  const meta = source.kind === "basket" ? BASKET_META[source.key] : null;
+
   return (
-    <div className="flex min-h-0 w-full flex-1" data-testid="workspace">
+    <div className="relative flex min-h-0 w-full flex-1" data-testid="workspace"
+         onDragOver={(e) => { if (canUpload && hasFiles(e) && !uploadOpen) { e.preventDefault(); setDragOver(true); } }}
+         onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false); }}
+         onDrop={(e) => {
+           if (!canUpload || !hasFiles(e) || uploadOpen) return;
+           e.preventDefault(); setDragOver(false); setDropped(Array.from(e.dataTransfer.files)); setUploadOpen(true);
+         }}>
       <Navigator source={source} onSelect={setSource} queues={queues.data} loading={queues.isLoading}
-                 views={views.data?.views ?? []} canWorkflow={can("workflow:read")} onRefresh={() => queues.refetch()} />
+                 views={views.data?.views ?? []} canWorkflow={can("workflow:read")} onRefresh={() => queues.refetch()}
+ />
 
       {/* centre — list */}
-      <section className="flex min-w-0 flex-1 flex-col border-r border-border/70 bg-background">
-        <div className="border-b border-border/70 bg-card/60 px-4 py-3">
-          <div className="flex items-center gap-2">
-            <SourceTitle source={source} />
-            <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">{total}</span>
-            <div className="ml-auto flex items-center gap-1">
+      <section className="flex min-w-0 flex-1 flex-col border-r border-border/70 bg-background outline-none" tabIndex={0} onKeyDown={onKey}
+               aria-label={t("Liste des documents")}>
+        <div className="border-b border-border/70 bg-card px-5 pb-3 pt-4">
+          <div className="flex items-start gap-3">
+            {meta ? (
+              <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl", meta.tone)}><meta.icon className="size-5" /></span>
+            ) : (
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                {source.kind === "view" ? <Filter className="size-5" /> : <GitBranch className="size-5" />}
+              </span>
+            )}
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <SourceTitle source={source} />
+                <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold tabular-nums text-primary" data-testid="ws-total">{total}</span>
+              </div>
+              <p className="truncate text-xs text-muted-foreground">
+                {meta ? t(meta.hint) : source.kind === "view" ? t("Vue enregistrée") : t("File de workflow")}
+              </p>
+            </div>
+            <div className="flex items-center gap-1">
               <Button size="sm" variant="ghost" onClick={() => list.refetch()} aria-label={t("Actualiser")}>
                 <RefreshCw className={cn("size-4", list.isFetching && "animate-spin")} />
               </Button>
@@ -189,36 +258,56 @@ export default function WorkspacePage() {
                   <PanelRightClose className="size-4 rotate-180" />
                 </Button>
               )}
+              {canUpload && (
+                <Button size="sm" onClick={() => setUploadOpen(true)} data-testid="ws-upload" className="lg:hidden xl:inline-flex">
+                  <Upload className="size-4" /> {t("Déposer")}
+                </Button>
+              )}
             </div>
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <div className="min-w-[200px] flex-1">
-              <Input icon={Search} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Rechercher dans cette file…")} />
+            <div className="min-w-[220px] flex-1">
+              <Input icon={Search} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Rechercher par titre, fichier, contenu…")} />
             </div>
-            <Select value={typeId} onChange={(e) => setTypeId(e.target.value)} className="w-44" aria-label={t("Type documentaire")}>
+            <Select value={typeId} onChange={(e) => setTypeId(e.target.value)} className="w-40" aria-label={t("Type documentaire")}>
               <option value="">{t("Tous les types")}</option>
               {(types.data ?? []).map((ty) => <option key={ty.id} value={ty.id}>{ty.name}</option>)}
             </Select>
-            <Select value={status} onChange={(e) => setStatus(e.target.value)} className="w-40" aria-label={t("Statut")}>
-              <option value="">{t("Tous les statuts")}</option>
-              {STATUSES.map((s) => <option key={s} value={s}>{t(STATUS_LABEL[s])}</option>)}
-            </Select>
+            <label className="relative inline-flex items-center">
+              <ArrowUpDown className="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground" />
+              <Select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} className="w-48 pl-8" aria-label={t("Trier par")}>
+                <option value="updated_at">{t("Modifiés récemment")}</option>
+                <option value="created_at">{t("Déposés récemment")}</option>
+                <option value="title">{t("Nom (A → Z)")}</option>
+              </Select>
+            </label>
+          </div>
+          <div className="scrollbar-thin -mx-1 mt-2.5 flex gap-1 overflow-x-auto px-1 pb-0.5" role="tablist" aria-label={t("Statut")}>
+            {QUICK_STATUS.map((x) => (
+              <button key={x.value} role="tab" aria-selected={status === x.value} onClick={() => setStatus(x.value)} data-testid={`ws-status-${x.value || "all"}`}
+                      className={cn("inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition",
+                                    status === x.value ? "border-primary/40 bg-primary/10 text-primary" : "border-transparent text-muted-foreground hover:bg-muted hover:text-foreground")}>
+                <span className={cn("size-1.5 rounded-full", x.dot)} /> {t(x.label)}
+              </button>
+            ))}
             {activeFilters > 0 && (
-              <Button size="sm" variant="ghost" onClick={() => { setQ(""); setTypeId(""); setStatus(""); }}>
-                <X className="size-3.5" /> {t("Effacer")} ({activeFilters})
-              </Button>
+              <button onClick={() => { setQ(""); setTypeId(""); setStatus(""); }}
+                      className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground">
+                <X className="size-3.5" /> {t("Effacer les filtres")} ({activeFilters})
+              </button>
             )}
           </div>
         </div>
 
         {checked.size > 0 && (
-          <div className="flex items-center gap-2 border-b border-border/70 bg-accent/40 px-4 py-2 text-xs">
-            <span className="font-medium">{checked.size} {t("sélectionné(s)")}</span>
+          <div className="flex items-center gap-2 border-b border-primary/20 bg-primary/[0.06] px-5 py-2 text-xs">
+            <span className="font-semibold text-primary">{checked.size} {t("sélectionné(s)")}</span>
             <LaunchVictor compact context={{ module: t("Poste de traitement"), label: `${checked.size} ${t("document(s) sélectionné(s)")}`, entity_type: "document", entity_ids: [...checked] }} />
+            <button className="ml-auto text-primary hover:underline" onClick={() => setChecked(new Set())}>{t("Désélectionner")}</button>
           </div>
         )}
         {pendingMode && auto.data?.enabled && (
-          <div className="flex flex-wrap items-center gap-3 border-b border-border/70 bg-primary/[0.04] px-4 py-2.5" data-testid="auto-bar">
+          <div className="flex flex-wrap items-center gap-3 border-b border-border/70 bg-primary/[0.04] px-5 py-2.5" data-testid="auto-bar">
             <Wand2 className="size-4 shrink-0 text-primary" />
             <p className="hidden min-w-0 flex-1 truncate text-xs text-muted-foreground 2xl:block" title={t("Traitement automatique : classement dans le bon type, OCR et extraction des métadonnées.")}>
               {t("Traitement automatique : classement dans le bon type, OCR et extraction des métadonnées.")}
@@ -239,82 +328,93 @@ export default function WorkspacePage() {
           </div>
         )}
 
-        <div className="scrollbar-thin min-h-0 flex-1 overflow-auto">
+        <div ref={listRef} className="scrollbar-thin min-h-0 flex-1 overflow-auto bg-muted/20">
           {list.isLoading ? (
-            <div className="space-y-2 p-4">{Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="h-11" />)}</div>
+            <div className="space-y-2 p-4">{Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="h-14 rounded-xl" />)}</div>
           ) : rows.length === 0 ? (
-            <EmptyState icon={Inbox} title={t("Cette file est vide")}
-                        description={t("Aucun document ne correspond. Choisissez une autre file à gauche ou retirez des filtres.")} />
+            <div className="flex h-full flex-col items-center justify-center px-6 py-16 text-center" data-testid="ws-empty">
+              <div className="relative">
+                <span className="absolute inset-0 -m-3 rounded-[28px] bg-primary/5" aria-hidden="true" />
+                <span className={cn("relative flex size-16 items-center justify-center rounded-2xl border bg-card shadow-sm", meta?.tone)}>
+                  {meta ? <meta.icon className="size-7" /> : <Inbox className="size-7 text-primary" />}
+                </span>
+              </div>
+              <h2 className="mt-6 text-base font-semibold">{activeFilters ? t("Aucun résultat avec ces filtres") : t("Cette file est vide")}</h2>
+              <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+                {activeFilters ? t("Essayez un autre statut ou effacez les filtres.") : meta ? t(meta.empty) : t("Aucun document à cette étape du workflow.")}
+              </p>
+              <div className="mt-5 flex flex-wrap justify-center gap-2">
+                {activeFilters > 0 && <Button variant="outline" onClick={() => { setQ(""); setTypeId(""); setStatus(""); }}><X className="size-4" /> {t("Effacer les filtres")}</Button>}
+                {canUpload && <Button onClick={() => setUploadOpen(true)}><Upload className="size-4" /> {t("Déposer des documents")}</Button>}
+                {!(source.kind === "basket" && source.key === "all") && (
+                  <Button variant="outline" onClick={() => setSource({ kind: "basket", key: "all" })}><Layers className="size-4" /> {t("Voir tous les documents")}</Button>
+                )}
+              </div>
+              {canUpload && <p className="mt-6 text-xs text-muted-foreground">{t("Astuce : glissez-déposez des fichiers n'importe où dans cette fenêtre.")}</p>}
+            </div>
           ) : (
-            <table className="w-full table-fixed text-sm">
-              <thead className="sticky top-0 z-[1] bg-muted/80 text-left text-xs font-medium text-muted-foreground backdrop-blur">
-                <tr>
-                  {(
-                    <th className="w-10 pl-4">
-                      <input type="checkbox" aria-label={t("Tout sélectionner")} className="size-4 accent-[hsl(var(--primary))]"
-                             checked={rows.length > 0 && checked.size === rows.length}
-                             onChange={(e) => setChecked(e.target.checked ? new Set(rows.map((r) => r.id)) : new Set())} />
-                    </th>
-                  )}
-                  <th className="px-4 py-2">{t("Document")}</th>
-                  <th className="w-48 px-3 py-2">{t("État du workflow")}</th>
-                  <th className="hidden w-28 px-3 py-2 min-[1800px]:table-cell">{t("Statut")}</th>
-                  <th className="hidden w-28 px-3 py-2 xl:table-cell">{t("Modifié")}</th>
-                </tr>
-              </thead>
-              <tbody>
+            <div className="p-3" role="listbox" aria-label={t("Documents")}>
+              <div className="mb-1.5 flex items-center gap-3 px-3 text-[11px] font-medium text-muted-foreground">
+                <input type="checkbox" aria-label={t("Tout sélectionner")} className="size-4 accent-[hsl(var(--primary))]"
+                       checked={rows.length > 0 && checked.size === rows.length}
+                       onChange={(e) => setChecked(e.target.checked ? new Set(rows.map((r) => r.id)) : new Set())} />
+                <span className="flex-1">{t("Document")}</span>
+                <span className="hidden w-24 text-right xl:block">{t("Modifié")}</span>
+              </div>
+              <ul className="space-y-1.5">
                 {rows.map((d) => {
                   const st = states.data?.[d.id];
                   const active = d.id === selected;
+                  const { Icon, tone } = fileIcon(d.mime_type);
                   return (
-                    <tr key={d.id} onClick={() => { setSelected(d.id); setShowCard(true); }}
-                        onDoubleClick={() => window.open(`/documents/${d.id}`, "_self")}
-                        className={cn("cursor-pointer border-b border-border/50 transition-colors",
-                                      active ? "bg-primary/[0.07] shadow-[inset_3px_0_0] shadow-primary" : "hover:bg-muted/50")}
+                    <li key={d.id} data-id={d.id} role="option" aria-selected={active}
+                        onClick={() => { setSelected(d.id); setShowCard(true); }}
+                        onDoubleClick={() => navigate(`/documents/${d.id}`)}
+                        className={cn("group flex cursor-pointer items-center gap-3 rounded-xl border bg-card px-3 py-2.5 transition",
+                                      active ? "border-primary/50 shadow-[0_0_0_3px_hsl(var(--primary)/0.12)]" : "border-transparent shadow-[0_1px_2px_rgba(15,23,42,0.06)] hover:border-border hover:shadow-sm")}
                         data-testid="ws-row">
-                      {(
-                        <td className="w-10 pl-4" onClick={(e) => e.stopPropagation()}>
-                          <input type="checkbox" aria-label={t("Sélectionner")} className="size-4 accent-[hsl(var(--primary))]"
-                                 checked={checked.has(d.id)}
-                                 onChange={(e) => { const n = new Set(checked); if (e.target.checked) n.add(d.id); else n.delete(d.id); setChecked(n); }} />
-                        </td>
-                      )}
-                      <td className="px-4 py-2.5">
-                        <div className="flex items-center gap-2.5">
-                          <FileText className="size-4 shrink-0 text-muted-foreground" />
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5">
-                              <span className="truncate font-medium">{d.title}</span>
-                              {d.checked_out_by && <Lock className="size-3 shrink-0 text-amber-600" aria-label={t("Extrait")} />}
-                              {d.legal_hold && <ShieldCheck className="size-3 shrink-0 text-red-600" aria-label={t("Gel juridique")} />}
-                            </div>
-                            <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-                              {d.document_type ? <TypeChip name={d.document_type.name} color={d.document_type.color} /> : <span>{t("Non classé")}</span>}
-                              <span className="hidden truncate min-[1800px]:inline">· {d.original_file_name}</span>
-                            </div>
-                          </div>
+                      <span onClick={(e) => e.stopPropagation()} className="flex items-center">
+                        <input type="checkbox" aria-label={t("Sélectionner")} className="size-4 accent-[hsl(var(--primary))]"
+                               checked={checked.has(d.id)}
+                               onChange={(e) => { const n = new Set(checked); if (e.target.checked) n.add(d.id); else n.delete(d.id); setChecked(n); }} />
+                      </span>
+                      <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-lg", tone)}><Icon className="size-5" /></span>
+                      <div className="min-w-0 flex-1 overflow-hidden">
+                        <div className="flex items-center gap-1.5">
+                          <span className={cn("truncate text-sm", active ? "font-semibold" : "font-medium")}>{d.title}</span>
+                          {d.checked_out_by && <Lock className="size-3 shrink-0 text-amber-600" aria-label={t("Extrait")} />}
+                          {d.legal_hold && <ShieldCheck className="size-3 shrink-0 text-red-600" aria-label={t("Gel juridique")} />}
                         </div>
-                      </td>
-                      <td className="px-3 py-2.5">
-                        {pendingMode ? (
-                          <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300">
-                            <Clock className="size-3" /> {t("En attente de traitement")}
-                          </span>
-                        ) : <StatePill st={st} />}
-                      </td>
-                      <td className="hidden px-3 py-2.5 min-[1800px]:table-cell"><DocumentStatusBadge status={d.status} /></td>
-                      <td className="hidden truncate px-3 py-2.5 text-xs text-muted-foreground xl:table-cell">{timeAgo(d.updated_at)}</td>
-                    </tr>
+                        <div className="mt-0.5 flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+                          <span className="shrink-0">{d.document_type ? <TypeChip name={d.document_type.name} color={d.document_type.color} /> : <span className="italic">{t("Non classé")}</span>}</span>
+                          <span className="text-muted-foreground/40">•</span>
+                          <span className="min-w-0 truncate">{d.original_file_name}</span>
+                          <span className="hidden shrink-0 text-muted-foreground/70 2xl:inline">· {formatBytes(d.file_size)}</span>
+                        </div>
+                        <div className="mt-1.5">
+                          {pendingMode ? (
+                            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                              <Clock className="size-3" /> {t("En attente de traitement")}
+                            </span>
+                          ) : st ? <StatePill st={st} compact /> : <DocumentStatusBadge status={d.status} />}
+                        </div>
+                      </div>
+                      <span className="hidden w-24 shrink-0 text-right text-xs text-muted-foreground xl:block">{timeAgo(d.updated_at)}</span>
+                      <Link to={`/documents/${d.id}`} onClick={(e) => e.stopPropagation()} aria-label={t("Ouvrir")}
+                            className="hidden rounded-lg p-1.5 text-muted-foreground opacity-0 transition hover:bg-muted hover:text-foreground group-hover:opacity-100 sm:block">
+                        <Eye className="size-4" />
+                      </Link>
+                    </li>
                   );
                 })}
-              </tbody>
-            </table>
+              </ul>
+            </div>
           )}
         </div>
 
         {pages > 1 && (
-          <div className="flex items-center justify-between border-t border-border/70 bg-card/60 px-4 py-2 text-xs text-muted-foreground">
-            <span>{t("Page")} {page} / {pages}</span>
+          <div className="flex items-center justify-between border-t border-border/70 bg-card px-5 py-2 text-xs text-muted-foreground">
+            <span>{(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} {t("sur")} {total}</span>
             <div className="flex gap-1">
               <Button size="sm" variant="ghost" disabled={page <= 1} onClick={() => setPage(page - 1)} aria-label={t("Page précédente")}><ChevronLeft className="size-4" /></Button>
               <Button size="sm" variant="ghost" disabled={page >= pages} onClick={() => setPage(page + 1)} aria-label={t("Page suivante")}><ChevronRight className="size-4" /></Button>
@@ -324,12 +424,71 @@ export default function WorkspacePage() {
       </section>
 
       {showCard && (
-        <aside className="hidden w-[400px] shrink-0 flex-col bg-card md:flex xl:w-[440px]">
+        <aside className="hidden w-[360px] shrink-0 flex-col bg-card md:flex 2xl:w-[440px]">
           {selected ? <DocumentCard id={selected} wf={states.data?.[selected]} onClose={() => setShowCard(false)}
                                      held={pendingMode} onProcess={() => processDocs({ ids: [selected] })} busy={busy} />
-            : <EmptyState icon={Eye} title={t("Aucun document sélectionné")} description={t("Cliquez sur une ligne pour voir sa fiche.")} />}
+            : <IdleCard canUpload={canUpload} onUpload={() => setUploadOpen(true)} baskets={queues.data?.baskets} />}
         </aside>
       )}
+
+      <UploadDialog open={uploadOpen} onOpenChange={(o) => { setUploadOpen(o); if (!o) { setDropped(null); refreshAll(); } }}
+                    defaultFolder={null} initialFiles={dropped} />
+      {dragOver && (
+        <div className="pointer-events-none absolute inset-3 z-40 flex items-center justify-center rounded-3xl border-2 border-dashed border-primary bg-primary/10 backdrop-blur-[2px]">
+          <div className="rounded-2xl bg-card px-10 py-8 text-center shadow-2xl">
+            <Upload className="mx-auto mb-3 size-9 text-primary" />
+            <div className="text-base font-semibold">{t("Déposez vos fichiers ici")}</div>
+            <div className="mt-1 text-sm text-muted-foreground">{t("Ils seront lus (OCR), classés et leurs métadonnées extraites automatiquement.")}</div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Right pane when nothing is selected: what is waiting, and how to work fast. */
+function IdleCard({ canUpload, onUpload, baskets }: { canUpload: boolean; onUpload: () => void; baskets?: Queues["baskets"] }) {
+  const items = [
+    { label: t("Mes tâches"), value: baskets?.my_tasks, icon: ListChecks },
+    { label: t("Assignés à moi"), value: baskets?.assigned, icon: UserCheck },
+    { label: t("À valider"), value: baskets?.to_validate ?? undefined, icon: ClipboardCheck },
+    { label: t("À traiter"), value: baskets?.attention, icon: AlertTriangle },
+  ];
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-6" data-testid="ws-idle">
+      <div>
+        <span className="flex size-11 items-center justify-center rounded-2xl bg-primary/10 text-primary"><MousePointerClick className="size-5" /></span>
+        <h2 className="mt-4 text-base font-semibold">{t("Sélectionnez un document")}</h2>
+        <p className="mt-1 text-sm text-muted-foreground">{t("Sa fiche s'affiche ici : propriétés, workflow, droits et historique, sans quitter la liste.")}</p>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        {items.map(({ label, value, icon: I }) => (
+          <div key={label} className="rounded-xl border bg-muted/30 p-3">
+            <I className="size-4 text-muted-foreground" />
+            <div className="mt-2 text-xl font-semibold tabular-nums">{value ?? "—"}</div>
+            <div className="text-xs text-muted-foreground">{label}</div>
+          </div>
+        ))}
+      </div>
+      {canUpload && (
+        <button onClick={onUpload}
+                className="flex flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-primary/30 bg-primary/[0.03] px-4 py-6 text-center transition hover:border-primary/60 hover:bg-primary/[0.06]">
+          <Upload className="size-6 text-primary" />
+          <span className="text-sm font-medium">{t("Glissez des fichiers ou cliquez pour déposer")}</span>
+          <span className="text-xs text-muted-foreground">{t("PDF, images, Word, Excel… analyse automatique")}</span>
+        </button>
+      )}
+      <div className="rounded-xl border p-4">
+        <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-muted-foreground"><Keyboard className="size-3.5" /> {t("Raccourcis")}</div>
+        <ul className="space-y-1.5 text-xs">
+          {[["↑ ↓", t("Document précédent / suivant")], ["Entrée", t("Ouvrir le document")], ["Double-clic", t("Ouvrir dans la visionneuse")], ["Ctrl K", t("Rechercher partout")]].map(([k, v]) => (
+            <li key={k} className="flex items-center justify-between gap-3"><span className="text-muted-foreground">{v}</span>
+              <kbd className="rounded-md border bg-muted px-1.5 py-0.5 font-sans text-[11px] font-medium">{k}</kbd></li>
+          ))}
+        </ul>
+      </div>
+      <p className="flex items-start gap-2 text-xs text-muted-foreground"><Sparkles className="mt-0.5 size-3.5 shrink-0 text-primary" />
+        {t("Astuce : sélectionnez plusieurs documents avec les cases à cocher pour les confier à Victor en une fois.")}</p>
     </div>
   );
 }
@@ -353,7 +512,7 @@ function Navigator({ source, onSelect, queues, loading, views, canWorkflow, onRe
     { key: "all", label: t("Tous les documents"), icon: Layers, show: true },
   ];
   return (
-    <nav className="scrollbar-thin hidden w-64 shrink-0 flex-col gap-5 overflow-y-auto border-r border-border/70 bg-muted/30 p-3 lg:flex xl:w-72"
+    <nav className="scrollbar-thin hidden w-60 shrink-0 flex-col gap-5 overflow-y-auto border-r border-border/70 bg-card p-3 lg:flex 2xl:w-72"
          aria-label={t("Files de traitement")}>
       <NavSection title={t("Corbeilles")}>
         {baskets.filter((x) => x.show).map((x) => (
@@ -390,7 +549,7 @@ function QueueTree({ g, activeKey, onSelect }: { g: QueueGroup; activeKey: strin
   return (
     <div data-queue={g.workflow}>
       <div className={cn("group flex items-center rounded-lg pr-2 text-[13px]",
-                         activeKey === `q:${g.workflow_key}::0` ? "bg-card font-semibold shadow-sm" : "hover:bg-card/70")}>
+                         activeKey === `q:${g.workflow_key}::0` ? "bg-primary/10 font-semibold text-primary" : "hover:bg-muted")}>
         <button onClick={() => setOpen(!open)} className="p-1.5 text-muted-foreground" aria-label={open ? t("Replier") : t("Déplier")}>
           <ChevronDown className={cn("size-3.5 transition-transform", !open && "-rotate-90")} />
         </button>
@@ -409,7 +568,7 @@ function QueueTree({ g, activeKey, onSelect }: { g: QueueGroup; activeKey: strin
               <button key={s.state} data-testid="ws-queue"
                       onClick={() => onSelect({ kind: "queue", workflow: g.workflow_key, workflowName: g.workflow, state: s.state, stateLabel: s.label })}
                       className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px]",
-                                    activeKey === k ? "bg-card font-semibold shadow-sm" : "text-foreground/80 hover:bg-card/70")}>
+                                    activeKey === k ? "bg-primary/10 font-semibold text-primary" : "text-foreground/80 hover:bg-muted")}>
                 <span className="size-2 shrink-0 rounded-full" style={{ background: s.color || "hsl(var(--primary))" }} />
                 <span className="truncate">{s.label}</span>
                 {s.mine > 0 && <span className="rounded bg-primary/10 px-1 text-[10px] font-semibold text-primary" title={t("Assignés à moi")}>{s.mine}</span>}
@@ -426,7 +585,7 @@ function QueueTree({ g, activeKey, onSelect }: { g: QueueGroup; activeKey: strin
 function NavSection({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
     <div>
-      <div className="mb-1 flex items-center justify-between px-3 text-xs font-medium text-muted-foreground">{title}{action}</div>
+      <div className="mb-1.5 flex items-center justify-between px-3 text-[11px] font-semibold text-muted-foreground">{title}{action}</div>
       <div className="space-y-px">{children}</div>
     </div>
   );
@@ -437,28 +596,23 @@ function NavRow({ active, icon: Icon, label, count, alert, onClick }: {
 }) {
   return (
     <button onClick={onClick} data-testid="ws-basket"
-            className={cn("flex w-full items-center gap-2.5 rounded-lg px-3 py-1.5 text-left text-[13px]",
-                          active ? "bg-card font-semibold text-foreground shadow-sm" : "text-foreground/80 hover:bg-card/70")}>
+            className={cn("flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] transition-colors",
+                          active ? "bg-primary/10 font-semibold text-primary" : "text-foreground/80 hover:bg-muted")}>
       <Icon className={cn("size-4 shrink-0", active ? "text-primary" : "text-muted-foreground")} />
       <span className="truncate">{label}</span>
       {count !== undefined && (
-        <span className={cn("ml-auto rounded-full px-1.5 text-xs tabular-nums",
-                            alert ? "bg-red-500/10 font-semibold text-red-600" : "text-muted-foreground")}>{count}</span>
+        <span className={cn("ml-auto min-w-[1.5rem] rounded-full px-1.5 py-0.5 text-center text-[11px] font-semibold tabular-nums",
+                            alert && count ? "bg-red-500 text-white" : active ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground")}>{count}</span>
       )}
     </button>
   );
 }
 
 function SourceTitle({ source }: { source: Source }) {
-  const LABEL: Record<BasketKey, string> = {
-    all: "Tous les documents", assigned: "Assignés à moi", pending_processing: "En attente de traitement", my_tasks: "Mes tâches", to_validate: "À valider",
-    attention: "À traiter", mine: "Mes documents", checked_out: "Extraits par moi",
-  };
-  if (source.kind === "basket") return <h1 className="text-base font-semibold">{t(LABEL[source.key])}</h1>;
-  if (source.kind === "view") return <h1 className="flex items-center gap-1.5 text-base font-semibold"><Filter className="size-4 text-muted-foreground" />{source.name}</h1>;
+  if (source.kind === "basket") return <h1 className="truncate text-lg font-semibold tracking-tight">{t(BASKET_META[source.key].label)}</h1>;
+  if (source.kind === "view") return <h1 className="truncate text-lg font-semibold tracking-tight">{source.name}</h1>;
   return (
-    <h1 className="flex min-w-0 items-center gap-1.5 text-base font-semibold">
-      <GitBranch className="size-4 shrink-0 text-primary" />
+    <h1 className="flex min-w-0 items-center gap-1.5 text-lg font-semibold tracking-tight">
       <span className="truncate">{source.workflowName}</span>
       {source.stateLabel && <><ChevronRight className="size-4 shrink-0 text-muted-foreground" /><span className="truncate">{source.stateLabel}</span></>}
     </h1>
@@ -476,11 +630,11 @@ function TypeChip({ name, color }: { name: string; color: string | null }) {
   );
 }
 
-function StatePill({ st }: { st?: WfState }) {
+function StatePill({ st, compact }: { st?: WfState; compact?: boolean }) {
   if (!st) return <span className="text-xs text-muted-foreground">—</span>;
   const color = st.color || "#3b82f6";
   return (
-    <div className="flex min-w-0 flex-col gap-0.5">
+    <div className={cn("flex min-w-0 gap-0.5", compact ? "flex-row flex-wrap items-center gap-x-2" : "flex-col")}>
       <span className="inline-flex w-fit max-w-[200px] items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium"
             style={{ borderColor: `${color}55`, background: `${color}14`, color }}>
         <span className="size-1.5 shrink-0 rounded-full" style={{ background: color }} />
@@ -551,6 +705,7 @@ function DocumentCard({ id, wf, onClose, held, onProcess, busy }: {
           <LaunchVictor compact label={t("Victor")} context={{ module: t("Poste de traitement"), label: d.title, entity_type: "document", entity_id: d.id }} />
         </div>
       </div>
+      <CardPreview id={d.id} mime={d.mime_type} pages={d.page_count} />
       <AssignDialog target={assign ? { type: "document", ref: d.id, label: d.title } : null} onClose={() => setAssign(false)} />
       <div className="px-4 pt-3 empty:hidden"><AssignmentCards documentId={d.id} /></div>
       <Tabs value={tab} onChange={setTab} className="px-3 pt-2" items={[
@@ -577,6 +732,31 @@ function DocumentCard({ id, wf, onClose, held, onProcess, busy }: {
         {tab === "history" && <HistoryPanel docId={d.id} />}
       </div>
     </div>
+  );
+}
+
+/** First-page preview of the selected document (PDF and images), linking to the viewer. */
+function CardPreview({ id, mime, pages }: { id: string; mime: string; pages: number | null }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const previewable = (mime === "application/pdf" && !!pages) || mime.startsWith("image/");
+  useEffect(() => {
+    setUrl(null);
+    if (!previewable) return;
+    let live = true, made: string | null = null;
+    fetchBlob(`/documents/${id}/pages/1/thumbnail`, { width: 480 })
+      .then((b) => { if (live) { made = URL.createObjectURL(b); setUrl(made); } }).catch(() => undefined);
+    return () => { live = false; if (made) URL.revokeObjectURL(made); };
+  }, [id, previewable]);
+  if (!previewable) return null;
+  return (
+    <Link to={`/documents/${id}`} className="group relative mx-5 mt-3 block h-44 overflow-hidden rounded-xl border bg-muted/40" aria-label={t("Ouvrir dans la visionneuse")}>
+      {url ? <img src={url} alt="" className="h-full w-full object-cover object-top transition group-hover:scale-[1.02]" />
+           : <Skeleton className="h-full w-full" />}
+      <span className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/60 to-transparent px-3 pb-2 pt-6 text-xs font-medium text-white">
+        <span>{pages ? `${pages} ${t("page(s)")}` : t("Aperçu")}</span>
+        <span className="inline-flex items-center gap-1 opacity-0 transition group-hover:opacity-100"><Eye className="size-3.5" /> {t("Ouvrir")}</span>
+      </span>
+    </Link>
   );
 }
 

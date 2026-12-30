@@ -55,6 +55,7 @@ export default function DocumentsPage() {
   }, [params, setParams]);
   const [dropped, setDropped] = useState<File[] | null>(null);
   const [dragOver, setDragOver] = useState(false);
+  const [dropFolder, setDropFolder] = useState<string | null | undefined>(undefined);  // folder chosen by dropping on it
   const canDrop = can("document:create");
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -151,7 +152,8 @@ export default function DocumentsPage() {
          }}>
       <aside className="hidden w-60 shrink-0 lg:block">
         <div className="sticky top-0">
-          <FolderTree selected={filters.folder_id ?? null} onSelect={(id) => setFilters({ folder_id: id })} />
+          <FolderTree selected={filters.folder_id ?? null} onSelect={(id) => setFilters({ folder_id: id })}
+                      onDropFiles={canDrop ? (files, folderId) => { setDropFolder(folderId); setDropped(files); setUploadOpen(true); } : undefined} />
         </div>
       </aside>
 
@@ -336,8 +338,8 @@ export default function DocumentsPage() {
       <VersionHistoryDialog docId={versionsOf} onClose={() => setVersionsOf(null)} />
       <FilterAssistDialog open={filterAssist} onClose={() => setFilterAssist(false)}
                           onApply={(f) => setParams(paramsFromFilters(f as DocumentFilters), { replace: true })} />
-      <UploadDialog open={uploadOpen} onOpenChange={(o) => { setUploadOpen(o); if (!o) setDropped(null); }}
-                    defaultFolder={filters.folder_id ?? null} initialFiles={dropped} />
+      <UploadDialog open={uploadOpen} onOpenChange={(o) => { setUploadOpen(o); if (!o) { setDropped(null); setDropFolder(undefined); } }}
+                    defaultFolder={dropFolder !== undefined ? dropFolder : filters.folder_id ?? null} initialFiles={dropped} />
       {dragOver && (
         <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-primary/10 backdrop-blur-[1px]">
           <div className="rounded-2xl border-2 border-dashed border-primary bg-card px-10 py-8 text-center shadow-xl">

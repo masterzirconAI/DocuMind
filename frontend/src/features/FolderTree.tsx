@@ -9,13 +9,16 @@ import { cn } from "@/utils/format";
 import { Button, Field, Input } from "@/components/ui/primitives";
 import { ConfirmDialog, Dialog, DropdownContent, DropdownItem, DropdownMenu, DropdownTrigger } from "@/components/ui/overlay";
 import { t } from "@/i18n";
+import { draggedDocs, hasDocs, hasFiles, moveDocuments } from "@/features/documents/dnd";
 
 interface Props {
   selected: string | null;
   onSelect: (id: string | null) => void;
+  /** Files dropped from the computer onto a folder (null = root): upload them there. */
+  onDropFiles?: (files: File[], folderId: string | null) => void;
 }
 
-export function FolderTree({ selected, onSelect }: Props) {
+export function FolderTree({ selected, onSelect, onDropFiles }: Props) {
   const { data: folders = [] } = useFolders();
   const can = useCan();
   const invalidate = useInvalidateDocs();
@@ -24,6 +27,36 @@ export function FolderTree({ selected, onSelect }: Props) {
   const [toDelete, setToDelete] = useState<Folder | null>(null);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
+  const [over, setOver] = useState<string | null>(null);  // folder id, "root", or null
+  const canMove = can("document:update");
+  const dropProps = (target: string | null, label: string) => {
+    const key = target ?? "root";
+    return {
+      onDragOver: (e: React.DragEvent) => {
+        if ((hasDocs(e) && canMove) || (hasFiles(e) && onDropFiles)) {
+          e.preventDefault(); e.stopPropagation();
+          e.dataTransfer.dropEffect = hasDocs(e) ? "move" : "copy";
+          if (over !== key) setOver(key);
+        }
+      },
+      onDragLeave: (e: React.DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver((o) => (o === key ? null : o)); },
+      onDrop: async (e: React.DragEvent) => {
+        if (!hasDocs(e) && !hasFiles(e)) return;
+        e.preventDefault(); e.stopPropagation(); setOver(null);
+        if (hasDocs(e)) {
+          const ids = draggedDocs(e);
+          if (!ids.length || !canMove) return;
+          try {
+            const n = await moveDocuments(ids, target);
+            toast.success(`${n} ${t("document(s) déplacé(s) vers")} « ${label} »`);
+            invalidate();
+          } catch (err) { toast.error((err as Error).message); }
+        } else if (onDropFiles) {
+          onDropFiles(Array.from(e.dataTransfer.files), target);
+        }
+      },
+    };
+  };
 
   const children = useMemo(() => {
     const map = new Map<string | null, Folder[]>();
@@ -83,10 +116,12 @@ export function FolderTree({ selected, onSelect }: Props) {
       <li key={f.id}>
         <div
           className={cn(
-            "group flex items-center gap-1 rounded-md py-1 pr-1 text-sm",
-            active ? "bg-accent text-accent-foreground" : "hover:bg-muted",
+            "group flex items-center gap-1 rounded-md py-1 pr-1 text-sm transition-colors",
+            over === f.id ? "bg-primary/15 text-primary ring-2 ring-primary/50" : active ? "bg-accent text-accent-foreground" : "hover:bg-muted",
           )}
           style={{ paddingLeft: depth * 14 + 4 }}
+          {...dropProps(f.id, f.name)}
+          data-testid="folder-drop"
         >
           <button
             className={cn("rounded p-0.5 text-muted-foreground", !kids.length && "invisible")}
@@ -145,11 +180,16 @@ export function FolderTree({ selected, onSelect }: Props) {
       </div>
       <button
         onClick={() => onSelect(null)}
-        className={cn("mb-1 flex items-center gap-2 rounded-md px-2 py-1.5 text-sm", selected === null ? "bg-accent text-accent-foreground" : "hover:bg-muted")}
+        {...dropProps(null, t("Racine"))}
+        className={cn("mb-1 flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors",
+                      over === "root" ? "bg-primary/15 text-primary ring-2 ring-primary/50" : selected === null ? "bg-accent text-accent-foreground" : "hover:bg-muted")}
       >
         <Library className="size-4" /> {t("Tous les documents")}
       </button>
       <ul className="scrollbar-thin flex-1 overflow-y-auto">{(children.get(null) ?? []).map((f) => renderNode(f, 0))}</ul>
+      {(canMove || onDropFiles) && (
+        <p className="mt-2 px-2 text-[11px] leading-snug text-muted-foreground">{t("Glissez des documents sur un dossier pour les déplacer, ou des fichiers de votre ordinateur pour les y déposer.")}</p>
+      )}
 
       <Dialog
         open={!!editor}
