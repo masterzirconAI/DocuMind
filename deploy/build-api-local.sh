@@ -15,6 +15,8 @@ docker build -q -t "$IMAGE/documind-api:$TAG" "$SRC"
 date -Iseconds > .api-local-build
 echo "      Redemarrage de l'API..."
 "${C[@]}" up -d --force-recreate api worker beat
+# the web proxy (nginx) and Caddy keep the old address of the api container: restart them too
+"${C[@]}" up -d --force-recreate web caddy
 for _ in $(seq 1 60); do
   if "${C[@]}" exec -T api curl -fsS http://localhost:8000/api/v1/health/ready >/dev/null 2>&1; then
     echo "      API a jour et prete."; exit 0
