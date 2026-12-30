@@ -47,7 +47,8 @@ set "DBSVC="
 if defined PROFILE set "DBSVC=db"
 
 echo [4/6] Telechargement des dernieres images (plusieurs minutes si une mise a jour est disponible)...
-wsl -d %DISTRO% -u root -- bash -c "cd /opt/documind-prod && docker compose -f docker-compose.prod.yml --env-file .env.prod %PROFILE% pull api worker beat web"
+rem Une API construite sur ce serveur (Mettre-a-jour-API.bat) n'est pas remplacee par l'image publiee, plus ancienne.
+wsl -d %DISTRO% -u root -- bash -c "cd /opt/documind-prod && if [ -f .api-local-build ]; then echo '      API construite localement : seule l image web est mise a jour.'; docker compose -f docker-compose.prod.yml --env-file .env.prod %PROFILE% pull web; else docker compose -f docker-compose.prod.yml --env-file .env.prod %PROFILE% pull api worker beat web; fi"
 
 echo [5/6] Redemarrage des conteneurs...
 wsl -d %DISTRO% -u root -- bash -c "cd /opt/documind-prod && docker compose -f docker-compose.prod.yml --env-file .env.prod %PROFILE% up -d %DBSVC% && docker compose -f docker-compose.prod.yml --env-file .env.prod %PROFILE% up -d --force-recreate api worker beat web caddy"
