@@ -57,6 +57,7 @@ import {
   LayoutTemplate,
   PenLine,
   Upload,
+  FolderHeart,
   Crown,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -100,6 +101,7 @@ const NAV: { section: string; mode: Mode; items: NavItem[] }[] = [
     section: t("Mon travail"), mode: "work",
     items: [
       { to: "/", label: t("Accueil"), icon: LayoutDashboard },
+      { to: "/my-space", label: t("Mon espace"), icon: FolderHeart, perm: "document:read" },
       { to: "/workspace", label: t("Poste de traitement"), icon: PanelsTopLeft, perm: "document:read" },
       { to: "/tasks", label: t("Mes tâches"), icon: ListChecks, perm: "workflow:read", module: "workflows" },
       { to: "/validation", label: t("Validation"), icon: ClipboardCheck, perm: "metadata:validate" },

@@ -1,6 +1,19 @@
 /** English UI strings, keyed by the French source text. Missing entries fall back to French. */
 export const en: Record<string, string> = {
   // Shell & navigation
+  "Mon espace": "My space",
+  "{name}, vos documents rangés par département, type, année et mois.": "{name}, your documents organised by department, type, year and month.",
+  "Vous êtes affecté(e) à": "You belong to",
+  "Aucun département pour l'instant : demandez à votre administrateur de vous rattacher à un service.": "No department yet: ask your administrator to add you to one.",
+  "Ouvrir le poste de traitement": "Open the workstation",
+  "Fil d'Ariane": "Breadcrumb",
+  "Toute l'année": "Whole year",
+  "Aucun document à afficher pour l'instant.": "No documents to show yet.",
+  "Mon département": "My department",
+  "Dernier": "Latest",
+  "mois": "months",
+  "Voir toute l'année": "See the whole year",
+  "Aucun document pour cette période.": "No document for this period.",
   "Publiés": "Published",
   "Rejetés": "Rejected",
   "Tout ce que vous pouvez consulter": "Everything you can access",
