@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -112,3 +112,23 @@ def storage_operations(status: str | None = None, _: Principal = Depends(ADMIN),
              "document_id": str(o.document_id) if o.document_id else None, "version": o.version_number,
              "size": o.size, "error": o.error, "created_at": o.created_at, "finished_at": o.finished_at}
             for o, name in _db(db).execute(q)]
+
+
+@router.get("/storage/browse")
+def storage_browse(prefix: str = Query(default="", max_length=500), token: str | None = Query(default=None, max_length=2000),
+                   p: Principal = Depends(ADMIN), db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    """Browse the platform bucket one level at a time (read only)."""
+    out = infra.browse(_db(db), prefix, token)
+    p.audit(db, "storage.browse", resource_type="platform", details={"prefix": prefix})
+    db.commit()
+    return out
+
+
+@router.get("/storage/object")
+def storage_object(key: str = Query(min_length=1, max_length=1000), p: Principal = Depends(ADMIN),
+                   db: Session = Depends(get_db, scope="function")) -> dict[str, Any]:
+    """Details of one stored object and a download link valid two minutes (audited)."""
+    out = infra.object_link(_db(db), key)
+    p.audit(db, "storage.object_download_link", resource_type="platform", details={"key": key, "size": out.get("size")})
+    db.commit()
+    return out

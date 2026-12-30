@@ -162,6 +162,31 @@ class CloudflareR2StorageProvider(StorageBackend):
                 out.append({"key": obj["Key"], "size": obj.get("Size")})
         return out
 
+    def browse(self, prefix: str = "", token: str | None = None, limit: int = 200) -> dict[str, object]:
+        """One « folder » level of the bucket: sub-prefixes and objects (paged with ``token``)."""
+        kw: dict[str, object] = {"Bucket": self.bucket, "Prefix": prefix, "Delimiter": "/", "MaxKeys": max(1, min(limit, 1000))}
+        if token:
+            kw["ContinuationToken"] = token
+        page = self.client.list_objects_v2(**kw)
+        return {"folders": [p["Prefix"] for p in page.get("CommonPrefixes", [])],
+                "objects": [{"key": o["Key"], "size": o.get("Size"),
+                             "last_modified": o["LastModified"].isoformat() if o.get("LastModified") else None}
+                            for o in page.get("Contents", []) if o["Key"] != prefix],
+                "next_token": page.get("NextContinuationToken") if page.get("IsTruncated") else None}
+
+    def object_details(self, key: str) -> dict[str, object] | None:
+        from botocore.exceptions import ClientError
+
+        try:
+            head = self.client.head_object(Bucket=self.bucket, Key=key)
+        except ClientError as exc:
+            if str(exc.response.get("Error", {}).get("Code")) in {"404", "NoSuchKey", "NotFound"}:
+                return None
+            raise StorageError(classify(exc)[1]) from exc
+        return {"key": key, "size": head.get("ContentLength"), "content_type": head.get("ContentType"),
+                "last_modified": head.get("LastModified").isoformat() if head.get("LastModified") else None,
+                "metadata": dict(head.get("Metadata") or {})}
+
     def test_connection(self, *, write_test: bool = False) -> dict[str, object]:
         """Real S3 calls: HeadBucket (reachability + auth + bucket), ListObjectsV2 (read permission), then an
         optional PUT/HEAD/DELETE of a throw-away object under a technical prefix (write permission)."""

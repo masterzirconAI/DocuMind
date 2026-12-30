@@ -241,3 +241,29 @@ def test_failed_upload_creates_no_version(client: TestClient, root_token: str, t
                       files={"file": ("b.pdf", text_pdf(["Local"]), "application/pdf")}).json()
     assert client.get(f"/api/v1/documents/{new['id']}/versions/1/download-url", headers=auth(ta)).json()["mode"] == "proxy"
     assert client.get(f"/api/v1/documents/{doc['id']}/download", headers=auth(ta)).status_code == 200
+
+
+def test_pilot_browses_the_bucket(client: TestClient, root_token: str, two_tenants: dict, r2) -> None:
+    root = auth(root_token)
+    assert client.get("/api/v1/platform/infrastructure/storage/browse", headers=root).status_code == 422  # not configured yet
+    configure(client, root)
+    h = auth(two_tenants["token_a"])
+    doc = client.post("/api/v1/documents", headers=h, files={"file": ("bail.pdf", text_pdf(["Bail"]), "application/pdf")}).json()
+    top = client.get("/api/v1/platform/infrastructure/storage/browse", headers=root).json()
+    assert top["bucket"] == BUCKET and [f["prefix"] for f in top["folders"]] == ["tenants/"]
+    tenants = client.get("/api/v1/platform/infrastructure/storage/browse", headers=root, params={"prefix": "tenants/"}).json()
+    org = next(f for f in tenants["folders"] if f["name"] == two_tenants["a"]["id"])
+    assert org["label"].startswith("Organisation · ")
+    # walk down to the stored file: the object is linked to its document
+    prefix, obj = org["prefix"], None
+    for _ in range(8):
+        level = client.get("/api/v1/platform/infrastructure/storage/browse", headers=root, params={"prefix": prefix}).json()
+        if level["objects"]:
+            obj = level["objects"][0]
+            break
+        prefix = level["folders"][0]["prefix"]
+    assert obj is not None and obj["document"]["id"] == doc["id"] and obj["size"] > 0
+    link = client.get("/api/v1/platform/infrastructure/storage/object", headers=root, params={"key": obj["key"]}).json()
+    assert link["url"].startswith(ENDPOINT) and "X-Amz-Signature" in link["url"] and link["expires_in"] == 120
+    assert client.get("/api/v1/platform/infrastructure/storage/object", headers=root, params={"key": "nope/none"}).status_code == 422
+    assert client.get("/api/v1/platform/infrastructure/storage/browse", headers=h).status_code == 403  # Pilot only

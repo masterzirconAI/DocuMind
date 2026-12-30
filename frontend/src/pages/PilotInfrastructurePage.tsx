@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Activity, CheckCircle2, Cloud, Database, KeyRound, Power, PowerOff, RefreshCw, Save, ScanSearch, XCircle } from "lucide-react";
+import { Activity, CheckCircle2, ChevronRight, Cloud, Database, Download, ExternalLink, FileText, Folder, FolderOpen, Home, KeyRound, Loader2, Power, PowerOff, RefreshCw, Save, ScanSearch, XCircle } from "lucide-react";
+import { Link } from "react-router-dom";
 import { api } from "@/api/client";
 import { act } from "@/lib/act";
 import { t } from "@/i18n";
@@ -39,6 +40,7 @@ export default function PilotInfrastructurePage() {
         <DatabaseCard />
         <StorageCard />
       </div>
+      <BucketBrowserCard />
       <OperationsCard />
     </div>
   );
@@ -184,6 +186,87 @@ function OperationsCard() {
           </table>
         </div>
       </div>
+    </Card>
+  );
+}
+
+
+type Browse = {
+  bucket: string | null; account_id: string | null; prefix: string; next_token: string | null;
+  folders: { prefix: string; name: string; label: string | null }[];
+  objects: { key: string; name: string; size: number | null; last_modified: string | null; document: { id: string; title: string } | null }[];
+};
+const bytes = (n: number | null) => n == null ? "—" : n < 1024 ? `${n} o` : n < 1024 ** 2 ? `${(n / 1024).toFixed(1)} Ko` : n < 1024 ** 3 ? `${(n / 1024 ** 2).toFixed(1)} Mo` : `${(n / 1024 ** 3).toFixed(2)} Go`;
+
+/** Read-only view of the platform bucket, folder by folder, with the organisation / document behind each key. */
+function BucketBrowserCard() {
+  const cfg = useQuery({ queryKey: ["infra-storage"], queryFn: () => api<Config>("/platform/infrastructure/storage/config") });
+  const [open, setOpen] = useState(false);
+  const [prefix, setPrefix] = useState("");
+  const [pages, setPages] = useState<string[]>([]);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const q = useQuery({ queryKey: ["infra-browse", prefix, pages.at(-1)], enabled: open && !!cfg.data?.configured,
+                       queryFn: () => api<Browse>("/platform/infrastructure/storage/browse", { query: { prefix, token: pages.at(-1) || undefined } }) });
+  const go = (p: string) => { setPrefix(p); setPages([]); };
+  const crumbs = prefix.split("/").filter(Boolean);
+  const download = async (key: string) => {
+    setBusyKey(key);
+    try { const r = await api<{ url: string }>("/platform/infrastructure/storage/object", { query: { key } }); window.open(r.url, "_blank", "noopener"); }
+    catch (e) { const { toast } = await import("sonner"); toast.error((e as Error).message); } finally { setBusyKey(null); }
+  };
+  const c = cfg.data;
+  const dash = c?.account_id && c.bucket ? `https://dash.cloudflare.com/${c.account_id}/r2/default/buckets/${c.bucket}` : null;
+  return (
+    <Card>
+      <CardHeader icon={FolderOpen} title={t("Contenu du bucket")}
+                  description={c?.configured ? `${t("Parcourez les fichiers rangés dans")} ${c.bucket}, ${t("dossier par dossier, en lecture seule. Chaque fichier indique l'organisation et le document auxquels il appartient ; un lien de téléchargement valable 2 minutes est journalisé.")}` : t("Configurez d'abord le stockage R2 ci-dessus.")}
+                  actions={<div className="flex gap-2">
+                    {dash && <a href={dash} target="_blank" rel="noreferrer"><Button size="sm" variant="outline"><ExternalLink className="size-4" /> {t("Ouvrir dans Cloudflare")}</Button></a>}
+                    <Button size="sm" disabled={!c?.configured} onClick={() => setOpen(!open)}><FolderOpen className="size-4" /> {open ? t("Masquer") : t("Parcourir le bucket")}</Button>
+                  </div>} />
+      {open && c?.configured && (
+        <div className="border-t">
+          <div className="flex flex-wrap items-center gap-1 border-b px-5 py-2 text-sm">
+            <button type="button" className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-muted" onClick={() => go("")}><Home className="size-3.5" /> {c.bucket}</button>
+            {crumbs.map((part, i) => (
+              <span key={i} className="inline-flex items-center gap-1">
+                <ChevronRight className="size-3.5 text-muted-foreground" />
+                <button type="button" className="max-w-[220px] truncate rounded px-1.5 py-0.5 font-mono text-xs hover:bg-muted" onClick={() => go(crumbs.slice(0, i + 1).join("/") + "/")}>{part}</button>
+              </span>))}
+            <Button size="sm" variant="ghost" className="ml-auto" aria-label={t("Actualiser")} onClick={() => q.refetch()}><RefreshCw className="size-4" /></Button>
+          </div>
+          {q.isLoading ? <p className="flex items-center gap-2 px-5 py-6 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> {t("Lecture du bucket…")}</p>
+            : q.error ? <p className="px-5 py-6 text-sm text-destructive">{(q.error as Error).message}</p> : (
+            <div className="max-h-[480px] overflow-auto">
+              <table className="w-full text-sm">
+                <thead className="sticky top-0 bg-card text-left text-xs text-muted-foreground">
+                  <tr><th className="px-5 py-2 font-medium">{t("Nom")}</th><th className="px-3 py-2 font-medium">{t("Appartient à")}</th>
+                    <th className="px-3 py-2 text-right font-medium">{t("Taille")}</th><th className="px-3 py-2 font-medium">{t("Modifié")}</th><th className="px-5 py-2" /></tr>
+                </thead>
+                <tbody className="divide-y">
+                  {(q.data?.folders ?? []).map((f) => (
+                    <tr key={f.prefix} className="cursor-pointer hover:bg-muted/50" onClick={() => go(f.prefix)}>
+                      <td className="px-5 py-2"><span className="inline-flex items-center gap-2"><Folder className="size-4 text-amber-500" /><span className="font-mono text-xs">{f.name}/</span></span></td>
+                      <td className="px-3 py-2 text-muted-foreground">{f.label ?? ""}</td><td /><td /><td className="px-5 py-2 text-right"><ChevronRight className="ml-auto size-4 text-muted-foreground" /></td>
+                    </tr>))}
+                  {(q.data?.objects ?? []).map((o) => (
+                    <tr key={o.key}>
+                      <td className="max-w-[340px] px-5 py-2"><span className="inline-flex min-w-0 items-center gap-2"><FileText className="size-4 shrink-0 text-sky-600" /><span className="truncate font-mono text-xs" title={o.key}>{o.name}</span></span></td>
+                      <td className="px-3 py-2">{o.document ? <Link to={`/documents/${o.document.id}`} className="text-primary hover:underline">{o.document.title}</Link> : <span className="text-muted-foreground">—</span>}</td>
+                      <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">{bytes(o.size)}</td>
+                      <td className="px-3 py-2 text-muted-foreground">{o.last_modified ? formatDateTime(o.last_modified) : "—"}</td>
+                      <td className="px-5 py-2 text-right"><Button size="sm" variant="ghost" aria-label={t("Télécharger")} loading={busyKey === o.key} onClick={() => download(o.key)}><Download className="size-4" /></Button></td>
+                    </tr>))}
+                  {q.data && !q.data.folders.length && !q.data.objects.length && <tr><td colSpan={5} className="px-5 py-6 text-muted-foreground">{t("Ce dossier est vide.")}</td></tr>}
+                </tbody>
+              </table>
+            </div>)}
+          {(q.data?.next_token || pages.length > 0) && (
+            <div className="flex justify-end gap-2 border-t px-5 py-2">
+              <Button size="sm" variant="outline" disabled={!pages.length} onClick={() => setPages(pages.slice(0, -1))}>{t("Précédent")}</Button>
+              <Button size="sm" variant="outline" disabled={!q.data?.next_token} onClick={() => setPages([...pages, q.data!.next_token!])}>{t("Suivant")}</Button>
+            </div>)}
+        </div>)}
     </Card>
   );
 }

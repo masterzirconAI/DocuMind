@@ -160,6 +160,71 @@ def test_connection(db: Session, *, actor_id: uuid.UUID, write_test: bool) -> di
     return result
 
 
+def r2_provider(db: Session) -> Any:
+    """The platform's R2 provider built from the saved configuration (None when incomplete)."""
+    row = get_config(db)
+    if row is None or not (row.access_key_id_encrypted and row.secret_access_key_encrypted and row.endpoint_url):
+        return None
+    from app.storage.r2 import CloudflareR2StorageProvider
+
+    return CloudflareR2StorageProvider(endpoint_url=row.endpoint_url, bucket=row.bucket, region=row.region,
+                                       access_key_id=secrets.decrypt(row.access_key_id_encrypted),
+                                       secret_access_key=secrets.decrypt(row.secret_access_key_encrypted))
+
+
+def browse(db: Session, prefix: str, token: str | None) -> dict[str, Any]:
+    """Pilot's view of the bucket: one level, with organisation and document names next to the stored keys."""
+    from app.models import Document, Tenant
+
+    provider = r2_provider(db)
+    if provider is None:
+        raise ValidationFailed("Stockage R2 non configuré")
+    try:
+        page = provider.browse(prefix, token)
+    except Exception as exc:  # noqa: BLE001
+        raise ValidationFailed(f"Lecture du bucket impossible : {str(exc)[:200]}") from exc
+    names: dict[str, str] = {}
+    for f in page["folders"]:
+        part = f[len(prefix):].strip("/")
+        try:
+            uid = uuid.UUID(part)
+        except ValueError:
+            continue
+        t = db.get(Tenant, uid)
+        d = None if t else db.get(Document, uid)
+        if t is not None:
+            names[f] = f"Organisation · {t.name}"
+        elif d is not None:
+            names[f] = f"Document · {d.title}"
+    docs: dict[str, Any] = {}
+    for o in page["objects"]:
+        for seg in o["key"].split("/"):
+            try:
+                uid = uuid.UUID(seg[:36])
+            except ValueError:
+                continue
+            d = db.get(Document, uid)
+            if d is not None:
+                docs[o["key"]] = {"id": str(d.id), "title": d.title, "tenant_id": str(d.tenant_id)}
+                break
+    row = get_config(db)
+    return {"bucket": row.bucket if row else None, "account_id": row.account_id if row else None, "prefix": prefix,
+            "folders": [{"prefix": f, "name": f[len(prefix):].rstrip("/"), "label": names.get(f)} for f in page["folders"]],
+            "objects": [{**o, "name": o["key"][len(prefix):], "document": docs.get(o["key"])} for o in page["objects"]],
+            "next_token": page["next_token"]}
+
+
+def object_link(db: Session, key: str) -> dict[str, Any]:
+    provider = r2_provider(db)
+    if provider is None:
+        raise ValidationFailed("Stockage R2 non configuré")
+    info = provider.object_details(key)
+    if info is None:
+        raise ValidationFailed("Objet introuvable dans le bucket")
+    url = provider.generate_presigned_download_url(key, file_name=key.rsplit("/", 1)[-1], expires_in=120)
+    return {**info, "url": url, "expires_in": 120}
+
+
 def set_enabled(db: Session, enabled: bool) -> SystemStorageConfig:
     row = get_config(db)
     if row is None:
