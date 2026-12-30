@@ -27,3 +27,4 @@ dump.rdb
 _sync/
 diagnostic-api.txt
 deploy/basculer-base-locale.*
+*.secret.json
