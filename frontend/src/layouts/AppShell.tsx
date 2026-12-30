@@ -58,6 +58,7 @@ import {
   PenLine,
   Upload,
   FolderHeart,
+  FolderSearch,
   Crown,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -110,7 +111,8 @@ const NAV: { section: string; mode: Mode; items: NavItem[] }[] = [
   {
     section: t("Documents"), mode: "work",
     items: [
-      { to: "/documents", label: t("Tous les documents"), icon: FolderTree, perm: "document:read" },
+      { to: "/explorer", label: t("Explorateur"), icon: FolderSearch, perm: "document:read" },
+      { to: "/documents", label: t("Recherche avancée"), icon: FolderTree, perm: "document:read" },
       { to: "/binders", label: t("Classeurs"), icon: FolderArchive, perm: "document:read" },
       { to: "/objects", label: t("Référentiels"), icon: Boxes, perm: "business_object:read" },
       { to: "/signatures", label: t("Signatures"), icon: FileSignature, perm: "document:read", module: "signature" },

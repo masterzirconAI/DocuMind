@@ -9,6 +9,7 @@ import { Spinner } from "@/components/ui/primitives";
 
 const DashboardPage = lazy(() => import("@/pages/DashboardPage"));
 const MySpacePage = lazy(() => import("@/pages/MySpacePage"));
+const ExplorerPage = lazy(() => import("@/pages/ExplorerPage"));
 const ConfigOverviewPage = lazy(() => import("@/pages/ConfigOverviewPage"));
 const DocumentsPage = lazy(() => import("@/pages/DocumentsPage"));
 const DocumentViewerPage = lazy(() => import("@/pages/DocumentViewerPage"));
@@ -135,6 +136,7 @@ export const router = createBrowserRouter([{ errorElement: <RouteError />, child
           { path: "/documents/:id/split", element: s(<RequirePerm perm="document:read"><SplitReviewPage /></RequirePerm>) },
           { path: "/lina", element: s(<RequirePerm perm="ai_assistant:read"><LinaPage /></RequirePerm>) },
           { path: "/tasks", element: s(<RequirePerm perm="workflow:read"><TasksPage /></RequirePerm>) },
+          { path: "/explorer", element: s(<RequirePerm perm="document:read"><ExplorerPage /></RequirePerm>) },
           { path: "/my-space", element: s(<RequirePerm perm="document:read"><MySpacePage /></RequirePerm>) },
           { path: "/workspace", element: s(<RequirePerm perm="document:read"><WorkspacePage /></RequirePerm>) },
           { path: "/admin", element: s(<RequirePerm perm="tenant_settings:administer"><ConfigOverviewPage /></RequirePerm>) },

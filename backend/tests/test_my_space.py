@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import UTC, datetime
 
 from fastapi.testclient import TestClient
 
@@ -23,7 +23,7 @@ def test_my_space_groups_documents_by_department_type_year_month(client: TestCli
     assert [d["name"] for d in space["departments"]] == ["Ressources humaines"]
     hr = space["tree"][0]
     assert hr["name"] == "Ressources humaines" and hr["mine"] and hr["count"] == 1  # my departments first
-    today = date.today()
+    today = datetime.now(UTC).date()
     ty = hr["types"][0]
     assert ty["years"][0]["year"] == today.year and ty["years"][0]["months"][0] == {"month": today.month, "count": 1}
 
