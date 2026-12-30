@@ -10,8 +10,11 @@ import { router } from "@/routes";
 import { ApiError } from "@/api/client";
 import { applyTheme, useUiStore } from "@/stores/session";
 import { installErrorCapture } from "@/stores/errors";
+import { reloadForUpdate } from "@/components/RouteError";
 
 applyTheme(useUiStore.getState().theme);
+// After a deployment, files of the previous version disappear: reload once instead of failing.
+window.addEventListener("vite:preloadError", (e) => { if (reloadForUpdate()) e.preventDefault(); });
 installErrorCapture();
 
 const queryClient = new QueryClient({

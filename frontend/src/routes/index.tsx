@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, type ReactNode } from "react";
+import { RouteError } from "@/components/RouteError";
 import { createBrowserRouter, Navigate, Outlet, useLocation } from "react-router-dom";
 import { refreshSession } from "@/api/client";
 import { useCan, useSessionStore } from "@/stores/session";
@@ -111,7 +112,7 @@ function TenantHome() {
 
 const s = (node: ReactNode) => <Suspense fallback={<FullScreenLoader />}>{node}</Suspense>;
 
-export const router = createBrowserRouter([
+export const router = createBrowserRouter([{ errorElement: <RouteError />, children: [
   { path: "/login", element: <LoginPage /> },
   { path: "/about", element: s(<AboutPage />) },
   { path: "/s/:token", element: s(<SharedPortalPage />) },
@@ -192,4 +193,4 @@ export const router = createBrowserRouter([
       },
     ],
   },
-]);
+]}]);
