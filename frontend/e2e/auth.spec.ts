@@ -21,8 +21,8 @@ test("sign in, land on the dashboard, sign out", async ({ page }) => {
 test("the interface switches to English and back", async ({ page }) => {
   await login(page);
   await page.getByTestId("lang-en").click();
-  await expect(page.getByRole("link", { name: "Dashboard" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Home", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: /(Hello|Good evening) Alice/ })).toBeVisible();
   await page.getByTestId("lang-fr").click();
-  await expect(page.getByRole("link", { name: "Tableau de bord" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Accueil", exact: true })).toBeVisible();
 });

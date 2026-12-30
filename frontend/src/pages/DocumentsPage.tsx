@@ -47,6 +47,12 @@ export default function DocumentsPage() {
   const page = Number(params.get("page") ?? 1);
   const [search, setSearch] = useState(filters.q ?? "");
   const [uploadOpen, setUploadOpen] = useState(params.get("upload") === "1");
+  // The sidebar "Déposer des documents" button links here with ?upload=1, also when this page is already open.
+  useEffect(() => {
+    if (params.get("upload") !== "1") return;
+    setUploadOpen(true);
+    const next = new URLSearchParams(params); next.delete("upload"); setParams(next, { replace: true });
+  }, [params, setParams]);
   const [dropped, setDropped] = useState<File[] | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const canDrop = can("document:create");
