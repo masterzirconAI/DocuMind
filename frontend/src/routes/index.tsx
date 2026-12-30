@@ -8,6 +8,7 @@ import { LoginPage } from "@/pages/LoginPage";
 import { Spinner } from "@/components/ui/primitives";
 
 const DashboardPage = lazy(() => import("@/pages/DashboardPage"));
+const ConfigOverviewPage = lazy(() => import("@/pages/ConfigOverviewPage"));
 const DocumentsPage = lazy(() => import("@/pages/DocumentsPage"));
 const DocumentViewerPage = lazy(() => import("@/pages/DocumentViewerPage"));
 const SplitReviewPage = lazy(() => import("@/pages/SplitReviewPage"));
@@ -134,6 +135,7 @@ export const router = createBrowserRouter([{ errorElement: <RouteError />, child
           { path: "/lina", element: s(<RequirePerm perm="ai_assistant:read"><LinaPage /></RequirePerm>) },
           { path: "/tasks", element: s(<RequirePerm perm="workflow:read"><TasksPage /></RequirePerm>) },
           { path: "/workspace", element: s(<RequirePerm perm="document:read"><WorkspacePage /></RequirePerm>) },
+          { path: "/admin", element: s(<RequirePerm perm="tenant_settings:administer"><ConfigOverviewPage /></RequirePerm>) },
           { path: "/admin/workflows", element: s(<RequirePerm perm="workflow:read"><WorkflowsPage /></RequirePerm>) },
           { path: "/shares", element: s(<RequirePerm perm="document:read"><SharesPage /></RequirePerm>) },
           { path: "/validation", element: s(<RequirePerm perm="metadata:validate"><ValidationPage /></RequirePerm>) },

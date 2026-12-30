@@ -26,6 +26,6 @@ test("the processing workstation shows queues, workflow state and access rights;
   await expect(page.getByTestId("ws-access")).toContainText("Mes droits sur ce document");
 
   await page.getByTestId("mode-config").click();
-  await expect(page).toHaveURL(/\/admin\//);
+  await expect(page).toHaveURL(/\/admin/);
   await expect(page.getByText("Mode configuration")).toBeVisible();
 });
