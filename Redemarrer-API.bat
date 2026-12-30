@@ -34,12 +34,13 @@ echo [3/6] Copie de la configuration (.env.prod)...
 wsl -d %DISTRO% -u root -- bash -c "install -m 600 '%ENVWSL%' /opt/documind-prod/.env.prod && grep -E '^(DOMAIN|API_DOMAIN)=' /opt/documind-prod/.env.prod | sed 's/^/      /'"
 
 rem Bascule demandee vers la base PostgreSQL du serveur (fichier deploy\basculer-base-locale.flag) : faite une seule fois.
-if exist "%~dp0deploy\basculer-base-locale.flag" (
-  echo [3b] Bascule vers la base PostgreSQL de ce serveur...
-  for /f "delims=" %%p in ('wsl -d %DISTRO% -u root -- wslpath -a "%~dp0deploy\switch-to-localdb.sh"') do set "SWITCHWSL=%%p"
-  wsl -d %DISTRO% -u root -- bash "%SWITCHWSL%" "%ENVWSL%"
-  if not errorlevel 1 ren "%~dp0deploy\basculer-base-locale.flag" basculer-base-locale.fait
-)
+for /f "delims=" %%p in ('wsl -d %DISTRO% -u root -- wslpath -a "%~dp0deploy\switch-to-localdb.sh"') do set "SWITCHWSL=%%p"
+if not exist "%~dp0deploy\basculer-base-locale.flag" goto :apres_bascule
+echo [3b] Bascule vers la base PostgreSQL de ce serveur...
+wsl -d %DISTRO% -u root -- bash "%SWITCHWSL%" "%ENVWSL%"
+if errorlevel 1 goto :apres_bascule
+ren "%~dp0deploy\basculer-base-locale.flag" basculer-base-locale.fait
+:apres_bascule
 set "PROFILE="
 for /f "delims=" %%r in ('wsl -d %DISTRO% -u root -- bash -c "grep -q '^DOCUMIND_DATABASE_URL=.*@db:5432' /opt/documind-prod/.env.prod && echo localdb"') do set "PROFILE=--profile localdb"
 set "DBSVC="
