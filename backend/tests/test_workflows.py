@@ -170,3 +170,28 @@ def test_reminder_and_escalation(client: TestClient, two_tenants: dict) -> None:
     r = client.post(f"/api/v1/workflows/tasks/{mine[0]['id']}/decision", headers=auth(admin), json={"decision": "approve"})
     assert r.json()["status"] == "approved"
     assert client.get("/api/v1/workflows/tasks", headers=auth(slow)).json() == []  # closed by the escalation
+
+
+def test_startable_workflows_respect_starter_roles_and_document_type(client: TestClient, two_tenants: dict) -> None:
+    admin = two_tenants["token_a"]
+    _, user = add_user(client, admin, "agent@acme.example.com", "standard_user")
+    r = roles(client, admin)
+    me = my_id(client, admin)
+    url = "/api/v1/workflows/definitions"
+    step = [{"name": "Contrôle", "assignee": {"kind": "user", "id": me}}]
+    open_wf = client.post(url, headers=auth(admin), json={"name": "Circuit ouvert", "steps": step}).json()
+    admins_only = client.post(url, headers=auth(admin), json={"name": "Réservé DAF", "steps": step,
+                                                              "trigger": {"starter_role_ids": [r["department_admin"]]}}).json()
+    assert admins_only["trigger"]["starter_role_ids"] == [r["department_admin"]]
+    other_type = client.get("/api/v1/document-types", headers=auth(admin)).json()[0]["id"]
+    client.post(url, headers=auth(admin), json={"name": "Pour un autre type", "steps": step, "trigger": {"document_type_id": other_type}})
+
+    doc = text_doc(client, user, "piece.txt")
+    offered = client.get(f"/api/v1/documents/{doc['id']}/startable-workflows", headers=auth(user)).json()
+    assert [w["name"] for w in offered] == ["Circuit ouvert"] and offered[0]["stages"] == ["Contrôle"]
+    denied = client.post(f"/api/v1/documents/{doc['id']}/workflows", headers=auth(user), json={"definition_id": admins_only["id"]})
+    assert denied.status_code == 403 and denied.json()["error"]["code"] == "workflow_not_allowed"
+    ok = client.post(f"/api/v1/documents/{doc['id']}/workflows", headers=auth(user), json={"definition_id": open_wf["id"]})
+    assert ok.status_code == 201, ok.text
+    # once running it is no longer offered; the tenant admin (department_admin role not held) still sees only allowed ones
+    assert client.get(f"/api/v1/documents/{doc['id']}/startable-workflows", headers=auth(user)).json() == []

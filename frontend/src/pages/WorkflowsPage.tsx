@@ -12,7 +12,7 @@ import { ConfirmDialog, Dialog } from "@/components/ui/overlay";
 
 type Form = {
   id?: string; name: string; description: string; is_active: boolean; reject_document: boolean;
-  mode: "manual" | "on_publish"; document_type_id: string; conditions: WorkflowCondition[]; steps: WorkflowStep[];
+  mode: "manual" | "on_publish"; document_type_id: string; conditions: WorkflowCondition[]; steps: WorkflowStep[]; starter_role_ids: string[];
 };
 const OPS: { value: WorkflowCondition["op"]; label: string }[] = [
   { value: "eq", label: "=" }, { value: "neq", label: "≠" }, { value: "gt", label: ">" }, { value: "gte", label: "≥" },
@@ -82,8 +82,8 @@ export default function WorkflowsPage() {
   const open = (d?: WorkflowDefinition) => setForm(d ? {
     id: d.id, name: d.name, description: d.description ?? "", is_active: d.is_active, reject_document: d.reject_document,
     mode: d.trigger.mode, document_type_id: d.trigger.document_type_id ?? "",
-    conditions: d.trigger.conditions.map((c) => ({ ...c, value: String(c.value ?? "") })), steps: d.steps,
-  } : { name: "", description: "", is_active: true, reject_document: true, mode: "manual", document_type_id: "", conditions: [], steps: [emptyStep()] });
+    conditions: d.trigger.conditions.map((c) => ({ ...c, value: String(c.value ?? "") })), steps: d.steps, starter_role_ids: d.trigger.starter_role_ids ?? [],
+  } : { name: "", description: "", is_active: true, reject_document: true, mode: "manual", document_type_id: "", conditions: [], steps: [emptyStep()], starter_role_ids: [] });
 
   const setStep = (i: number, patch: Partial<WorkflowStep>) => form && setForm({ ...form, steps: form.steps.map((s, j) => (j === i ? { ...s, ...patch } : s)) });
   const setCond = (i: number, patch: Partial<WorkflowCondition>) => form && setForm({ ...form, conditions: form.conditions.map((c, j) => (j === i ? { ...c, ...patch } : c)) });
@@ -93,7 +93,7 @@ export default function WorkflowsPage() {
     try {
       const body = {
         name: form.name, description: form.description || null, is_active: form.is_active, reject_document: form.reject_document,
-        trigger: { mode: form.mode, document_type_id: form.document_type_id || null, conditions: form.conditions.filter((c) => c.field) },
+        trigger: { mode: form.mode, document_type_id: form.document_type_id || null, conditions: form.conditions.filter((c) => c.field), starter_role_ids: form.starter_role_ids },
         steps: form.steps.map((s, i) => ({ ...s, name: s.name || `Étape ${i + 1}`, escalate_to: s.escalate_to?.id ? s.escalate_to : null })),
       };
       await api(form.id ? `/workflows/definitions/${form.id}` : "/workflows/definitions", { method: form.id ? "PUT" : "POST", body });
@@ -190,6 +190,22 @@ export default function WorkflowsPage() {
                 </Select>
               </Field>
               <Field label="Description"><Textarea rows={1} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field>
+            </div>
+            <div data-testid="wf-starters">
+              <h4 className="mb-1 text-sm font-medium">Qui peut lancer ce circuit à la main ?</h4>
+              <p className="mb-2 text-xs text-muted-foreground">Aucun rôle coché : toute personne pouvant modifier le document. Proposé après l'import aux seuls rôles cochés.</p>
+              <div className="flex flex-wrap gap-1.5">
+                {roles.map((r) => {
+                  const on = form.starter_role_ids.includes(r.id);
+                  return (
+                    <button key={r.id} type="button" aria-pressed={on}
+                            onClick={() => setForm({ ...form, starter_role_ids: on ? form.starter_role_ids.filter((x) => x !== r.id) : [...form.starter_role_ids, r.id] })}
+                            className={on ? "rounded-full border border-primary bg-primary/10 px-3 py-1 text-xs font-medium text-primary" : "rounded-full border px-3 py-1 text-xs text-muted-foreground hover:border-primary/40"}>
+                      {r.name}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             {form.mode === "on_publish" && (

@@ -77,7 +77,14 @@ def validate_definition(db: Session, tenant_id: uuid.UUID, trigger: dict[str, An
     mode = trigger.get("mode", "manual")
     if mode not in ("manual", "on_publish"):
         raise ValidationFailed("trigger.mode must be manual or on_publish", code="invalid_workflow")
-    out_trigger: dict[str, Any] = {"mode": mode, "document_type_id": None, "conditions": []}
+    out_trigger: dict[str, Any] = {"mode": mode, "document_type_id": None, "conditions": [], "starter_role_ids": []}
+    # who may start the workflow by hand (role ids); empty = anyone who can update the document
+    wanted = [str(r) for r in (trigger.get("starter_role_ids") or [])][:20]
+    if wanted:
+        from app.models import Role
+
+        valid = {str(r) for r in db.scalars(select(Role.id).where(Role.tenant_id == tenant_id, Role.id.in_([uuid.UUID(w) for w in wanted])))}
+        out_trigger["starter_role_ids"] = [w for w in wanted if w in valid]
     if trigger.get("document_type_id"):
         dtype = get_owned(db, DocumentType, tenant_id, uuid.UUID(str(trigger["document_type_id"])), label="Document type")
         out_trigger["document_type_id"] = str(dtype.id)
@@ -187,6 +194,40 @@ def _open_step(db: Session, inst: WorkflowInstance, index: int, doc: Document) -
            body=f"Circuit « {inst.definition_name} » — étape « {step['name']} »"
                 + (f", à traiter avant le {due:%d/%m/%Y %H:%M} UTC" if due else ""),
            link="/tasks", data={"instance_id": str(inst.id), "document_id": str(doc.id)})
+
+
+def can_start(db: Session, definition: WorkflowDefinition, tenant_id: uuid.UUID, user_id: uuid.UUID) -> bool:
+    """Manual start allowed when the workflow names no starter role, or the person holds one of them."""
+    allowed = (definition.trigger or {}).get("starter_role_ids") or []
+    if not allowed:
+        return True
+    from app.models import UserRole
+
+    mine = {str(r) for r in db.scalars(select(UserRole.role_id).where(UserRole.tenant_id == tenant_id, UserRole.user_id == user_id))}
+    return bool(mine & set(allowed))
+
+
+def startable(db: Session, doc: Document, user_id: uuid.UUID, service_id: uuid.UUID | None) -> list[dict[str, Any]]:
+    """Workflows this person may start on this document: active, in their service scope, for the document's type (or
+    any type), not already running on it, and open to one of their roles."""
+    scope = WorkflowDefinition.service_id.is_(None) if service_id is None else \
+        (WorkflowDefinition.service_id.is_(None) | (WorkflowDefinition.service_id == service_id))
+    running = set(db.scalars(select(WorkflowInstance.definition_id).where(
+        WorkflowInstance.document_id == doc.id, WorkflowInstance.status == InstanceStatus.running)))
+    out = []
+    for d in db.scalars(select(WorkflowDefinition).where(WorkflowDefinition.tenant_id == doc.tenant_id, WorkflowDefinition.is_active, scope)
+                        .order_by(WorkflowDefinition.name)):
+        wanted_type = (d.trigger or {}).get("document_type_id")
+        if wanted_type and (not doc.document_type_id or str(doc.document_type_id) != wanted_type):
+            continue
+        if d.id in running or not can_start(db, d, doc.tenant_id, user_id):
+            continue
+        stages = [s.get("name") for s in d.steps] if d.kind != "state_machine" else [s.get("name") for s in d.states]
+        out.append({"id": str(d.id), "name": d.name, "description": d.description, "kind": d.kind,
+                    "stages": [s for s in stages if s][:8], "for_type": bool(wanted_type),
+                    "automatic": (d.trigger or {}).get("mode") == "on_publish"})
+    out.sort(key=lambda x: (not x["for_type"], x["name"].lower()))
+    return out
 
 
 def start(db: Session, doc: Document, definition: WorkflowDefinition, *, user_id: uuid.UUID | None,

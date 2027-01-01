@@ -509,7 +509,7 @@ export interface WorkflowStep {
 export interface WorkflowCondition { field: string; op: "eq" | "neq" | "gt" | "gte" | "lt" | "lte" | "contains"; value: string }
 export interface WorkflowDefinition {
   id: UUID; name: string; description: string | null; is_active: boolean; version: number;
-  trigger: { mode: "manual" | "on_publish"; document_type_id: UUID | null; conditions: WorkflowCondition[] };
+  trigger: { mode: "manual" | "on_publish"; document_type_id: UUID | null; conditions: WorkflowCondition[]; starter_role_ids?: UUID[] };
   steps: WorkflowStep[]; reject_document: boolean; running_instances: number; created_at: string; updated_at: string;
   kind?: "approval" | "state_machine"; states?: unknown[]; transitions?: unknown[];
 }

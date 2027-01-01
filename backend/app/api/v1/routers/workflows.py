@@ -58,6 +58,7 @@ class TriggerIn(BaseModel):
     mode: Literal["manual", "on_publish"] = "manual"
     document_type_id: uuid.UUID | None = None
     conditions: list[Condition] = Field(default_factory=list, max_length=10)
+    starter_role_ids: list[uuid.UUID] = Field(default_factory=list, max_length=20)
 
 
 class DefinitionIn(BaseModel):
@@ -178,10 +179,20 @@ def start_workflow(document_id: uuid.UUID, body: StartIn,
                    db: Session = Depends(get_db, scope="function")) -> dict:
     doc = get_owned(db, Document, p.tenant_id, document_id, label="Document")
     d = get_owned(db, WorkflowDefinition, p.tenant_id, body.definition_id, label="Workflow")
+    if not workflow_service.can_start(db, d, p.tenant_id, p.user.id):
+        raise Forbidden("Your role cannot start this workflow", code="workflow_not_allowed")
     inst = workflow_service.start(db, doc, d, user_id=p.user.id)
     db.commit()
     db.refresh(inst)
     return workflow_service.instance_out(db, inst, p.user.id)
+
+
+@router.get("/documents/{document_id}/startable-workflows")
+def startable_workflows(document_id: uuid.UUID, p: Principal = Depends(require("document:update", "workflow:read")),
+                        db: Session = Depends(get_db, scope="function")) -> list[dict]:
+    """The workflows this person may start on the document (offered right after an upload)."""
+    doc = get_owned(db, Document, p.tenant_id, document_id, label="Document")
+    return workflow_service.startable(db, doc, p.user.id, p.service_id)
 
 
 @router.post("/workflows/instances/{instance_id}/cancel")

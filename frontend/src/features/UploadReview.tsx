@@ -9,11 +9,13 @@ import { api } from "@/api/client";
 import { t } from "@/i18n";
 import { useDocument, useDocumentTypes } from "@/hooks/queries";
 import { cn } from "@/utils/format";
-import { Badge, Button, Select } from "@/components/ui/primitives";
+import { Badge, Button } from "@/components/ui/primitives";
 import { DocumentStatusBadge } from "@/components/StatusBadge";
 import { Preview } from "@/features/viewer/Preview";
 import { MetadataPanel } from "@/features/viewer/MetadataPanel";
 import { SpreadsheetPanel, isSpreadsheet } from "@/features/SpreadsheetPanel";
+import { WorkflowOffer } from "@/features/workflows/WorkflowOffer";
+import { TypeRecommendation } from "@/features/documents/TypeRecommendation";
 
 interface Found { label: string; technical_name: string; value: string; data_type: string; source?: string; field?: string; current?: unknown }
 interface Discovery {
@@ -76,10 +78,6 @@ export function UploadReview({ documentId }: { documentId: string }) {
     qc.invalidateQueries({ queryKey: ["document", documentId] });
     qc.invalidateQueries({ queryKey: ["discovery", documentId] });
   };
-  const setType = async (id: string) => {
-    try { await api(`/documents/${documentId}`, { method: "PATCH", body: { document_type_id: id } }); refresh(); }
-    catch (e) { toast.error((e as Error).message); }
-  };
   const processAuto = async () => {
     setBusy(true);
     try {
@@ -99,18 +97,12 @@ export function UploadReview({ documentId }: { documentId: string }) {
             {d.document_type ? <Badge tone="blue">{d.document_type.name}</Badge> : <Badge tone="neutral">{t("Non classé")}</Badge>}
             <DocumentStatusBadge status={d.status} />
           </div>
-          {!d.document_type && (
-            <div className="mt-2 flex gap-2">
-              <Select value="" onChange={(e) => e.target.value && setType(e.target.value)} aria-label={t("Type documentaire")} className="h-9 flex-1 text-sm">
-                <option value="">{t("Choisir le type du document…")}</option>
-                {(types.data ?? []).filter((x) => x.is_active).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-              </Select>
-              {d.status === "uploaded" && (
-                <Button size="sm" variant="outline" onClick={processAuto} loading={busy}><Wand2 className="size-3.5" /> {t("Classer automatiquement")}</Button>
-              )}
-            </div>
+          {!d.document_type && d.status === "uploaded" && (
+            <Button size="sm" variant="outline" className="mt-2" onClick={processAuto} loading={busy}><Wand2 className="size-3.5" /> {t("Classer automatiquement")}</Button>
           )}
         </div>
+        <TypeRecommendation doc={d} />
+        <WorkflowOffer documentId={d.id} />
         {ds && (
           <div className="rounded-lg border p-3 text-xs">
             <div className="flex items-center gap-1.5 font-medium"><Fingerprint className="size-3.5" /> {t("Empreintes")}</div>
