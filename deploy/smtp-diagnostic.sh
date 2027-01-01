@@ -61,11 +61,11 @@ if ip:
         if residential: warn.append("PTR residentiel : Gmail/Outlook refusent souvent ces IP")
         elif domain not in ptr: warn.append(f"PTR ne correspond pas a {domain} (a regler chez le fournisseur de l'IP)")
     else:
-        line("!!", "PTR", "aucun"); warn.append("Pas de DNS inverse : les mails seront rejetes ou en spam")
+        line("!!", "PTR", "aucun"); warn.append("Pas de DNS inverse (PTR) : les mails seront rejetes ou en spam")
 
 print("\n3. Port 25 sortant (envoi direct vers les serveurs de messagerie)")
 p25 = False
-for host in ("gmail-smtp-in.l.google.com", "zirconai-fr.mail.protection.outlook.com", "mx1.mail.ovh.net"):
+for host in ("gmail-smtp-in.l.google.com", "outlook-com.olc.protection.outlook.com", "mx1.mail.ovh.net"):
     ok, info = banner(host, 25)
     line("OK" if ok else "XX", f"{host}:25", info)
     p25 = p25 or ok
@@ -100,7 +100,7 @@ if ip:
 print("\n" + "=" * 64)
 print(" CONCLUSION")
 print("=" * 64)
-if not p25 or any("PTR" in w for w in warn):
+if not p25 or any("PTR" in w for w in warn) or any("listee" in w for w in warn):
     print("  Serveur d'envoi interne : DECONSEILLE sur cette IP.")
     print("  -> Utilisez un relais (Brevo, port 587) dans Pilote > Envoi des e-mails.")
 else:
