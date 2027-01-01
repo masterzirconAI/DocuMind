@@ -65,3 +65,20 @@ class ExternalShareAccess(UUIDPk, TenantScoped, Base):
     ip_address: Mapped[str | None] = mapped_column(String(64))
     user_agent: Mapped[str | None] = mapped_column(String(300))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class ExternalShareComment(UUIDPk, TenantScoped, Base):
+    """A comment left by the external recipient of a share on one shared document (their only possible action)."""
+
+    __tablename__ = "external_share_comments"
+    __table_args__ = (Index("ix_external_share_comments_doc", "tenant_id", "document_id", "created_at"),
+                      Index("ix_external_share_comments_share_fk", "share_id"))
+
+    share_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("external_shares.id", ondelete="CASCADE"), nullable=False)
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("documents.id", ondelete="CASCADE"), nullable=False)
+    author_name: Mapped[str | None] = mapped_column(String(200))
+    author_email: Mapped[str] = mapped_column(String(320), nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)

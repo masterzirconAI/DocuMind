@@ -31,6 +31,7 @@ import { HistoryPanel } from "@/features/viewer/CollabPanels";
 import { WorkflowPanel } from "@/features/viewer/WorkflowPanel";
 import { LaunchVictor } from "@/features/victor/LaunchVictor";
 import { moveDocuments, startDocDrag } from "@/features/documents/dnd";
+import { DocumentActionsMenu } from "@/features/documents/DocumentActionsMenu";
 
 type Layout = "list" | "explorer" | "dashboard";
 type KeyMeta = Record<string, { label: string; value: string }[]>;
@@ -530,6 +531,7 @@ function DossierPanel({ id, onSelect, onClose }: { id: string; onSelect: (id: st
           <Button size="sm" asChild className="flex-1"><Link to={`/documents/${d.id}`}><Eye className="size-4" /> {t("Ouvrir")}</Link></Button>
           {can("document:download") && <Button size="sm" variant="outline" aria-label={t("Télécharger")} onClick={() => downloadFile(`/documents/${d.id}/download`, d.original_file_name).catch((e) => toast.error((e as Error).message))}><Download className="size-4" /></Button>}
           <LaunchVictor compact label={t("Victor")} context={{ module: t("Explorateur"), label: d.title, entity_type: "document", entity_id: d.id }} />
+          <DocumentActionsMenu id={d.id} label={false} />
         </div>
         <div className="grid grid-cols-4 gap-1 rounded-xl bg-muted/50 p-1 text-xs font-medium" role="tablist">
           {([["dossier", t("Dossier"), Paperclip], ["info", t("Infos"), Info], ["workflow", t("Workflow"), GitBranch], ["activity", t("Activité"), History]] as const).map(([v, l, I]) => (

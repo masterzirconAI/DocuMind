@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
-import { Download, Eye, FileText, KeyRound, Lock, Search, ShieldCheck, X } from "lucide-react";
+import { Download, Eye, FileText, KeyRound, Lock, MessageSquare, Search, Send, ShieldCheck, Tag, X } from "lucide-react";
 import { API_BASE } from "@/api/client";
 import { formatBytes, formatDateTime } from "@/utils/format";
 import { Badge, Button, Card, Input, Select, Spinner } from "@/components/ui/primitives";
@@ -166,9 +166,68 @@ export default function SharedPortalPage() {
             {info?.allow_download && <Button size="sm" variant="outline" asChild><a href={fileUrl(preview, true)}><Download /> {t("Télécharger")}</a></Button>}
             <Button size="icon" variant="ghost" aria-label={t("Fermer")} onClick={() => setPreview(null)}><X /></Button>
           </div>
-          <iframe title={preview.title} src={`${fileUrl(preview)}${info?.allow_download ? "" : "#toolbar=0"}`} className="mx-auto w-full max-w-6xl flex-1 rounded-b-lg border-0 bg-white" />
+          <div className="mx-auto flex w-full max-w-6xl flex-1 overflow-hidden rounded-b-lg bg-white">
+            <iframe title={preview.title} src={`${fileUrl(preview)}${info?.allow_download ? "" : "#toolbar=0"}`} className="min-w-0 flex-1 border-0 bg-white" />
+            <CommentsSide token={token} documentId={preview.id} access={access} />
+          </div>
         </div>
       )}
     </div>
+  );
+}
+
+
+interface Details { title: string; message: string | null; keywords: string[]; comments: { id: string; author_name: string | null; author_email: string; body: string; created_at: string }[] }
+
+/** Right of the viewer: the sender's message, the document's keywords and the comments — the recipient can only comment. */
+function CommentsSide({ token, documentId, access }: { token: string; documentId: string; access: string | null }) {
+  const [d, setD] = useState<Details | null>(null);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const headers = useMemo(() => (access ? { "X-Share-Access": access } : undefined), [access]);
+  const load = useCallback(() => call<Details>(`${token}/documents/${documentId}/details`, { headers }).then(setD).catch(() => undefined), [token, documentId, headers]);
+  useEffect(() => { void load(); }, [load]);
+  const send = async () => {
+    setBusy(true); setErr(null);
+    try { await call(`${token}/documents/${documentId}/comments`, { method: "POST", headers, body: JSON.stringify({ body: text.trim() }) }); setText(""); await load(); }
+    catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  };
+  return (
+    <aside className="hidden w-80 shrink-0 flex-col border-l bg-card text-foreground md:flex" data-testid="share-side">
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+        {d?.message && (
+          <div className="rounded-xl border bg-primary/[0.05] p-3">
+            <div className="mb-1 text-xs font-semibold text-muted-foreground">{t("Message de l'expéditeur")}</div>
+            <p className="whitespace-pre-wrap text-sm">{d.message}</p>
+          </div>
+        )}
+        {!!d?.keywords.length && (
+          <div>
+            <div className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground"><Tag className="size-3.5" /> {t("Mots clés")}</div>
+            <div className="flex flex-wrap gap-1.5">{d.keywords.map((k) => <span key={k} className="rounded-full bg-muted px-2.5 py-1 text-xs">{k}</span>)}</div>
+          </div>
+        )}
+        <div>
+          <div className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground"><MessageSquare className="size-3.5" /> {t("Commentaires")} ({d?.comments.length ?? 0})</div>
+          <ul className="space-y-2">
+            {d?.comments.map((c) => (
+              <li key={c.id} className="rounded-lg border p-2.5 text-sm">
+                <div className="mb-0.5 text-[11px] text-muted-foreground">{c.author_name ?? c.author_email} · {formatDateTime(c.created_at)}</div>
+                <p className="whitespace-pre-wrap">{c.body}</p>
+              </li>
+            ))}
+            {d && !d.comments.length && <li className="text-xs text-muted-foreground">{t("Aucun commentaire pour l'instant.")}</li>}
+          </ul>
+        </div>
+      </div>
+      <div className="space-y-2 border-t p-3">
+        <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} maxLength={2000} placeholder={t("Ajouter un commentaire…")}
+                  className="w-full resize-none rounded-lg border bg-background px-3 py-2 text-sm outline-none focus:border-primary" data-testid="share-comment" />
+        {err && <p className="text-xs text-destructive">{err}</p>}
+        <Button size="sm" className="w-full" disabled={!text.trim() || busy} onClick={send} data-testid="share-comment-send"><Send /> {t("Envoyer le commentaire")}</Button>
+        <p className="text-[11px] text-muted-foreground">{t("Vous pouvez consulter ce document et le commenter ; l'expéditeur est prévenu.")}</p>
+      </div>
+    </aside>
   );
 }

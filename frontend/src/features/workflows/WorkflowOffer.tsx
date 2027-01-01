@@ -13,12 +13,12 @@ import { Button } from "@/components/ui/primitives";
 
 type Startable = { id: string; name: string; description: string | null; kind: string; stages: string[]; for_type: boolean; automatic: boolean };
 
-export function WorkflowOffer({ documentId }: { documentId: string }) {
+export function WorkflowOffer({ documentId, direct = false }: { documentId: string; direct?: boolean }) {
   const can = useCan();
   const hasModule = useFeatures();
   const qc = useQueryClient();
   const allowed = can("workflow:read") && can("document:update") && hasModule("workflows");
-  const [step, setStep] = useState<"ask" | "choose" | "started" | "declined">("ask");
+  const [step, setStep] = useState<"ask" | "choose" | "started" | "declined">(direct ? "choose" : "ask");
   const [pick, setPick] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [started, setStarted] = useState<string | null>(null);

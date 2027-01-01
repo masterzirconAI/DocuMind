@@ -15,12 +15,12 @@ import { Button, Input, Select } from "@/components/ui/primitives";
 type Suggestion = { id: string; name: string; color: string | null; confidence: number; reasons: string[]; current: boolean };
 type Result = { suggestions: Suggestion[]; best: Suggestion | null; has_text: boolean };
 
-export function TypeRecommendation({ doc }: { doc: DocumentDetail }) {
+export function TypeRecommendation({ doc, forceEdit = false, startCreating = false, onDone }: { doc: DocumentDetail; forceEdit?: boolean; startCreating?: boolean; onDone?: () => void }) {
   const can = useCan();
   const qc = useQueryClient();
   const types = useDocumentTypes();
-  const [editing, setEditing] = useState(!doc.document_type);
-  const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState(forceEdit || !doc.document_type);
+  const [creating, setCreating] = useState(startCreating);
   const [name, setName] = useState("");
   const [desc, setDesc] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
@@ -33,7 +33,7 @@ export function TypeRecommendation({ doc }: { doc: DocumentDetail }) {
   };
   const apply = async (id: string, label: string) => {
     setBusy(id);
-    try { await api(`/documents/${doc.id}`, { method: "PATCH", body: { document_type_id: id } }); toast.success(`${t("Type appliqué")} : ${label}`); setEditing(false); refresh(); }
+    try { await api(`/documents/${doc.id}`, { method: "PATCH", body: { document_type_id: id } }); toast.success(`${t("Type appliqué")} : ${label}`); setEditing(false); refresh(); onDone?.(); }
     catch (e) { toast.error((e as Error).message); } finally { setBusy(null); }
   };
   const create = async () => {
@@ -41,7 +41,7 @@ export function TypeRecommendation({ doc }: { doc: DocumentDetail }) {
     try {
       const r = await api<{ name: string }>(`/documents/${doc.id}/new-type`, { method: "POST", body: { name: name.trim(), description: desc.trim() || null } });
       toast.success(`${t("Nouveau type créé et appliqué")} : ${r.name}`);
-      setCreating(false); setEditing(false); setName(""); setDesc(""); refresh();
+      setCreating(false); setEditing(false); setName(""); setDesc(""); refresh(); onDone?.();
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(null); }
   };
 

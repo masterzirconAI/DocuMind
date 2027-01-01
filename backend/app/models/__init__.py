@@ -69,7 +69,7 @@ from app.models.projects import (
 from app.models.rag import RagUsageLog
 from app.models.reporting import Report  # noqa: E402
 from app.models.risk import Risk, RiskReview, RiskSnapshot
-from app.models.sharing import ExternalShare, ExternalShareAccess
+from app.models.sharing import ExternalShare, ExternalShareAccess, ExternalShareComment
 from app.models.signature import SignatureRequest, SignatureSigner
 from app.models.splitting import DocumentSplitProposal, SplitStatus
 from app.models.sso import IdentityProvider, TenantIdentityProvider, UserIdentity
@@ -109,7 +109,7 @@ __all__ = [
     "BillingEntry", "LicenceRequest", "ModulePrice", "SupportMessage", "SupportTicket", "Announcement", "AnnouncementRecipient", "Risk", "RiskReview", "RiskSnapshot", "RagUsageLog",
     "LicenseGrant",
     "ApiKey", "Connector", "ConnectorItem", "WebhookDelivery", "WebhookEndpoint",
-    "ExternalShare", "ExternalShareAccess",
+    "ExternalShare", "ExternalShareAccess", "ExternalShareComment",
     "InstanceStatus", "TaskStatus", "WorkflowDefinition", "WorkflowInstance", "WorkflowTask",
     "DocumentChunk", "LinaConversation", "LinaMessage",
     "DocumentSplitProposal", "SplitStatus",

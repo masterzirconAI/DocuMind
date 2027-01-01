@@ -17,6 +17,7 @@ import {
 import { api, fetchBlob } from "@/api/client";
 import { UploadDialog } from "@/features/UploadDialog";
 import { hasFiles } from "@/features/documents/dnd";
+import { DocumentActionsMenu } from "@/features/documents/DocumentActionsMenu";
 import { t } from "@/i18n";
 import { useCan } from "@/stores/session";
 import { useDocument, useDocumentTypes, useViews } from "@/hooks/queries";
@@ -703,6 +704,7 @@ function DocumentCard({ id, wf, onClose, held, onProcess, busy }: {
           <Button size="sm" asChild className="flex-1"><Link to={`/documents/${d.id}`}><Eye className="size-3.5" /> {t("Ouvrir")}</Link></Button>
           <Button size="sm" variant="outline" onClick={() => setAssign(true)} aria-label={t("Assigner")} data-testid="ws-assign"><Send className="size-3.5" /></Button>
           <LaunchVictor compact label={t("Victor")} context={{ module: t("Poste de traitement"), label: d.title, entity_type: "document", entity_id: d.id }} />
+          <DocumentActionsMenu id={d.id} label={false} />
         </div>
       </div>
       <CardPreview id={d.id} mime={d.mime_type} pages={d.page_count} />

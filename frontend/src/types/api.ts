@@ -147,6 +147,7 @@ export interface DocumentSummary {
   duplicate_of_id: UUID | null;
   checked_out_by: UUID | null;
   checked_out_at: string | null;
+  binder?: string | null;
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
